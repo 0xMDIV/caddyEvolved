@@ -41,8 +41,11 @@ type Bucket struct {
 	Blocked  int64   `json:"blocked"` // 403 and 429: access list, WAF, bot filter, rate limit
 	Bytes    int64   `json:"bytes"`   // sent to clients
 	BytesIn  int64   `json:"bytesIn"` // received from clients (request bodies)
-	DurSum   float64 `json:"durSum"`  // seconds
+	DurSum   float64 `json:"durSum"`  // seconds, without Streams
 	DurMax   float64 `json:"durMax"`
+	// Streams are websockets and event streams; their lifetime stays out of
+	// DurSum, DurMax and Lat.
+	Streams int64 `json:"streams,omitempty"`
 	// Lat is a coarse latency histogram (ms upper bounds in latBounds).
 	Lat [len(latBounds) + 1]int64 `json:"lat"`
 }
@@ -59,13 +62,14 @@ func (b *Bucket) add(o *Bucket) {
 	b.Bytes += o.Bytes
 	b.BytesIn += o.BytesIn
 	b.DurSum += o.DurSum
+	b.Streams += o.Streams
 	b.DurMax = math.Max(b.DurMax, o.DurMax)
 	for i := range b.Lat {
 		b.Lat[i] += o.Lat[i]
 	}
 }
 
-func (b *Bucket) record(status int, size, read int64, dur float64, blocked bool) {
+func (b *Bucket) record(status int, size, read int64, dur float64, blocked, stream bool) {
 	b.Requests++
 	switch {
 	case status >= 500:
@@ -82,6 +86,10 @@ func (b *Bucket) record(status int, size, read int64, dur float64, blocked bool)
 	}
 	b.Bytes += size
 	b.BytesIn += read
+	if stream {
+		b.Streams++
+		return
+	}
 	b.DurSum += dur
 	b.DurMax = math.Max(b.DurMax, dur)
 	ms := dur * 1000
@@ -91,10 +99,11 @@ func (b *Bucket) record(status int, size, read int64, dur float64, blocked bool)
 
 // percentile estimates from the histogram (upper bound of the bucket).
 func (b *Bucket) percentile(p float64) float64 {
-	if b.Requests == 0 {
+	timed := b.Requests - b.Streams
+	if timed <= 0 {
 		return 0
 	}
-	want := int64(math.Ceil(float64(b.Requests) * p))
+	want := int64(math.Ceil(float64(timed) * p))
 	var n int64
 	for i, c := range b.Lat {
 		n += c
@@ -231,8 +240,8 @@ func (s *Store) Ingest(line []byte) {
 	defer s.mu.Unlock()
 	minute := ts.Unix() / 60
 	hour := ts.Unix() / 3600
-	bucket(s.minutes, minute, host).record(e.Status, e.Size, e.BytesRead, e.Duration/1000, e.Block != "")
-	bucket(s.hours, hour, host).record(e.Status, e.Size, e.BytesRead, e.Duration/1000, e.Block != "")
+	bucket(s.minutes, minute, host).record(e.Status, e.Size, e.BytesRead, e.Duration/1000, e.Block != "", e.LongLived)
+	bucket(s.hours, hour, host).record(e.Status, e.Size, e.BytesRead, e.Duration/1000, e.Block != "", e.LongLived)
 	t := s.topsFor(hour, host)
 	t.Paths.inc(path)
 	t.IPs.inc(ip)
@@ -404,8 +413,8 @@ func (s *Store) Query(rng time.Duration, hosts []string) Report {
 
 func point(t time.Time, b Bucket) Point {
 	p := Point{T: t, Bucket: b, P95Ms: b.percentile(0.95)}
-	if b.Requests > 0 {
-		p.AvgMs = math.Round(b.DurSum/float64(b.Requests)*100000) / 100
+	if n := b.Requests - b.Streams; n > 0 {
+		p.AvgMs = math.Round(b.DurSum/float64(n)*100000) / 100
 	}
 	return p
 }

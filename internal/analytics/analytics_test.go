@@ -102,3 +102,29 @@ func TestTrafficAndTags(t *testing.T) {
 		t.Fatalf("tags: %+v", r.Top["tags"])
 	}
 }
+
+// A websocket logs its whole lifetime as duration; one hour-long
+// connection must not turn a 100 ms average into minutes.
+func TestLongLivedConnectionsSkipLatency(t *testing.T) {
+	s := New(filepath.Join(t.TempDir(), "a.json"))
+	now := time.Now()
+	for range 10 {
+		s.Ingest([]byte(line(now, "vault.example.com", "/api/sync", 200, 0.1)))
+	}
+	s.Ingest([]byte(line(now, "vault.example.com", "/notifications/hub", 101, 3600)))
+	sse := strings.Replace(line(now, "vault.example.com", "/events", 200, 1800), `"User-Agent":["curl/8"]`, `"User-Agent":["curl/8"],"Accept":["text/event-stream"]`, 1)
+	s.Ingest([]byte(sse))
+	rep := s.Query(time.Hour, nil)
+	if rep.Totals.Requests != 12 {
+		t.Fatalf("requests = %d", rep.Totals.Requests)
+	}
+	if rep.Totals.AvgMs < 99 || rep.Totals.AvgMs > 101 {
+		t.Errorf("avgMs = %v, erwartet ~100 (durSum %v)", rep.Totals.AvgMs, rep.Totals.DurSum)
+	}
+	if rep.Totals.P95Ms > 250 {
+		t.Errorf("p95Ms = %v", rep.Totals.P95Ms)
+	}
+	if rep.Totals.Streams != 2 {
+		t.Errorf("streams = %d, erwartet 2", rep.Totals.Streams)
+	}
+}

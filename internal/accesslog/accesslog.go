@@ -31,6 +31,9 @@ type Entry struct {
 	// Block names the rule that refused the request (log_append cev_block),
 	// or a guess from the status for the plugins that cannot tag.
 	Block string `json:"block,omitempty"`
+	// LongLived marks websockets and event streams: their duration is the
+	// connection's lifetime, not a response time.
+	LongLived bool `json:"longLived,omitempty"`
 }
 
 type line struct {
@@ -87,6 +90,9 @@ func Parse(raw []byte) (Entry, bool) {
 		Referer:   cut(RedactURI(first(l.Request.Headers["Referer"]), DefaultRedactParams), 300),
 		Block:     cut(l.Block, 40),
 	}
+	e.LongLived = l.Status == 101 || l.Request.Method == "CONNECT" ||
+		first(l.Request.Headers["Upgrade"]) != "" ||
+		strings.Contains(first(l.Request.Headers["Accept"]), "text/event-stream")
 	if e.Block == "" && l.Status == 429 {
 		e.Block = "ratelimit"
 	}
