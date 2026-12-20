@@ -1,0 +1,39 @@
+# old – verwaltet von caddyEvolved. Änderungen über die WebUI, sonst überschrieben.
+old.example.com {
+	log {
+		output file /var/log/caddy/access.log {
+			roll_size 50MiB
+			roll_keep 5
+		}
+		format filter {
+			wrap json
+			request>uri regexp `(?i)([?&](?:token|access_token|api_key|apikey|key|secret|password|pass|auth|sig|signature|code|session)=)(?:([^&#]{4})[^&#]{4,}|[^&#]+)` ${1}${2}******
+			request>headers>Referer regexp `(?i)([?&](?:token|access_token|api_key|apikey|key|secret|password|pass|auth|sig|signature|code|session)=)(?:([^&#]{4})[^&#]{4,}|[^&#]+)` ${1}${2}******
+			request>headers>X-Api-Key regexp `^(?:(.{4}).{4,}|.+)$` ${1}******
+			request>headers>X-Auth-Token regexp `^(?:(.{4}).{4,}|.+)$` ${1}******
+			request>headers>Proxy-Authorization regexp `^(?:(.{4}).{4,}|.+)$` ${1}******
+		}
+	}
+	# Schutz: Dateien mit Zugangsdaten sind über den Proxy nie erreichbar (caddyEvolved, nicht abschaltbar)
+	@cev_hidden {
+		path /caddyevolved-guard-runs-before-every-other-handle-block-of-this-site /*
+		path_regexp /\.
+		not path_regexp ^/\.well-known(/[^./][^/]*)*/?$
+	}
+	handle @cev_hidden {
+		log_append cev_block protected-path
+		respond 404
+	}
+	@cev_secret {
+		path /caddyevolved-guard-runs-before-every-other-handle-block-of-this-site /*
+		path_regexp (?i)(\.(env|bak|backup|old|orig|save|swp|swo|sql|sqlite|sqlite3|db|dump|key|pem|p12|pfx|jks|keystore|kdbx|ovpn|tfstate|tfvars|log|htpasswd)(\.[a-z0-9]+)?$|~$|/id_(rsa|dsa|ecdsa|ed25519)(\.pub)?$|/(docker-compose|compose)(\.[a-z0-9-]+)?\.ya?ml$|/(credentials|secrets?|\.?passwords?)\.(json|ya?ml|xml|txt|ini|toml)$|/(wp-config|configuration|localsettings|settings)\.php\.[a-z0-9]+$|/(phpinfo|info)\.php$|/web\.config$)
+	}
+	handle @cev_secret {
+		log_append cev_block protected-path
+		respond 404
+	}
+	route {
+		import /etc/caddy/caddyevolved-firewall.caddy
+		redir https://www.example.com{uri} permanent
+	}
+}
