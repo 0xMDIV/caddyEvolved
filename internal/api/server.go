@@ -105,6 +105,7 @@ func New(s *Server) *Server {
 		b, err := builder.New(builder.Config{
 			Dir: s.Paths.StateDir, CaddyBin: s.Paths.CaddyBin,
 			Caddyfile: s.Paths.Caddyfile, EnvFile: s.Paths.EnvFile,
+			WAFTest: s.wafSelfTest,
 		})
 		if err != nil {
 			// Builds are unavailable, everything else still works; the
@@ -328,4 +329,18 @@ func (s *Server) needBuilder(next http.HandlerFunc) http.HandlerFunc {
 		}
 		next(w, r)
 	}
+}
+
+// wafSelfTest feeds the build self-test with the configured sites.
+func (s *Server) wafSelfTest(port func(int) int) (string, []builder.WAFProbe, error) {
+	list, err := s.Sites.List()
+	if err != nil {
+		return "", nil, err
+	}
+	cfg, probes := sites.WAFSelfTest(list, port)
+	out := make([]builder.WAFProbe, len(probes))
+	for i, p := range probes {
+		out[i] = builder.WAFProbe{Site: p.Site, Method: p.Method, Host: p.Host, Port: p.Port}
+	}
+	return cfg, out, nil
 }

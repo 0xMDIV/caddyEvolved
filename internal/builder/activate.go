@@ -58,6 +58,9 @@ func (m *Manager) Activate(ctx context.Context, id string, h Hooks) (Build, erro
 	if !b.ValidateOK {
 		return b, errors.New("die neue Binary lehnt das aktuelle Caddyfile ab – erst die Konfiguration anpassen, dann neu bauen")
 	}
+	if b.WAFTest == "failed" {
+		return b, errors.New("WAF-Selbsttest fehlgeschlagen: " + b.WAFTestError)
+	}
 	src := m.binaryPath(id)
 	if sum, err := fileSHA256(src); err != nil || sum != b.SHA256 {
 		return b, fmt.Errorf("Build-Binary verändert oder fehlt (sha256 %s, erwartet %s)", sum, b.SHA256)

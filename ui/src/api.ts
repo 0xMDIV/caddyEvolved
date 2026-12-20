@@ -219,6 +219,11 @@ export interface Build {
   size?: number;
   sha256?: string;
   detectedModules?: string[] | null;
+  validateOk?: boolean;
+  validateOutput?: string;
+  wafTest?: "ok" | "failed";
+  wafTestError?: string;
+  wafTestOutput?: string;
   active: boolean;
   activatedAt?: string;
 }
