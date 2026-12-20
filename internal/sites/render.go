@@ -26,6 +26,7 @@ func (s *Site) Normalize() {
 	s.LBPolicy = strings.TrimSpace(s.LBPolicy)
 	s.HealthURI = strings.TrimSpace(s.HealthURI)
 	s.GuardOpenPaths = cleanGuardOpen(s.GuardOpenPaths)
+	s.EdgeOnly.normalize()
 	s.HealthInterval, s.HealthTimeout, s.FailDuration = strings.TrimSpace(s.HealthInterval), strings.TrimSpace(s.HealthTimeout), strings.TrimSpace(s.FailDuration)
 	s.RedirectTo = strings.TrimSpace(s.RedirectTo)
 	s.Root = strings.TrimSpace(s.Root)
@@ -75,6 +76,7 @@ func (s Site) Validate() error {
 		problems = append(problems, "Body-Limit: 0 (keins) bis 102400 MB")
 	}
 	problems = append(problems, validGuardOpen(s.GuardOpenPaths)...)
+	problems = append(problems, s.EdgeOnly.validate()...)
 	switch s.SecurityHeaders {
 	case HeadersOff, HeadersStandard, HeadersStrict:
 	default:
@@ -298,6 +300,7 @@ func RenderWith(s Site, acl *AccessList, opt Options) string {
 		b.WriteString(renderLog(opt.AccessLog, opt.Roll))
 	}
 
+	b.WriteString(renderEdgeOnly(s, opt))
 	b.WriteString(renderGuardOpen(opt.GuardExtra, s.GuardOpenPaths))
 	if s.Cache && opt.cacheOn() && (s.Mode == ModeProxy || s.Mode == ModeStatic) {
 		b.WriteString("\tcache\n")

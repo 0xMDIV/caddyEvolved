@@ -84,6 +84,9 @@ type Site struct {
 	// where users store such files themselves (Nextcloud). Opt-in, never
 	// the whole site; the operator's own patterns still apply.
 	GuardOpenPaths []string `json:"guardOpenPaths,omitempty"`
+	// EdgeOnly accepts only connections from the edge (D10); nil follows
+	// the global setting, enabled=false switches it off for this site.
+	EdgeOnly *EdgeOnly `json:"edgeOnly,omitempty"`
 	// Tailnet serves the site on the tailnet only, as this node name.
 	Tailnet string `json:"tailnet,omitempty"`
 	// Cloudflare creates missing DNS records for the domains on save.

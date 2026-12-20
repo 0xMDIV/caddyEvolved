@@ -279,6 +279,8 @@ export interface Site {
   maxBodyMb?: number;
   /** Path prefixes below which the built-in file guard is lifted (sync/WebDAV). */
   guardOpenPaths?: string[];
+  /** undefined = global setting; enabled false = off for this site. */
+  edgeOnly?: EdgeOnly | null;
   redirectTo: string;
   root: string;
   extra: string;
@@ -846,7 +848,14 @@ export interface BackupsResponse {
 
 // ---------- Global options (sites/global.go) ----------
 
+export interface EdgeOnly {
+  enabled: boolean;
+  providers?: string[] | null;
+  networks?: string[] | null;
+  noLan?: boolean;
+}
 export interface GlobalOptions {
+  edgeOnly?: EdgeOnly;
   realIp: { providers?: string[] | null; cloudflare?: boolean; proxies?: string[] | null };
   dynDns: { enabled: boolean; provider?: string; domains?: { zone: string; names: string[] }[] | null; interval?: string; ipv6: boolean };
   crowdsec: { enabled: boolean; apiUrl?: string; appsecUrl?: string };

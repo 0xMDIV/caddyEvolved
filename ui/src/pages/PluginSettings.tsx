@@ -1,3 +1,4 @@
+import { EdgeOnlyCard } from "../components/edgeonly";
 import { ReactNode } from "react";
 import { api, Build as BuildT, BuildsResponse, GlobalResponse, PluginsResponse, PluginState, Site, SitesResponse } from "../api";
 import { CredentialFields, PluginLink } from "../components/plugins";
@@ -116,6 +117,7 @@ export default function PluginSettings({
             <div className="small muted">Gilt für alle Sites, unabhängig von Plugins.</div>
           </div>
           <RealIPCard data={global.data} onSaved={reload} />
+          <EdgeOnlyCard data={global.data} onSaved={reload} />
           <HardeningCard data={global.data} onSaved={reload} />
         </section>
       )}

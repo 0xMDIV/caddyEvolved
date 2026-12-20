@@ -3,6 +3,7 @@ import { AccessListsResponse, api, CloudflareSettings, DnsResult, emptySite, Plu
 import { CredentialFields } from "../components/plugins";
 import { useT } from "../i18n";
 import { useGlobal } from "../components/globalcards";
+import { EdgeOnlyFields } from "../components/edgeonly";
 import { DefenderFields, FEATURE_PLUGINS, ListArea, RateLimitFields, useCompiledPlugins, WafFields } from "../components/features";
 import { Badge, ConfirmButton, ErrorBox, PageHead, Spinner, Switch, useAction, useLoad, useToast } from "../components/ui";
 import { formatTarget, FormSection, parseTarget, SiteHelp, Target, TargetEditor, TlsPicker, ToggleRow } from "../components/siteform";
@@ -540,6 +541,26 @@ function SiteEditor({
             <span className="hint">
               Dateien wie .env, .git, Schlüssel und Datenbank-Dumps sind bei jeder Site immer gesperrt – Liste und eigene Muster unter Access Lists.
             </span>
+            {site.mode !== "raw" && (
+              <label className="field">
+                Nur über Edge erreichbar
+                <select
+                  value={site.edgeOnly == null ? "global" : site.edgeOnly.enabled ? "on" : "off"}
+                  onChange={(e) =>
+                    set(
+                      "edgeOnly",
+                      e.target.value === "global" ? null : e.target.value === "off" ? { enabled: false } : { providers: global?.global.realIp.providers ?? [], ...(site.edgeOnly ?? {}), enabled: true },
+                    )
+                  }
+                >
+                  <option value="global">wie global ({global?.global.edgeOnly?.enabled ? "an" : "aus"})</option>
+                  <option value="on">an – eigene Quellen für diese Site</option>
+                  <option value="off">aus für diese Site</option>
+                </select>
+                <span className="hint">Nur Verbindungen vom CDN, eigenen Edge-Server und LAN; direkte Aufrufe der öffentlichen IP werden getrennt.</span>
+              </label>
+            )}
+            {site.edgeOnly?.enabled && <EdgeOnlyFields v={site.edgeOnly} onChange={(v) => set("edgeOnly", v)} data={global} />}
             {site.mode !== "raw" && site.mode !== "redirect" && (
               <details open={(site.guardOpenPaths ?? []).length > 0}>
                 <summary>{t("site.guardOpen.label")}</summary>

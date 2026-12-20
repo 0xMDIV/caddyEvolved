@@ -29,6 +29,8 @@ type Global struct {
 	WAFAudit bool `json:"wafAudit,omitempty"`
 	// Metrics serves caddy's Prometheus metrics to the LAN (metrics.go).
 	Metrics Metrics `json:"metrics"`
+	// EdgeOnly is the default for every site without its own (D10).
+	EdgeOnly EdgeOnly `json:"edgeOnly"`
 }
 
 // RealIP makes caddy trust proxies in front of it, so access lists, rate
@@ -175,6 +177,7 @@ func (g *Global) Normalize() {
 	}
 	g.Firewall.Normalize()
 	g.Metrics.normalize()
+	g.EdgeOnly.normalize()
 }
 
 // Validate reports every problem, worded for the UI.
@@ -236,6 +239,7 @@ func (g Global) Validate() error {
 	}
 	problems = append(problems, g.Firewall.validate()...)
 	problems = append(problems, g.Metrics.validate()...)
+	problems = append(problems, g.EdgeOnly.validate()...)
 	if len(problems) > 0 {
 		return &ValidationError{Problems: problems}
 	}

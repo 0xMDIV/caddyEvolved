@@ -25,6 +25,7 @@ export const BLOCK_REASON: Record<string, string> = {
   "scanner-user-agent": "Firewall: Scanner-Programm (User-Agent)",
   crowdsec: "CrowdSec: bekannter Angreifer",
   "ai-crawler-user-agent": "Firewall: KI-/SEO-Crawler (User-Agent)",
+  "edge-only": "Nur über Edge: direkte Verbindung getrennt",
 };
 
 /** Auto-ban reasons that are not also block reasons. */

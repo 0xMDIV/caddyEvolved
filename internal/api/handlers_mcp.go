@@ -643,5 +643,5 @@ var mcpTools = []mcpTool{
 
 // idHelp lists the tag and block-reason ids the log and statistics use.
 const idHelp = "Tags: torrent, ai-crawler, bot, scanner, blocked, error. " +
-	"Block reasons: firewall-ip, firewall-country, firewall-asn, acl-ip, acl-country, protected-path, trap, autoban, ratelimit, waf (untagged 403, usually Coraza), plus custom log_append cev_block values. " +
+	"Block reasons: firewall-ip, firewall-country, firewall-asn, acl-ip, acl-country, protected-path, edge-only (direct connection past the CDN/edge, dropped), trap, autoban, ratelimit, waf (untagged 403, usually Coraza), plus custom log_append cev_block values. " +
 	"Auto-ban reasons: trap, protected-path, repeated-violations, too-many-not-found. Older German names (geblockt, geschuetzt, falle …) are accepted in filters."
