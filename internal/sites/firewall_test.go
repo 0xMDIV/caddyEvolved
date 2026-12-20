@@ -101,7 +101,7 @@ func TestWAFOptionsRender(t *testing.T) {
 		ID: "dav", Domains: []string{"dav.example.com"}, Upstreams: []string{"10.0.0.9:80"},
 		WAF: &WAF{
 			Enabled: true, Paranoia: 2, DetectParanoia: 3, Threshold: 10, OutThreshold: 8, EarlyBlocking: true,
-			Methods: []string{"get", "PUT", "PROPFIND"}, ContentTypes: []string{"application/octet-stream"},
+			Methods: []string{"get", "PUT", "PROPFIND", "put"}, ContentTypes: []string{"application/octet-stream"},
 			BodyLimitMB: 100, BodyPartial: true, NoResponse: true, GroupsOff: []string{"sqli"},
 			Exclude: []int{920350}, SkipPaths: []string{"/upload"},
 			PathExcludes: []WAFPathExclude{{Path: "/api", IDs: []int{942100, 941100}}},
@@ -121,7 +121,7 @@ func TestWAFOptionsRender(t *testing.T) {
 		"setvar:'tx.detection_paranoia_level=3'",
 		"setvar:'tx.inbound_anomaly_score_threshold=10',setvar:'tx.outbound_anomaly_score_threshold=8'",
 		"setvar:'tx.early_blocking=1'",
-		"setvar:'tx.allowed_methods=GET PUT PROPFIND'",
+		"setvar:'tx.allowed_methods=|GET| |PUT| |PROPFIND|'\"\n",
 		"|application/json| |application/octet-stream|",
 		"setvar:'tx.crs_skip_response_analysis=1'",
 		"\"@beginsWith /upload\" \"id:10000,phase:1,pass,t:none,nolog,ctl:ruleEngine=Off\"",
@@ -226,5 +226,16 @@ func TestCustomLists(t *testing.T) {
 	o := fwOptions(Firewall{Block: []string{"2.56.0.0/16"}, Lists: []string{"spamhaus-drop"}})
 	if got := RenderFirewall(o); strings.Count(got, "2.56.0.0/16") != 1 {
 		t.Fatalf("doppelt:\n%s", got)
+	}
+}
+
+func TestWAFMethodsRejectInjection(t *testing.T) {
+	for _, m := range []string{"GET'", "GET|X", "G\"ET", "GET;", "1GET"} {
+		s := Site{ID: "w", Domains: []string{"w.example.com"}, Upstreams: []string{"10.0.0.9:80"},
+			WAF: &WAF{Enabled: true, Methods: []string{"GET", m}}}
+		s.Normalize()
+		if s.Validate() == nil {
+			t.Errorf("Methode %q hätte abgelehnt werden müssen", m)
+		}
 	}
 }

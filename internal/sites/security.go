@@ -163,11 +163,12 @@ func (s *Site) normalizeSecurity() {
 			// Sorted and unique, so the rendered snippet stays stable.
 			slices.Sort(w.Exclude)
 			w.Exclude = slices.Compact(w.Exclude)
-			w.Methods = upper(cleanList(w.Methods))
+			w.Methods = uniq(upper(cleanList(w.Methods)))
 			w.ContentTypes = cleanList(w.ContentTypes)
 			for i := range w.ContentTypes {
 				w.ContentTypes[i] = strings.ToLower(w.ContentTypes[i])
 			}
+			w.ContentTypes = uniq(w.ContentTypes)
 			w.GroupsOff = cleanList(w.GroupsOff)
 			slices.Sort(w.GroupsOff)
 			w.GroupsOff = slices.Compact(w.GroupsOff)
@@ -454,6 +455,29 @@ func renderDefender(b *strings.Builder, d *Defender) {
 	b.WriteString("\t\t}\n")
 }
 
+// pipeList renders a CRS list variable as "|a| |b|", the format CRS 4.31
+// and later match against.
+func pipeList(v []string) string {
+	out := make([]string, len(v))
+	for i, x := range v {
+		out[i] = "|" + x + "|"
+	}
+	return strings.Join(out, " ")
+}
+
+// uniq drops repeated entries and keeps the first order.
+func uniq(v []string) []string {
+	seen := make(map[string]bool, len(v))
+	out := v[:0]
+	for _, x := range v {
+		if !seen[x] {
+			seen[x] = true
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
 func renderWAF(b *strings.Builder, w *WAF) {
 	const in = "\t\t\t\t"
 	engine := "On"
@@ -500,14 +524,12 @@ func renderWAF(b *strings.Builder, w *WAF) {
 		action(900120, "tx.early_blocking=1")
 	}
 	if len(w.Methods) > 0 {
-		action(900200, "tx.allowed_methods="+strings.Join(w.Methods, " "))
+		// CRS 4.31 compares |METHOD| against the list (rule 911100); older
+		// versions use @within on the bare method, which |METHOD| still contains.
+		action(900200, "tx.allowed_methods="+pipeList(w.Methods))
 	}
 	if len(w.ContentTypes) > 0 {
-		ct := crsContentTypes
-		for _, c := range w.ContentTypes {
-			ct += " |" + c + "|"
-		}
-		action(900220, "tx.allowed_request_content_type="+ct)
+		action(900220, "tx.allowed_request_content_type="+crsContentTypes+" "+pipeList(w.ContentTypes))
 	}
 	if w.NoResponse {
 		action(900500, "tx.crs_skip_response_analysis=1")
