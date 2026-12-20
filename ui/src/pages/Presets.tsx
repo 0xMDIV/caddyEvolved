@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { api, Site } from "../api";
 import { navigate } from "../router";
-import { useT } from "../i18n";
+import { hasKey, useT } from "../i18n";
 import { Badge, ErrorBox, PageHead, Spinner, useAction, useLoad } from "../components/ui";
 
 interface PluginState {
@@ -62,8 +62,11 @@ function Diff({ text }: { text: string }) {
   );
 }
 
-function PresetCard({ p, sites, onApplied }: { p: Preset; sites: Site[]; onApplied: () => void }) {
+function PresetCard({ p: raw, sites, onApplied }: { p: Preset; sites: Site[]; onApplied: () => void }) {
   const { t } = useT();
+  // Shipped presets can have translated texts; the file's English is the fallback.
+  const txt = (f: "name" | "description" | "risks") => (raw.source === "builtin" && hasKey(`presetText.${raw.id}.${f}`) ? t(`presetText.${raw.id}.${f}`) : raw[f]);
+  const p = { ...raw, name: txt("name") ?? raw.name, description: txt("description") ?? raw.description, risks: txt("risks") };
   const [site, setSite] = useState("");
   const [preview, setPreview] = useState<Preview | null>(null);
   const { busy, run } = useAction();

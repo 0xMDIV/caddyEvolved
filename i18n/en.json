@@ -130,5 +130,25 @@
     "forceHint": "Also when the settings were edited since",
     "forceConfirm": "Overwrite changes made since then?",
     "undoneAt": "undone {when}"
+  },
+  "site": {
+    "headers": {
+      "label": "Security headers",
+      "off": "off (as the app sends them)",
+      "standard": "standard",
+      "strict": "strict",
+      "hint": {
+        "off": "Caddy adds no headers – the app decides.",
+        "standard": "HSTS (2 years), nosniff, referrer policy, no camera/microphone/location, noindex; removes Server and X-Powered-By. The app's own values win where it sets them.",
+        "strict": "Also no-referrer, same-origin frame/opener/resource policies and HSTS preload. Can break apps that are embedded elsewhere (Plex, Immich, Grafana). HSTS is hard to undo: browsers remember it for 2 years."
+      }
+    }
+  },
+  "presetText": {
+    "strict-security-headers": {
+      "name": "Strict security headers",
+      "description": "Sets the strict level of security headers on the chosen sites: HSTS with preload, no-referrer, same-origin frame, opener and resource policies, nosniff, noindex; hides Server and X-Powered-By.",
+      "risks": "Apps embedded in other sites (Plex, Immich, Grafana dashboards) can stop working in frames. HSTS preload is hard to undo – browsers keep it for two years."
+    }
   }
 }

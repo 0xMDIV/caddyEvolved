@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "id": "strict-security-headers",
+  "name": "Strict security headers",
+  "description": "Sets the strict level of security headers on the chosen sites: HSTS with preload, no-referrer, same-origin frame, opener and resource policies, nosniff, noindex; hides Server and X-Powered-By.",
+  "level": "medium",
+  "risks": "Apps embedded in other sites (Plex, Immich, Grafana dashboards) can stop working in frames. HSTS preload is hard to undo – browsers keep it for two years.",
+  "site": {
+    "securityHeaders": "strict"
+  }
+}

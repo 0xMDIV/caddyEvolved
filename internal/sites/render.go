@@ -30,6 +30,9 @@ func (s *Site) Normalize() {
 	s.DNSProvider = strings.TrimSpace(s.DNSProvider)
 	s.AccessList = strings.TrimSpace(s.AccessList)
 	s.Tailnet = strings.ToLower(strings.TrimSpace(s.Tailnet))
+	if s.SecurityHeaders = strings.ToLower(strings.TrimSpace(s.SecurityHeaders)); s.SecurityHeaders == "off" {
+		s.SecurityHeaders = HeadersOff
+	}
 	s.normalizeUpstreams()
 	s.normalizeSecurity()
 	s.Extra = normText(s.Extra)
@@ -65,6 +68,11 @@ func (s Site) Validate() error {
 		if d == "" || !reDomain.MatchString(d) {
 			problems = append(problems, fmt.Sprintf("Domain %q ungültig (ohne http://, z. B. app.example.com oder :8080)", d))
 		}
+	}
+	switch s.SecurityHeaders {
+	case HeadersOff, HeadersStandard, HeadersStrict:
+	default:
+		problems = append(problems, fmt.Sprintf("securityHeaders %q: off, standard oder strict", s.SecurityHeaders))
 	}
 	switch s.TLS {
 	case TLSAuto, TLSInternal, TLSOff:
@@ -260,6 +268,7 @@ func RenderWith(s Site, acl *AccessList, opt Options) string {
 			b.WriteString("\tencode zstd gzip\n")
 		}
 	}
+	b.WriteString(renderSecurityHeaders(s))
 	if opt.AccessLog != "" && !s.NoLog {
 		// One file for all sites: caddy pools writers by filename, and the
 		// analytics follower then reads a single log.

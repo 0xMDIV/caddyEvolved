@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { AccessListsResponse, api, CloudflareSettings, DnsResult, emptySite, PluginsResponse, Site, SiteMode, SitesResponse } from "../api";
 import { CredentialFields } from "../components/plugins";
+import { useT } from "../i18n";
 import { useGlobal } from "../components/globalcards";
 import { DefenderFields, FEATURE_PLUGINS, RateLimitFields, useCompiledPlugins, WafFields } from "../components/features";
 import { Badge, ConfirmButton, ErrorBox, PageHead, Spinner, Switch, useAction, useLoad, useToast } from "../components/ui";
@@ -234,6 +235,7 @@ function SiteEditor({
   // Old entries may still carry "https://" in the address; that becomes the
   // HTTPS switch, the same rule the server applies.
   const parsed = (initial.upstreams ?? []).map(parseTarget);
+  const { t } = useT();
   const [site, setSite] = useState<Site>({
     ...initial,
     upstreamTls: initial.upstreamTls || initial.upstreamInsecure || parsed.some((p) => p.https),
@@ -474,6 +476,17 @@ function SiteEditor({
             )}
             {site.mode !== "raw" && (
               <ToggleRow checked={site.compress} onChange={(v) => set("compress", v)} label="Komprimierung (zstd/gzip)" hint="Spart Bandbreite bei Text, HTML und JSON." />
+            )}
+            {site.mode !== "raw" && (
+              <label className="field">
+                {t("site.headers.label")}
+                <select value={site.securityHeaders ?? ""} onChange={(e) => set("securityHeaders", e.target.value as Site["securityHeaders"])}>
+                  <option value="">{t("site.headers.off")}</option>
+                  <option value="standard">{t("site.headers.standard")}</option>
+                  <option value="strict">{t("site.headers.strict")}</option>
+                </select>
+                <span className="hint">{t("site.headers.hint." + (site.securityHeaders || "off"))}</span>
+              </label>
             )}
           </FormSection>
 

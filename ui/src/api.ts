@@ -271,6 +271,7 @@ export interface Site {
   tls: SiteTLS;
   dnsProvider: string;
   compress: boolean;
+  securityHeaders?: "" | "standard" | "strict";
   redirectTo: string;
   root: string;
   extra: string;
