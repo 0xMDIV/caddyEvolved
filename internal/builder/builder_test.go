@@ -99,3 +99,31 @@ func TestActivateRefusesFailedWAFSelfTest(t *testing.T) {
 		t.Fatalf("Aktivierung trotz fehlgeschlagenem WAF-Selbsttest: %v", err)
 	}
 }
+
+func TestPinVersions(t *testing.T) {
+	installed := ParseModules("http.handlers.waf v2.1.0 github.com/corazawaf/coraza-caddy/v2\nhttp.handlers.rate_limit (devel) github.com/mholt/caddy-ratelimit\n")
+	out, pinned := PinVersions([]string{"github.com/corazawaf/coraza-caddy/v2", "github.com/mholt/caddy-ratelimit", "github.com/x/y@v1.0.0", "github.com/new/plugin"}, installed)
+	want := []string{"github.com/corazawaf/coraza-caddy/v2@v2.1.0", "github.com/mholt/caddy-ratelimit", "github.com/x/y@v1.0.0", "github.com/new/plugin"}
+	if strings.Join(out, " ") != strings.Join(want, " ") || len(pinned) != 1 {
+		t.Fatalf("%v %v", out, pinned)
+	}
+}
+
+// Acceptance D11: a build whose binary lacks a requested module (here a
+// wrong module path) fails the check and cannot be activated.
+func TestVerifyRefusesMissingModule(t *testing.T) {
+	m, err := New(Config{Dir: t.TempDir(), CaddyBin: filepath.Join(t.TempDir(), "caddy")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.builds["b1"] = &Build{ID: "b1", Status: StatusVerifying, Modules: []string{"github.com/corazawaf/coraza-caddy/v2", "github.com/does-not/exist-caddy@v1.0.0"}}
+	os.MkdirAll(m.buildDir("b1"), 0o750)
+	script := "#!/bin/sh\ncase \"$1\" in\nversion) echo v2.11.7;;\nlist-modules) echo 'http.handlers.waf v2.1.0 github.com/corazawaf/coraza-caddy/v2';;\nesac\n"
+	if err := os.WriteFile(m.binaryPath("b1"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	err = m.verify(t.Context(), "b1", func(string) {})
+	if err == nil || !strings.Contains(err.Error(), "github.com/does-not/exist-caddy") || strings.Contains(err.Error(), "coraza") {
+		t.Fatalf("fehlendes Modul nicht erkannt: %v", err)
+	}
+}

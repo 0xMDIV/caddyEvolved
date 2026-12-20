@@ -511,7 +511,7 @@ var mcpTools = []mcpTool{
 			return m
 		}},
 	{Name: "start_build", Description: "Compile caddy with plugins on the server (takes 1-3 minutes; poll get_build). Does not change the running binary.",
-		Schema: obj(map[string]any{"caddyVersion": str("e.g. v2.11.7 or latest"), "plugins": strList("catalog ids or go module paths")}, "plugins"),
+		Schema: obj(map[string]any{"caddyVersion": str("e.g. v2.11.7 or latest"), "plugins": strList("catalog ids or go module paths"), "updatePlugins": boolean("build the newest plugin versions; default keeps the versions of the running binary")}, "plugins"),
 		Request: func(a map[string]any) (string, string, any, error) {
 			return http.MethodPost, "/api/builds", a, nil
 		}},
