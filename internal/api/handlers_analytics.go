@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"caddyevolved/internal/accesslog"
+	"caddyevolved/internal/daystats"
 	"caddyevolved/internal/events"
 )
 
@@ -157,9 +159,19 @@ func (s *Server) StartBackground(ctx context.Context) {
 		})
 	}
 	go s.autoBackupLoop(ctx)
+	s.startStats(ctx)
+	onEntry := []func(accesslog.Entry){}
 	if s.Bans != nil {
-		s.Analytics.OnEntry = s.Bans.Observe
+		onEntry = append(onEntry, s.Bans.Observe)
 		go s.autobanLoop(ctx)
+	}
+	if s.Stats != nil {
+		onEntry = append(onEntry, s.Stats.Add)
+	}
+	s.Analytics.OnEntry = func(e accesslog.Entry) {
+		for _, f := range onEntry {
+			f(e)
+		}
 	}
 	go s.firewallLoop(ctx)
 	go s.Sys.Run(ctx, 5*time.Second)
@@ -220,4 +232,86 @@ func ensureCaddyFile(path string) {
 	}
 	os.Chown(path, uid, gid)
 	os.Chmod(path, 0o640)
+}
+
+// startStats opens the per-day statistics and counts what the log holds
+// beyond the last run (the first run: every rotated file still on disk).
+// It runs before the follower, so live entries come after the backfill.
+func (s *Server) startStats(ctx context.Context) {
+	if s.Stats == nil && s.Paths.StatsDir != "" {
+		st, err := daystats.Open(daystats.Config{Dir: s.Paths.StatsDir, Country: s.countryOf})
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "caddyevolved: Tages-Statistik: %v\n", err)
+			return
+		}
+		s.Stats = st
+	}
+	if s.Stats == nil {
+		return
+	}
+	if err := s.Stats.CatchUp(s.Paths.AccessLog); err != nil {
+		fmt.Fprintf(os.Stderr, "caddyevolved: Tages-Statistik nachholen: %v\n", err)
+	}
+	go func() {
+		t := time.NewTicker(time.Minute)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				s.Stats.Flush()
+				return
+			case <-t.C:
+				s.Stats.Flush()
+			}
+		}
+	}()
+}
+
+// countryOf resolves an IP to its country code ("" without GeoIP).
+func (s *Server) countryOf(ip string) string {
+	if s.Geo == nil {
+		return ""
+	}
+	return s.Geo.Lookup(ip).Country
+}
+
+// statsSettings is what the settings page shows about the day statistics.
+func (s *Server) statsSettings() map[string]any {
+	if s.Stats == nil {
+		return map[string]any{"enabled": false}
+	}
+	loc := s.Stats.Location()
+	name := loc.String()
+	if name == "Local" {
+		name = time.Now().In(loc).Format("MST -07:00")
+		if tz := os.Getenv("TZ"); tz != "" {
+			name = tz
+		}
+	}
+	return map[string]any{
+		"enabled": true, "retentionDays": s.Stats.Retention(), "timezone": name, "firstDay": s.Stats.FirstDay(),
+	}
+}
+
+func (s *Server) handleStatsSettings(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, s.statsSettings())
+}
+
+func (s *Server) handleStatsSettingsPut(w http.ResponseWriter, r *http.Request) {
+	if s.Stats == nil {
+		writeErr(w, http.StatusServiceUnavailable, "no_stats", "Tages-Statistik nicht aktiv")
+		return
+	}
+	var req struct {
+		RetentionDays int `json:"retentionDays"`
+	}
+	if err := decode(r, &req); err != nil || req.RetentionDays < 1 || req.RetentionDays > 3650 {
+		writeErr(w, http.StatusBadRequest, "bad_retention", "retentionDays: 1 bis 3650")
+		return
+	}
+	if err := s.Stats.SetRetention(req.RetentionDays); err != nil {
+		writeErr(w, http.StatusInternalServerError, "save_failed", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, s.statsSettings())
 }
