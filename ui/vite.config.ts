@@ -13,6 +13,8 @@ export default defineConfig({
   },
   server: {
     port: 5173,
+    // The translation catalogs live in /i18n, shared with the Go server.
+    fs: { allow: [".."] },
     proxy: {
       "/api": { target: "https://127.0.0.1:8484", secure: false, changeOrigin: true },
     },

@@ -22,10 +22,10 @@ import (
 	"caddyevolved/internal/auth"
 	"caddyevolved/internal/autoban"
 	"caddyevolved/internal/builder"
-	"caddyevolved/internal/daystats"
 	"caddyevolved/internal/caddyctl"
 	"caddyevolved/internal/cmdx"
 	"caddyevolved/internal/config"
+	"caddyevolved/internal/daystats"
 	"caddyevolved/internal/events"
 	"caddyevolved/internal/geo"
 	"caddyevolved/internal/sites"
@@ -52,7 +52,7 @@ type Server struct {
 	Bans *autoban.Store
 	// Stats keeps per-day statistics beyond the log rotation (90d–360d).
 	Stats *daystats.Store
-	Geo  *geo.Resolver
+	Geo   *geo.Resolver
 	// AIAudit is the append-only protocol of the AI chat.
 	AIAudit *aiaudit.Log
 	// AIChats keeps the conversations of the AI chat.
@@ -277,6 +277,8 @@ func (s *Server) routes() *http.ServeMux {
 	m.HandleFunc("GET /api/analytics", s.auth(s.handleAnalytics))
 	m.HandleFunc("GET /api/analytics/recent", s.auth(s.handleAnalyticsRecent))
 	m.HandleFunc("GET /api/stats/settings", s.auth(s.handleStatsSettings))
+	m.HandleFunc("GET /api/ui/prefs", s.auth(s.handleUIPrefs))
+	m.HandleFunc("PUT /api/ui/prefs", s.auth(s.handleUIPrefsPut))
 	m.HandleFunc("PUT /api/stats/settings", s.auth(s.handleStatsSettingsPut))
 	m.HandleFunc("GET /api/audit", s.auth(s.handleAudit))
 	m.HandleFunc("GET /api/ai/audit", s.auth(s.handleAIAudit))

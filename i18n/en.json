@@ -1,0 +1,67 @@
+{
+  "common": {
+    "save": "Save",
+    "cancel": "Cancel",
+    "close": "Close",
+    "refresh": "Refresh",
+    "loading": "Loading…",
+    "noData": "no data",
+    "language": "Language",
+    "version": "Version {version}"
+  },
+  "login": {
+    "subtitle": "Sign in to the Caddy management.",
+    "noPassword": "No UI password set yet. Run {cmd} on the server.",
+    "password": "Password",
+    "keep": "Stay signed in (30 days)",
+    "submit": "Sign in"
+  },
+  "nav": {
+    "label": "Main navigation",
+    "dashboard": "Dashboard",
+    "analytics": "Analytics",
+    "system": "System",
+    "toolbox": "Toolbox",
+    "sites": "Sites",
+    "import": "Import",
+    "firewall": "Firewall",
+    "accessLists": "Access Lists",
+    "certificates": "Certificates",
+    "build": "Plugins & Build",
+    "caddyfile": "Caddyfile",
+    "logs": "Logs",
+    "audit": "Audit Log",
+    "aiChat": "AI chat",
+    "mcp": "AI / MCP",
+    "backup": "Backup",
+    "settings": "Settings",
+    "plugins": "Plugins",
+    "notFound": "Page not found.",
+    "toDashboard": "Go to the Dashboard",
+    "updateTo": "Update to {version}",
+    "pluginUpdates": "{count, plural, one {# plugin update} other {# plugin updates}}"
+  },
+  "theme": {
+    "label": "Theme",
+    "system": "System",
+    "light": "Light",
+    "dark": "Dark"
+  },
+  "settings": {
+    "language": {
+      "title": "Language",
+      "help": "Language of the WebUI. Technical terms (Site, Firewall, WAF …) stay English. The server default applies to new browsers and to notifications.",
+      "user": "My language",
+      "serverDefault": "Server default",
+      "saved": "Language saved"
+    }
+  },
+  "errors": {
+    "validate": {
+      "envMissing": "Variable {var} is not set for caddyEvolved ({file})."
+    },
+    "badRange": "Unknown time range.",
+    "noStats": "Day statistics are not active.",
+    "unknownLanguage": "Unknown language."
+  }
+}

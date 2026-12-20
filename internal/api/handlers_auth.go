@@ -1,6 +1,7 @@
 package api
 
 import (
+	"caddyevolved/i18n"
 	"errors"
 	"net"
 	"net/http"
@@ -23,6 +24,9 @@ func (s *Server) handleVersion(w http.ResponseWriter, r *http.Request) {
 		"api":        1,
 		"setup":      !s.Auth.HasPassword(),
 		"serverTime": time.Now().UTC(),
+		// The login screen shows these before anyone is signed in.
+		"languages":       i18n.Default.Languages(),
+		"defaultLanguage": s.loadUIPrefs().DefaultLanguage,
 	})
 }
 

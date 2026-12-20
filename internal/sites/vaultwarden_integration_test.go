@@ -129,8 +129,8 @@ func vaultwardenE2E(t *testing.T, bin string) {
 	}
 	login := url.Values{
 		"grant_type": {"password"}, "username": {"user@example.com"},
-		"password":  {"Zm9vYmFyYmF6cXV4K2hhc2gvbWFzdGVyPT0rL2FiYw=="}, // master password hash, base64
-		"scope":     {"api offline_access"}, "client_id": {"mobile"}, "deviceType": {"0"},
+		"password": {"Zm9vYmFyYmF6cXV4K2hhc2gvbWFzdGVyPT0rL2FiYw=="}, // master password hash, base64
+		"scope":    {"api offline_access"}, "client_id": {"mobile"}, "deviceType": {"0"},
 		"deviceIdentifier": {"6b1c1a2e-7f5c-4c9a-9a1e-0f2b7c3d4e5f"}, "deviceName": {"Pixel 8"},
 	}.Encode()
 	// Every field is client-side encrypted: "2.<iv>|<ciphertext>|<mac>" in base64.

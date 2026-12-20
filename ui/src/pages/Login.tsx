@@ -1,12 +1,15 @@
 import { FormEvent, useState } from "react";
 import { api, VersionInfo } from "../api";
 import { ErrorBox, Spinner } from "../components/ui";
+import { useT } from "../i18n";
+import { LanguageSelect } from "../App";
 
 export default function Login({ version, onLogin }: { version: VersionInfo | null; onLogin: () => void }) {
   const [password, setPassword] = useState("");
   const [keep, setKeep] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  const { t, lang, setLang } = useT();
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -29,25 +32,29 @@ export default function Login({ version, onLogin }: { version: VersionInfo | nul
           <span className="brand-mark">cE</span> caddyEvolved
         </div>
         <p className="muted" style={{ margin: 0 }}>
-          Anmeldung an der Caddy-Verwaltung.
+          {t("login.subtitle")}
         </p>
         {version?.setup && (
           <div className="alert warn">
-            Noch kein UI-Passwort gesetzt. Auf dem Server <code>caddyevolved passwd</code> ausführen.
+            {t("login.noPassword", { cmd: "\u0000" }).split("\u0000").flatMap((part, i) => (i === 0 ? [part] : [<code key={i}>caddyevolved passwd</code>, part]))}
           </div>
         )}
         <label className="field">
-          Passwort
+          {t("login.password")}
           <input type="password" autoFocus autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
         </label>
         <label className="check">
-          <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} /> Angemeldet bleiben (30 Tage)
+          <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} /> {t("login.keep")}
         </label>
         <ErrorBox error={error} />
         <button className="btn primary" type="submit" disabled={busy || !password}>
-          {busy && <Spinner />} Anmelden
+          {busy && <Spinner />} {t("login.submit")}
         </button>
-        {version && <span className="small muted">Version {version.version}</span>}
+        <div className="row">
+          {version && <span className="small muted">{t("common.version", { version: version.version })}</span>}
+          <span className="spacer" />
+          <LanguageSelect lang={lang} onChange={setLang} label="" />
+        </div>
       </form>
     </div>
   );
