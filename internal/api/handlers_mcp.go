@@ -551,6 +551,11 @@ var mcpTools = []mcpTool{
 		Request: func(a map[string]any) (string, string, any, error) {
 			return http.MethodGet, withQuery("/api/firewall/log", a, "range", "limit"), nil, nil
 		}},
+	{Name: "get_blocked_overview", ReadOnly: true, Description: "Refusals per day and reason, top /24 or /48 networks, operators (ASN) and countries, and the active auto-bans with country, from the day statistics. " + idHelp,
+		Schema: obj(map[string]any{"range": enum("period", "24h", "7d", "30d", "90d", "180d", "360d")}),
+		Request: func(a map[string]any) (string, string, any, error) {
+			return http.MethodGet, withQuery("/api/firewall/overview", a, "range"), nil, nil
+		}},
 	{Name: "firewall_ip", Description: "Block or allow one IP or CIDR on every site, or lift a block or auto-ban.",
 		Schema: obj(map[string]any{"ip": str("IP or CIDR"), "action": enum("", "block", "allow", "unblock", "unban")}, "ip", "action"),
 		Request: func(a map[string]any) (string, string, any, error) {

@@ -482,3 +482,79 @@ func cutStr(s string, n int) string {
 	}
 	return s
 }
+
+// blockedBan is an active auto-ban with its country for the overview.
+type blockedBan struct {
+	autoban.Ban
+	Country string `json:"country,omitempty"`
+	ASN     uint   `json:"asn,omitempty"`
+	ASNOrg  string `json:"asnOrg,omitempty"`
+}
+
+// handleBlockedOverview sums refusals per day and reason, the networks and
+// operators (ASN) they came from, and lists the active auto-bans.
+func (s *Server) handleBlockedOverview(w http.ResponseWriter, r *http.Request) {
+	rngKey := r.URL.Query().Get("range")
+	if rngKey == "" {
+		rngKey = "30d"
+	}
+	rng, ok := firewallLogRanges[rngKey]
+	if !ok {
+		writeErr(w, http.StatusBadRequest, "bad_range", "range: 24h, 7d, 30d, 90d, 180d oder 360d")
+		return
+	}
+	if s.Stats == nil {
+		writeErr(w, http.StatusServiceUnavailable, "no_stats", "Tages-Statistik nicht aktiv")
+		return
+	}
+	days := max(int(rng/(24*time.Hour)), 1)
+	loc := s.Stats.Location()
+	now := time.Now().In(loc)
+	res := s.Stats.Query(now.AddDate(0, 0, -(days-1)), now, nil)
+	type day struct {
+		Date    string           `json:"date"`
+		NoData  bool             `json:"noData,omitempty"`
+		Blocked int64            `json:"blocked"`
+		Blocks  map[string]int64 `json:"blocks"`
+	}
+	out := map[string]any{"range": rngKey, "timezone": loc.String()}
+	var series []day
+	for _, d := range res.Days {
+		series = append(series, day{Date: d.Date, NoData: d.NoData, Blocked: d.Blocked, Blocks: d.Blocks})
+	}
+	out["days"] = series
+	tot := res.Totals
+	out["reasons"] = analytics.TopN(tot.Blocks, 20)
+	out["nets"] = analytics.TopN(tot.Top["blockedNets"], 20)
+	out["countries"] = analytics.TopN(tot.Top["blockedCountries"], 20)
+	out["total"] = tot.Blocked
+	asn := map[string]int64{}
+	if s.Geo != nil {
+		for ip, n := range tot.Top["blockedIps"] {
+			if i := s.Geo.Lookup(ip); i.ASN != 0 {
+				asn[fmt.Sprintf("AS%d %s", i.ASN, i.ASNOrg)] += n
+			}
+		}
+	}
+	out["asns"] = analytics.TopN(asn, 20)
+	bans := []blockedBan{}
+	if s.Bans != nil {
+		active := map[string]bool{}
+		for _, a := range s.Bans.Active() {
+			active[a] = true
+		}
+		for _, b := range s.Bans.List() {
+			if !active[b.IP] {
+				continue
+			}
+			bb := blockedBan{Ban: b}
+			if s.Geo != nil {
+				i := s.Geo.Lookup(strings.TrimSuffix(b.IP, "/64"))
+				bb.Country, bb.ASN, bb.ASNOrg = i.Country, i.ASN, i.ASNOrg
+			}
+			bans = append(bans, bb)
+		}
+	}
+	out["bans"] = bans
+	writeJSON(w, http.StatusOK, out)
+}

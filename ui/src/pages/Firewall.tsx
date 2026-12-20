@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { api, FirewallLogRange, FirewallLogResponse, FirewallResponse, Site, SitesResponse, WafEvent } from "../api";
 import { TopList } from "../components/charts";
+import { BlockedOverview } from "../components/blockedoverview";
 import { FirewallRules } from "../components/firewall";
 import { AutoBanPanel } from "../components/autoban";
 import { IPCell } from "../components/ip";
@@ -19,6 +20,12 @@ export const BLOCK_REASON: Record<string, string> = {
   autoban: "Auto-Bann: gesperrt",
   waf: "WAF (403 ohne eigenen Grund – auch CrowdSec, Bot-Abwehr oder App)",
   "admin-path-blocked": "Admin-Pfad gesperrt",
+};
+
+/** Auto-ban reasons that are not also block reasons. */
+const AUTOBAN_REASON: Record<string, string> = {
+  "repeated-violations": "Zu viele Abweisungen",
+  "too-many-not-found": "404-Scan",
 };
 
 const fmtTime = (s: string) => new Date(s).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "medium" });
@@ -92,6 +99,8 @@ export default function FirewallPage() {
 
       {tab === "blocked" && (
         <div className="stack" style={{ gap: 16 }}>
+          <BlockedOverview reasonLabel={(id) => BLOCK_REASON[id] ?? AUTOBAN_REASON[id] ?? id} />
+          <h2 style={{ margin: "8px 0 0", fontSize: 15 }}>Einzelne Anfragen</h2>
           <div className="row" style={{ gap: 8 }}>
             <div className="seg">
               {(["24h", "7d", "30d", "90d", "180d", "360d"] as FirewallLogRange[]).map((r) => (
