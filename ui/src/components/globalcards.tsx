@@ -2,6 +2,7 @@ import { ReactNode, useEffect, useState } from "react";
 import { api, GlobalOptions, GlobalResponse, Hardening } from "../api";
 import { useT } from "../i18n";
 import { Badge, ErrorBox, Spinner, Switch } from "./ui";
+import { CrowdSecPanel } from "./crowdsec";
 
 // Host-wide options (real client IPs, DynDNS, CrowdSec, Tailscale, cache).
 // Every card edits its part and saves the whole object; the server validates,
@@ -251,6 +252,7 @@ function CrowdSecSettings({ data, onSaved }: { data: GlobalResponse; onSaved: ()
         )}
       </div>
       <SaveRow dirty={dirty} err={err} onSave={() => save({ crowdsec: d })} />
+      <CrowdSecPanel onChanged={onSaved} />
     </div>
   );
 }
