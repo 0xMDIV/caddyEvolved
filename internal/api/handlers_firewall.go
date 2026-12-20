@@ -57,6 +57,9 @@ type listOut struct {
 	blocklists.List
 	Entries int       `json:"entries"`
 	Updated time.Time `json:"updated,omitzero"`
+	// Error is the last failed download; the stored list stays in use.
+	Error   string `json:"error,omitempty"`
+	Dropped int    `json:"dropped,omitempty"`
 }
 
 func (s *Server) handleFirewallGet(w http.ResponseWriter, r *http.Request) {
@@ -74,7 +77,8 @@ func (s *Server) handleFirewallGet(w http.ResponseWriter, r *http.Request) {
 	stats := blocklists.Stat(s.listDir(), ids)
 	lists := make([]listOut, 0, len(all))
 	for _, l := range all {
-		lists = append(lists, listOut{List: l, Entries: stats[l.ID].Entries, Updated: stats[l.ID].Updated})
+		st := stats[l.ID]
+		lists = append(lists, listOut{List: l, Entries: st.Entries, Updated: st.Updated, Error: st.Error, Dropped: st.Dropped})
 	}
 	out := map[string]any{
 		"firewall": fw,
@@ -308,6 +312,8 @@ func (s *Server) ensureFirewallData(ctx context.Context, f sites.Firewall, force
 		return nil
 	}
 	var errs []error
+	var got []*blocklists.Downloaded
+	due, missing := 0, 0
 	for _, id := range f.Lists {
 		age := blocklists.Age(s.listDir(), id)
 		if !force && age < 20*time.Hour {
@@ -317,7 +323,31 @@ func (s *Server) ensureFirewallData(ctx context.Context, f sites.Firewall, force
 		if !ok {
 			continue
 		}
-		if _, err := blocklists.Update(ctx, s.listDir(), l); err != nil && age > 1<<61 {
+		due++
+		d, err := blocklists.Download(ctx, s.listDir(), l)
+		if err != nil {
+			if age > 1<<61 {
+				missing++
+				errs = append(errs, err)
+			}
+			continue
+		}
+		got = append(got, d)
+	}
+	// Replace only when the round as a whole worked: if most downloads
+	// fail (an outage, a proxy in the way), keep every list as it is.
+	if due >= 2 && float64(len(got)) < blocklists.RoundQuorum*float64(due) {
+		reason := fmt.Errorf("nur %d von %d Listen geladen – Aktualisierung zurückgehalten, alter Stand bleibt aktiv", len(got), due)
+		for _, d := range got {
+			d.Hold(reason)
+		}
+		got = nil
+		if missing == 0 {
+			errs = append(errs, reason)
+		}
+	}
+	for _, d := range got {
+		if _, err := d.Commit(); err != nil {
 			errs = append(errs, err)
 		}
 	}

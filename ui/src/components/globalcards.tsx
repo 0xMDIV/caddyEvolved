@@ -102,6 +102,7 @@ export function RealIPCard({ data, onSaved }: { data: GlobalResponse; onSaved: (
                   ? `${p.ranges.toLocaleString("de-DE")} Adressbereiche${p.builtin ? " (eingebaute Liste)" : p.updated ? `, Stand ${new Date(p.updated).toLocaleDateString("de-DE")}` : ""} · wird alle 6 Stunden aktualisiert`
                   : "Die Adressliste wird beim Speichern vom Anbieter geladen."}
             </span>
+            {p.error && d.providers.includes(p.id) && <span className="err-text small">Letzte Aktualisierung abgelehnt: {p.error}</span>}
           </span>
         </label>
       ))}

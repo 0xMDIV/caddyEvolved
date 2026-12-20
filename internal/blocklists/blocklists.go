@@ -155,10 +155,16 @@ var special = func() []netip.Prefix {
 }()
 
 // Parse reads a list in any of the usual formats: one IP or CIDR per line,
-// comments after # or ;. Private and special ranges are dropped.
+// comments after # or ;. Private, special and too broad ranges are dropped.
 func Parse(r io.Reader) []string {
+	out, _, _ := parseChecked(r)
+	return out
+}
+
+// parseChecked is Parse that also counts the refused entries and reports a
+// read error (a download that broke off or grew too large).
+func parseChecked(r io.Reader) (out []string, dropped int, err error) {
 	seen := map[string]bool{}
-	var out []string
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 64*1024), 1024*1024)
 	for sc.Scan() && len(out) < MaxEntries {
@@ -173,7 +179,11 @@ func Parse(r io.Reader) []string {
 			continue
 		}
 		p, ok := prefix(f[0])
-		if !ok || isSpecial(p) {
+		if !ok {
+			continue
+		}
+		if CheckPrefix(p) != "" {
+			dropped++
 			continue
 		}
 		s := p.String()
@@ -182,8 +192,11 @@ func Parse(r io.Reader) []string {
 			out = append(out, s)
 		}
 	}
+	if len(out) < MaxEntries {
+		err = sc.Err()
+	}
 	sort.Strings(out)
-	return out
+	return out, dropped, err
 }
 
 func prefix(s string) (netip.Prefix, bool) {
@@ -211,6 +224,9 @@ type Info struct {
 	Entries int       `json:"entries"`
 	Updated time.Time `json:"updated,omitzero"`
 	Error   string    `json:"error,omitempty"`
+	// Dropped entries were refused (private, reserved, too broad).
+	Dropped     int       `json:"dropped,omitempty"`
+	LastAttempt time.Time `json:"lastAttempt,omitzero"`
 }
 
 func listFile(dir, id string) string { return filepath.Join(dir, id+".txt") }
@@ -228,11 +244,13 @@ func Load(dir string, ids []string) map[string][]string {
 	return out
 }
 
-// Stat reports what is on disk for the given lists.
+// Stat reports what is on disk for the given lists, with the outcome of
+// the last download attempt.
 func Stat(dir string, ids []string) map[string]Info {
 	out := map[string]Info{}
 	for _, id := range ids {
-		i := Info{ID: id}
+		st := ReadStatus(listFile(dir, id))
+		i := Info{ID: id, Error: st.Error, Dropped: st.Dropped, LastAttempt: st.LastAttempt}
 		if data, err := os.ReadFile(listFile(dir, id)); err == nil {
 			if st, err := os.Stat(listFile(dir, id)); err == nil {
 				i.Updated = st.ModTime().UTC()
@@ -282,41 +300,83 @@ func get(ctx context.Context, url string, limit int64) ([]byte, error) {
 	return data, nil
 }
 
-// Update downloads one list. An empty result keeps the old file: an upstream
-// hiccup must not silently switch a list off.
+// Update downloads one list and replaces the stored one if it passes the
+// checks; otherwise the old list stays and the status names the problem.
 func Update(ctx context.Context, dir string, l List) (Info, error) {
-	id := l.ID
-	entries, err := Fetch(ctx, l.URLs)
+	got, err := Download(ctx, dir, l)
+	if err != nil {
+		return Info{ID: l.ID, Error: err.Error()}, err
+	}
+	return got.Commit()
+}
+
+// Downloaded is a checked list not yet written to disk.
+type Downloaded struct {
+	dir     string
+	list    List
+	entries []string
+	dropped int
+}
+
+// Download fetches and checks one list without touching the stored one.
+// A failure is recorded in the list's status.
+func Download(ctx context.Context, dir string, l List) (*Downloaded, error) {
+	entries, dropped, err := fetchChecked(ctx, l.URLs)
+	if err == nil {
+		err = plausible(listFile(dir, l.ID), len(entries))
+	}
 	if err != nil {
 		err = fmt.Errorf("%s: %w", l.Name, err)
-		return Info{ID: id, Error: err.Error()}, err
+		recordFailure(listFile(dir, l.ID), err)
+		return nil, err
 	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return Info{ID: id}, err
-	}
-	if err := writeAtomic(listFile(dir, id), []byte(strings.Join(entries, "\n")+"\n")); err != nil {
-		return Info{ID: id}, err
-	}
-	return Info{ID: id, Entries: len(entries), Updated: time.Now().UTC()}, nil
+	return &Downloaded{dir: dir, list: l, entries: entries, dropped: dropped}, nil
 }
+
+// Commit writes the list.
+func (d *Downloaded) Commit() (Info, error) {
+	if err := os.MkdirAll(d.dir, 0o755); err != nil {
+		return Info{ID: d.list.ID}, err
+	}
+	path := listFile(d.dir, d.list.ID)
+	if err := writeAtomic(path, []byte(strings.Join(d.entries, "\n")+"\n")); err != nil {
+		return Info{ID: d.list.ID}, err
+	}
+	recordSuccess(path, d.dropped)
+	return Info{ID: d.list.ID, Entries: len(d.entries), Updated: time.Now().UTC(), Dropped: d.dropped}, nil
+}
+
+// Hold records that a checked list was not used (the round failed).
+func (d *Downloaded) Hold(reason error) { recordFailure(listFile(d.dir, d.list.ID), reason) }
 
 // Fetch downloads and parses the URLs of one list. A list without a single
 // address is an error: most likely an HTML page or a changed format.
 func Fetch(ctx context.Context, urls []string) ([]string, error) {
-	var buf bytes.Buffer
+	out, _, err := fetchChecked(ctx, urls)
+	return out, err
+}
+
+func fetchChecked(ctx context.Context, urls []string) ([]string, int, error) {
+	var all []string
+	dropped := 0
 	for _, u := range urls {
-		data, err := get(ctx, u, 16<<20)
+		err := stream(ctx, u, MaxDownload, func(r io.Reader) error {
+			e, d, err := parseChecked(r)
+			all, dropped = append(all, e...), dropped+d
+			return err
+		})
 		if err != nil {
-			return nil, err
+			return nil, 0, err
 		}
-		buf.Write(data)
-		buf.WriteByte('\n')
 	}
-	entries := Parse(&buf)
+	entries := Parse(strings.NewReader(strings.Join(all, "\n")))
 	if len(entries) == 0 {
-		return nil, errors.New("keine IP-Adressen gefunden – eine Adresse oder ein Bereich pro Zeile erwartet")
+		if dropped > 0 {
+			return nil, dropped, fmt.Errorf("alle %d Einträge abgelehnt (privat, reserviert oder zu groß wie /0)", dropped)
+		}
+		return nil, 0, errors.New("keine IP-Adressen gefunden – eine Adresse oder ein Bereich pro Zeile erwartet")
 	}
-	return entries, nil
+	return entries, dropped, nil
 }
 
 // writeAtomic writes a world-readable file: caddy runs as its own user and

@@ -47,7 +47,13 @@ export function Blocklists({ lists, f, onChange }: Props) {
           <a href={l.source} target="_blank" rel="noreferrer">
             {l.custom ? l.source : "Quelle"}
           </a>
+          {!!l.dropped && <> · {l.dropped.toLocaleString("de-DE")} ungültige/private Einträge verworfen</>}
         </span>
+        {l.error && active.has(l.id) && (
+          <span className="err-text small" style={{ display: "block" }}>
+            Letzte Aktualisierung abgelehnt: {l.error}
+          </span>
+        )}
       </span>
       {extra}
     </label>

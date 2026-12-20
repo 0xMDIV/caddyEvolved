@@ -432,6 +432,9 @@ export interface FirewallList {
   custom?: boolean;
   entries: number;
   updated?: string;
+  /** Last failed download; the stored list stays in use. */
+  error?: string;
+  dropped?: number;
 }
 export interface GeoInfo {
   path: string;
@@ -875,6 +878,7 @@ export interface ProxyProviderState {
   ranges: number;
   builtin: boolean;
   updated?: string;
+  error?: string;
 }
 
 // ---------- KI ----------
