@@ -68,16 +68,16 @@ type Build struct {
 	DetectedModules []string  `json:"detectedModules,omitempty"`
 	// ValidateOK says whether the new binary accepts the live Caddyfile; an
 	// activation is refused otherwise, because caddy would not start.
-	ValidateOK     bool      `json:"validateOk"`
-	ValidateOutput string    `json:"validateOutput,omitempty"`
+	ValidateOK     bool   `json:"validateOk"`
+	ValidateOutput string `json:"validateOutput,omitempty"`
 	// WAFTest is "ok" or "failed" after requests with allowed methods went
 	// through every site's WAF on the new binary; empty when no site has a
 	// WAF. A failed self-test blocks activation.
-	WAFTest       string `json:"wafTest,omitempty"`
-	WAFTestError  string `json:"wafTestError,omitempty"`
-	WAFTestOutput string `json:"wafTestOutput,omitempty"`
-	Active         bool      `json:"active"`
-	ActivatedAt    time.Time `json:"activatedAt,omitzero"`
+	WAFTest       string    `json:"wafTest,omitempty"`
+	WAFTestError  string    `json:"wafTestError,omitempty"`
+	WAFTestOutput string    `json:"wafTestOutput,omitempty"`
+	Active        bool      `json:"active"`
+	ActivatedAt   time.Time `json:"activatedAt,omitzero"`
 }
 
 // Spec is a build request after plugin resolution.

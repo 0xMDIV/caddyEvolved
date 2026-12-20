@@ -1,11 +1,11 @@
 package builder
 
 import (
-	"strings"
 	"archive/tar"
 	"compress/gzip"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
