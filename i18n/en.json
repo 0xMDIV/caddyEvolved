@@ -148,6 +148,12 @@
     "maxBody": {
       "label": "Max. request body (MB)",
       "hint": "0 = no limit (default). Larger uploads end with 413 before the app sees them. The WAF has its own limit (12.5 MB unless set in its options); its 'no files' limit is not enforced by Coraza."
+    },
+    "guardOpen": {
+      "label": "File protection off for sync/WebDAV paths",
+      "hint": "caddyEvolved normally answers 404 for dot files and files like *.sql, *.log, *.key, *.bak on every site. Below the paths listed here that protection is lifted – for cloud sync where you store such files yourself (Nextcloud: /remote.php/dav). Only paths with at least two parts, never the whole site; your own blocked patterns still apply. The app itself must require a login there.",
+      "nextcloud": "Insert Nextcloud paths",
+      "warn": "Protection lifted below: "
     }
   },
   "presetText": {

@@ -148,6 +148,12 @@
     "maxBody": {
       "label": "Max. Anfrage-Body (MB)",
       "hint": "0 = keine Grenze (Standard). Größere Uploads enden mit 413, bevor die App sie sieht. Die WAF hat eine eigene Grenze (12,5 MB, sofern dort nicht eingestellt); ihre Grenze 'ohne Dateien' setzt Coraza nicht um."
+    },
+    "guardOpen": {
+      "label": "Dateischutz aus für Sync-/WebDAV-Pfade",
+      "hint": "caddyEvolved beantwortet Punkt-Dateien und Dateien wie *.sql, *.log, *.key, *.bak auf jeder Site mit 404. Unter den hier eingetragenen Pfaden ist dieser Schutz aufgehoben – für Cloud-Sync, bei dem du solche Dateien selbst ablegst (Nextcloud: /remote.php/dav). Nur Pfade mit mindestens zwei Teilen, nie die ganze Site; deine eigenen Sperrmuster gelten weiter. Die App selbst muss dort eine Anmeldung verlangen.",
+      "nextcloud": "Nextcloud-Pfade eintragen",
+      "warn": "Schutz aufgehoben unter: "
     }
   },
   "presetText": {

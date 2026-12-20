@@ -277,6 +277,8 @@ export interface Site {
   compress: boolean;
   securityHeaders?: "" | "standard" | "strict";
   maxBodyMb?: number;
+  /** Path prefixes below which the built-in file guard is lifted (sync/WebDAV). */
+  guardOpenPaths?: string[];
   redirectTo: string;
   root: string;
   extra: string;

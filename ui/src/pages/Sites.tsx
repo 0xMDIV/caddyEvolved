@@ -3,7 +3,7 @@ import { AccessListsResponse, api, CloudflareSettings, DnsResult, emptySite, Plu
 import { CredentialFields } from "../components/plugins";
 import { useT } from "../i18n";
 import { useGlobal } from "../components/globalcards";
-import { DefenderFields, FEATURE_PLUGINS, RateLimitFields, useCompiledPlugins, WafFields } from "../components/features";
+import { DefenderFields, FEATURE_PLUGINS, ListArea, RateLimitFields, useCompiledPlugins, WafFields } from "../components/features";
 import { Badge, ConfirmButton, ErrorBox, PageHead, Spinner, Switch, useAction, useLoad, useToast } from "../components/ui";
 import { formatTarget, FormSection, parseTarget, SiteHelp, Target, TargetEditor, TlsPicker, ToggleRow } from "../components/siteform";
 import { PanelTab, SitePanel } from "../components/sitecheck";
@@ -540,6 +540,36 @@ function SiteEditor({
             <span className="hint">
               Dateien wie .env, .git, Schlüssel und Datenbank-Dumps sind bei jeder Site immer gesperrt – Liste und eigene Muster unter Access Lists.
             </span>
+            {site.mode !== "raw" && site.mode !== "redirect" && (
+              <details open={(site.guardOpenPaths ?? []).length > 0}>
+                <summary>{t("site.guardOpen.label")}</summary>
+                <div className="stack" style={{ gap: 6, marginTop: 6 }}>
+                  <ListArea
+                    key={(site.guardOpenPaths ?? []).join("|")}
+                    value={site.guardOpenPaths}
+                    onChange={(v) => set("guardOpenPaths", v)}
+                    placeholder="/remote.php/dav"
+                    rows={3}
+                  />
+                  <div className="row">
+                    <button
+                      type="button"
+                      className="btn sm"
+                      onClick={() => set("guardOpenPaths", Array.from(new Set([...(site.guardOpenPaths ?? []), "/remote.php/dav", "/remote.php/webdav", "/public.php/webdav"])))}
+                    >
+                      {t("site.guardOpen.nextcloud")}
+                    </button>
+                    {(site.guardOpenPaths ?? []).length > 0 && (
+                      <Badge kind="warn">
+                        {t("site.guardOpen.warn")}
+                        {(site.guardOpenPaths ?? []).join(", ")}
+                      </Badge>
+                    )}
+                  </div>
+                  <span className="hint">{t("site.guardOpen.hint")}</span>
+                </div>
+              </details>
+            )}
             <label className="field">
               Access List
               <select value={site.accessList ?? ""} onChange={(e) => set("accessList", e.target.value)}>

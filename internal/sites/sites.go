@@ -79,6 +79,11 @@ type Site struct {
 	// MaxBodyMB caps request bodies for the whole site (413), independent
 	// of the WAF; 0 means no limit.
 	MaxBodyMB int `json:"maxBodyMb,omitempty"`
+	// GuardOpenPaths are path prefixes below which the built-in file guard
+	// (dot files, *.sql, *.log …) does not apply – for sync/WebDAV paths
+	// where users store such files themselves (Nextcloud). Opt-in, never
+	// the whole site; the operator's own patterns still apply.
+	GuardOpenPaths []string `json:"guardOpenPaths,omitempty"`
 	// Tailnet serves the site on the tailnet only, as this node name.
 	Tailnet string `json:"tailnet,omitempty"`
 	// Cloudflare creates missing DNS records for the domains on save.
