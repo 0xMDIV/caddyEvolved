@@ -14,6 +14,7 @@ const (
 	BlockRateLimit       = "ratelimit"
 	BlockWAF             = "waf"
 	BlockScannerUA       = "scanner-user-agent"
+	BlockCrowdSec        = "crowdsec"
 	BlockAICrawlerUA     = "ai-crawler-user-agent"
 )
 

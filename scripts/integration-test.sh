@@ -15,5 +15,10 @@ if [ ! -x /out/caddy-full ] || [ ! -x /out/caddy-full-oldcrs ]; then
   [ -x /out/caddy-full ] || xcaddy build v2.11.9 --output /out/caddy-full $P --with github.com/corazawaf/coraza-caddy/v2
   [ -x /out/caddy-full-oldcrs ] || xcaddy build v2.11.9 --output /out/caddy-full-oldcrs $P --with github.com/corazawaf/coraza-caddy/v2@v2.0.0
 fi
-CEV_CADDY_BINS=/out/caddy-full,/out/caddy-full-oldcrs go test -tags integration -count=1 -run Integration ./internal/sites ./internal/builder
+# CrowdSec-Bouncer separat: seine Abhängigkeiten vertragen sich nicht mit Coraza.
+if [ ! -x /out/caddy-crowdsec ]; then
+  go install github.com/caddyserver/xcaddy/cmd/xcaddy@latest
+  xcaddy build v2.11.9 --output /out/caddy-crowdsec --with github.com/hslatman/caddy-crowdsec-bouncer/http
+fi
+CEV_CADDY_CROWDSEC=/out/caddy-crowdsec CEV_CADDY_BINS=/out/caddy-full,/out/caddy-full-oldcrs go test -tags integration -count=1 -run Integration ./internal/sites ./internal/builder
 '
