@@ -449,10 +449,17 @@ export interface WafEvent {
 export interface FirewallLogResponse {
   blocked: BlockedRequest[];
   waf: WafEvent[];
-  reasons?: { key: string; count: number }[];
-  ips?: { key: string; count: number }[];
+  reasons?: { key: string; count: number }[] | null;
+  ips?: { key: string; count: number }[] | null;
+  countries?: { key: string; count: number }[] | null;
+  nets?: { key: string; count: number }[] | null;
   ipGeo?: Record<string, { country?: string; asn?: number; asnOrg?: string }>;
+  range?: FirewallLogRange;
+  matched?: number;
+  partial?: boolean;
 }
+
+export type FirewallLogRange = "24h" | "7d" | "30d" | "90d" | "180d" | "360d";
 
 export const defaultWaf = (): SiteWaf => ({ enabled: true, mode: "block" });
 export const defaultDefender = (): SiteDefender => ({ enabled: true, responder: "block", ranges: ["openai", "deepseek", "githubcopilot"] });
