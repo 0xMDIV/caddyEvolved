@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "id": "cloudflare-authenticated-origin-pulls",
+  "name": "Cloudflare Authenticated Origin Pulls",
+  "description": "The site requires Cloudflare's client certificate in the TLS handshake: connections that do not come through Cloudflare fail before any HTTP is spoken.",
+  "level": "strict",
+  "risks": "First switch on Authenticated Origin Pulls in Cloudflare (SSL/TLS → Origin Server), otherwise the site is unreachable – also via Cloudflare. Uses Cloudflare's shared certificate: any Cloudflare customer's traffic could pass; a zone-specific certificate (own CA in the site settings) is stricter.",
+  "site": {
+    "clientAuth": {
+      "mode": "cloudflare-global"
+    }
+  }
+}

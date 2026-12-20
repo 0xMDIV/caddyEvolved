@@ -345,3 +345,25 @@ func (c *Client) ensureOne(ctx context.Context, zones []Zone, name, target strin
 	r.Action, r.Type, r.Content, r.Proxied = "created", rec.Type, rec.Content, created.Proxied
 	return r
 }
+
+// PurgeHosts empties Cloudflare's cache for whole hostnames (all plans,
+// at most 100 per request).
+func (c *Client) PurgeHosts(ctx context.Context, zoneID string, hosts []string) error {
+	if len(hosts) > 100 {
+		hosts = hosts[:100]
+	}
+	_, err := c.do(ctx, http.MethodPost, "/zones/"+zoneID+"/purge_cache", map[string]any{"hosts": hosts}, nil)
+	return err
+}
+
+// ZoneSetting reads one zone setting's value, e.g. "tls_client_auth"
+// (Authenticated Origin Pulls on/off). Needs "Zone Settings: Read".
+func (c *Client) ZoneSetting(ctx context.Context, zoneID, name string) (string, error) {
+	var out struct {
+		Value any `json:"value"`
+	}
+	if _, err := c.do(ctx, http.MethodGet, "/zones/"+zoneID+"/settings/"+name, nil, &out); err != nil {
+		return "", err
+	}
+	return fmt.Sprint(out.Value), nil
+}

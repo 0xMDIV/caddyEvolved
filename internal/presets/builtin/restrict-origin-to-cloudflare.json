@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "id": "restrict-origin-to-cloudflare",
+  "name": "Reachable only via Cloudflare",
+  "description": "Every site accepts connections only from Cloudflare's ranges and the LAN; a direct call to the public IP past Cloudflare gets no answer.",
+  "level": "strict",
+  "risks": "Only for setups where every site runs behind Cloudflare's proxy (orange cloud): a site with grey cloud (DNS only) becomes unreachable from outside. Single sites can be excluded in their settings. The LAN stays allowed.",
+  "global": {
+    "edgeOnly": {
+      "enabled": true,
+      "providers": ["cloudflare"]
+    }
+  }
+}

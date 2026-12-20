@@ -253,6 +253,8 @@ func (s *Server) routes() *http.ServeMux {
 	m.HandleFunc("POST /api/firewall/refresh", s.auth(s.handleFirewallRefresh))
 	m.HandleFunc("GET /api/crowdsec/status", s.auth(s.handleCrowdSecStatus))
 	m.HandleFunc("GET /api/backends", s.auth(s.handleBackends))
+	m.HandleFunc("GET /api/cloudflare/status", s.auth(s.handleCloudflareStatus))
+	m.HandleFunc("POST /api/sites/{id}/cloudflare/purge", s.auth(s.handleCloudflarePurge))
 	m.HandleFunc("GET /metrics", s.auth(s.handleMetrics))
 	m.HandleFunc("GET /api/observability", s.auth(s.handleObservabilityGet))
 	m.HandleFunc("PUT /api/observability", s.auth(s.handleObservabilitySave))

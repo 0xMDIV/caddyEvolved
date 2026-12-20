@@ -77,6 +77,7 @@ func (s Site) Validate() error {
 	}
 	problems = append(problems, validGuardOpen(s.GuardOpenPaths)...)
 	problems = append(problems, s.EdgeOnly.validate()...)
+	problems = append(problems, s.ClientAuth.validate(s.TLS)...)
 	switch s.SecurityHeaders {
 	case HeadersOff, HeadersStandard, HeadersStrict:
 	default:
@@ -274,14 +275,19 @@ func RenderWith(s Site, acl *AccessList, opt Options) string {
 		fmt.Fprintf(&b, "\tbind tailscale/%s\n", s.Tailnet)
 	}
 
+	var tls string
 	switch s.TLS {
 	case TLSInternal:
-		b.WriteString("\ttls internal\n")
+		tls = "\ttls internal\n"
 	case TLSDNS:
 		if e, ok := plugins.ByID(s.DNSProvider); ok {
-			b.WriteString(plugins.DNSTLSBlock(e))
+			tls = plugins.DNSTLSBlock(e)
 		}
 	}
+	if s.ClientAuth != nil && s.TLS != TLSOff {
+		tls = withClientAuth(tls, s.ClientAuth)
+	}
+	b.WriteString(tls)
 	if s.Compress && s.Mode != ModeRedirect {
 		if opt.Caps.Brotli {
 			b.WriteString("\tencode zstd br gzip\n")

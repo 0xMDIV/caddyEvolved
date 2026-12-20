@@ -281,6 +281,8 @@ export interface Site {
   guardOpenPaths?: string[];
   /** undefined = global setting; enabled false = off for this site. */
   edgeOnly?: EdgeOnly | null;
+  /** Client certificate required in the TLS handshake (Authenticated Origin Pulls). */
+  clientAuth?: { mode: "cloudflare-global" | "custom"; ca?: string } | null;
   redirectTo: string;
   root: string;
   extra: string;

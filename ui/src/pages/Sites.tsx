@@ -378,6 +378,7 @@ function SiteEditor({
                   label="DNS-Eintrag bei Cloudflare anlegen"
                   hint={`Beim Speichern: fehlender Eintrag wird angelegt (Ziel ${cf.data.target || "öffentliche IP"}), ein vorhandener bleibt, nur Proxy an/aus wird angepasst.`}
                 />
+                {site.cloudflare?.proxied && !isNew && <PurgeButton id={site.id} />}
                 {site.cloudflare && (
                   <ToggleRow
                     checked={site.cloudflare.proxied}
@@ -561,6 +562,27 @@ function SiteEditor({
               </label>
             )}
             {site.edgeOnly?.enabled && <EdgeOnlyFields v={site.edgeOnly} onChange={(v) => set("edgeOnly", v)} data={global} />}
+            {site.mode !== "raw" && site.tls !== "off" && (
+              <label className="field">
+                Client-Zertifikat verlangen (mTLS vom Edge)
+                <select
+                  value={site.clientAuth?.mode ?? ""}
+                  onChange={(e) => set("clientAuth", e.target.value ? { mode: e.target.value as "cloudflare-global" | "custom", ca: site.clientAuth?.ca } : null)}
+                >
+                  <option value="">aus</option>
+                  {(cf.data?.configured || site.clientAuth?.mode === "cloudflare-global") && <option value="cloudflare-global">Cloudflare Authenticated Origin Pulls (globales Zertifikat)</option>}
+                  <option value="custom">eigene CA (z. B. zonen-spezifisches AOP-Zertifikat oder eigener Edge)</option>
+                </select>
+                {site.clientAuth?.mode === "custom" && (
+                  <textarea className="mono" rows={4} placeholder="-----BEGIN CERTIFICATE-----" value={site.clientAuth.ca ?? ""} onChange={(e) => set("clientAuth", { mode: "custom", ca: e.target.value })} />
+                )}
+                <span className="hint">
+                  Ohne gültiges Client-Zertifikat scheitert schon der TLS-Handshake.{" "}
+                  {site.clientAuth?.mode === "cloudflare-global" &&
+                    "Zuerst in Cloudflare „Authenticated Origin Pulls“ einschalten (SSL/TLS → Origin Server), sonst ist die Site auch über Cloudflare zu. Das globale Zertifikat teilen sich alle Cloudflare-Kunden – zonen-spezifisch (eigene CA) ist sicherer."}
+                </span>
+              </label>
+            )}
             {site.mode !== "raw" && site.mode !== "redirect" && (
               <details open={(site.guardOpenPaths ?? []).length > 0}>
                 <summary>{t("site.guardOpen.label")}</summary>
@@ -686,6 +708,19 @@ function ProviderSetup({ id, onSaved }: { id: string; onSaved: () => void }) {
       <div style={{ color: "var(--text)" }}>
         <CredentialFields plugin={p} compact onSaved={() => (plugins.reload(), onSaved())} />
       </div>
+    </div>
+  );
+}
+
+/** PurgeButton empties Cloudflare's cache for the site's hostnames. */
+function PurgeButton({ id }: { id: string }) {
+  const { busy, run } = useAction();
+  return (
+    <div className="row">
+      <button type="button" className="btn sm" disabled={!!busy} onClick={() => run("purge", () => api.post(`/api/sites/${encodeURIComponent(id)}/cloudflare/purge`), "Cloudflare-Cache geleert")}>
+        {busy && <Spinner />} Cloudflare-Cache dieser Site leeren
+      </button>
+      <span className="hint">Alle Hostnamen der Site (Token braucht „Cache Purge“).</span>
     </div>
   );
 }

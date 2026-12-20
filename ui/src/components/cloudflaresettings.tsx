@@ -112,6 +112,73 @@ export function CloudflareCard() {
         )}
         {test && <span className="small">{test}</span>}
       </div>
+      {s.source && <CloudflareStatus />}
+    </div>
+  );
+}
+
+interface CfSite {
+  site: string;
+  domains: string[];
+  zone?: string;
+  proxied: boolean;
+  aop?: string;
+  zoneAop?: string;
+  edgeOnly: boolean;
+  warnings?: string[];
+}
+
+/** CloudflareStatus sums up how the sites use Cloudflare (read only). */
+function CloudflareStatus() {
+  const [st, setSt] = useState<{ ranges: number; realIp: boolean; tokenError?: string; sites: CfSite[] } | null>(null);
+  const [err, setErr] = useState<unknown>(null);
+  useEffect(() => {
+    api.get<typeof st>("/api/cloudflare/status").then(setSt).catch(setErr);
+  }, []);
+  if (err) return <ErrorBox error={err} />;
+  if (!st) return <Spinner />;
+  return (
+    <div className="stack" style={{ gap: 8, borderTop: "1px solid var(--border)", paddingTop: 10 }}>
+      <h3 style={{ margin: 0 }}>Status</h3>
+      <div className="row small" style={{ flexWrap: "wrap" }}>
+        {st.tokenError ? <Badge kind="err">Token: {st.tokenError}</Badge> : <Badge kind="ok">Token funktioniert</Badge>}
+        <Badge kind={st.realIp ? "ok" : "warn"}>{st.realIp ? "echte Besucher-IP aktiv" : "echte Besucher-IP aus"}</Badge>
+        <Badge>{st.ranges} Cloudflare-Bereiche</Badge>
+      </div>
+      {st.sites.length === 0 ? (
+        <span className="small muted">Keine Site nutzt Cloudflare.</span>
+      ) : (
+        <table className="table small">
+          <thead>
+            <tr>
+              <th>Site</th>
+              <th>Zone</th>
+              <th>Proxy</th>
+              <th>Origin-Schutz</th>
+            </tr>
+          </thead>
+          <tbody>
+            {st.sites.map((x) => (
+              <tr key={x.site}>
+                <td>
+                  {x.site}
+                  {(x.warnings ?? []).map((w) => (
+                    <div key={w} className="err-text">
+                      ⚠ {w}
+                    </div>
+                  ))}
+                </td>
+                <td className="mono">{x.zone || "–"}</td>
+                <td>{x.proxied ? "orange" : "grau"}</td>
+                <td>
+                  {x.aop ? `AOP (${x.aop === "custom" ? "eigene CA" : "global"})` : x.edgeOnly ? "nur über Edge" : "keiner"}
+                  {x.zoneAop && <span className="muted"> · Zone-AOP {x.zoneAop}</span>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
     </div>
   );
 }

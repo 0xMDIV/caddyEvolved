@@ -87,6 +87,9 @@ type Site struct {
 	// EdgeOnly accepts only connections from the edge (D10); nil follows
 	// the global setting, enabled=false switches it off for this site.
 	EdgeOnly *EdgeOnly `json:"edgeOnly,omitempty"`
+	// ClientAuth requires a client certificate in the TLS handshake
+	// (Cloudflare Authenticated Origin Pulls, D18); nil = off.
+	ClientAuth *ClientAuth `json:"clientAuth,omitempty"`
 	// Tailnet serves the site on the tailnet only, as this node name.
 	Tailnet string `json:"tailnet,omitempty"`
 	// Cloudflare creates missing DNS records for the domains on save.

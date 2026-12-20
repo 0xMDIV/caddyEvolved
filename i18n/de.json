@@ -216,6 +216,16 @@
       "name": "Land aus dem Cloudflare-Header",
       "description": "Die Länder-Regeln der Firewall nutzen den Header CF-IPCountry von Cloudflare – aber nur bei Verbindungen, die wirklich aus Cloudflares IP-Bereichen kommen; alles andere wird wie bisher in der IP-Datenbank nachgeschlagen.",
       "risks": "Nur sinnvoll, wenn deine Sites hinter dem Cloudflare-Proxy laufen (orange Wolke). Cloudflares Land kann von der Datenbank abweichen; Tor (T1) und unbekannt (XX) gelten als nicht erlaubt. Schaltet keine Länder-Regeln von selbst ein."
+    },
+    "restrict-origin-to-cloudflare": {
+      "name": "Nur über Cloudflare erreichbar",
+      "description": "Jede Site nimmt nur Verbindungen aus den Cloudflare-Bereichen und dem LAN an; wer die öffentliche IP an Cloudflare vorbei aufruft, bekommt keine Antwort.",
+      "risks": "Nur wenn alle Sites hinter dem Cloudflare-Proxy laufen (orange Wolke): eine Site mit grauer Wolke (nur DNS) ist dann von außen nicht mehr erreichbar. Einzelne Sites lassen sich in ihren Einstellungen ausnehmen. Das LAN bleibt erlaubt."
+    },
+    "cloudflare-authenticated-origin-pulls": {
+      "name": "Cloudflare Authenticated Origin Pulls",
+      "description": "Die Site verlangt im TLS-Handshake das Client-Zertifikat von Cloudflare: Verbindungen, die nicht über Cloudflare kommen, scheitern, bevor überhaupt HTTP gesprochen wird.",
+      "risks": "Zuerst in Cloudflare Authenticated Origin Pulls einschalten (SSL/TLS → Origin Server), sonst ist die Site nicht erreichbar – auch über Cloudflare nicht. Nutzt das gemeinsame Cloudflare-Zertifikat: Verkehr jedes Cloudflare-Kunden käme durch; ein zonen-spezifisches Zertifikat (eigene CA in den Site-Einstellungen) ist strenger."
     }
   },
   "hardening": {
