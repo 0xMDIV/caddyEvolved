@@ -23,6 +23,7 @@ func (m *Manager) RenderFiles(opt Options, list []Site) map[string]string {
 			out[filepath.Join(m.dir, s.ID+".caddy")] = RenderWith(s, doc.acl(s.AccessList), opt)
 		}
 	}
+	out[filepath.Join(m.dir, MetricsFileName)] = RenderMetricsSite(opt)
 	return out
 }
 

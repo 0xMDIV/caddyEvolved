@@ -27,6 +27,8 @@ type Global struct {
 	Hardening Hardening `json:"hardening"`
 	// WAFAudit writes Coraza's audit log (JSON, relevant requests only).
 	WAFAudit bool `json:"wafAudit,omitempty"`
+	// Metrics serves caddy's Prometheus metrics to the LAN (metrics.go).
+	Metrics Metrics `json:"metrics"`
 }
 
 // RealIP makes caddy trust proxies in front of it, so access lists, rate
@@ -172,6 +174,7 @@ func (g *Global) Normalize() {
 		g.Cache.TTL = "120s"
 	}
 	g.Firewall.Normalize()
+	g.Metrics.normalize()
 }
 
 // Validate reports every problem, worded for the UI.
@@ -232,6 +235,7 @@ func (g Global) Validate() error {
 		problems = append(problems, "Cache: Dauer wie 120s oder 10m")
 	}
 	problems = append(problems, g.Firewall.validate()...)
+	problems = append(problems, g.Metrics.validate()...)
 	if len(problems) > 0 {
 		return &ValidationError{Problems: problems}
 	}
@@ -316,6 +320,7 @@ func RenderGlobal(o Options) string {
 		}
 	}
 
+	b.WriteString(renderMetricsGlobal(o))
 	if o.crowdsecOn() {
 		b.WriteString("crowdsec {\n")
 		fmt.Fprintf(&b, "\tapi_url %s\n", g.CrowdSec.APIURL)

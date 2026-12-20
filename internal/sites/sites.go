@@ -157,6 +157,9 @@ func (m *Manager) NeedsSync() bool {
 			return true
 		}
 	}
+	if data, err := os.ReadFile(filepath.Join(m.dir, MetricsFileName)); string(data) != RenderMetricsSite(m.opt) && (err == nil || RenderMetricsSite(m.opt) != "") {
+		return true
+	}
 	for _, s := range doc.Sites {
 		if !s.Enabled {
 			continue
@@ -409,6 +412,9 @@ func (m *Manager) writeSnippets(doc document) error {
 			continue
 		}
 		want[s.ID+".caddy"] = []byte(RenderWith(s, doc.acl(s.AccessList), m.opt))
+	}
+	if ms := RenderMetricsSite(m.opt); ms != "" {
+		want[MetricsFileName] = []byte(ms)
 	}
 	entries, err := os.ReadDir(m.dir)
 	if err != nil {

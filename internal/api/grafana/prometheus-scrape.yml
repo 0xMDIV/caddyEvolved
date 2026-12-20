@@ -1,0 +1,15 @@
+# Beispiel für prometheus.yml (scrape_configs) – caddyEvolved und caddy.
+# caddyEvolved: API-Token aus WebUI → Einstellungen → API-Tokens (nur lesen genügt).
+# caddy: in caddyEvolved „Caddy-Metriken“ einschalten; erreichbar nur aus den erlaubten Netzen.
+scrape_configs:
+  - job_name: caddyevolved
+    scheme: https
+    tls_config:
+      insecure_skip_verify: true # selbstsigniertes WebUI-Zertifikat; besser: ca_file angeben
+    authorization:
+      credentials: "CEV_API_TOKEN_HIER"
+    static_configs:
+      - targets: ["CADDYEVOLVED_HOST:8484"]
+  - job_name: caddy
+    static_configs:
+      - targets: ["CADDYEVOLVED_HOST:9180"]

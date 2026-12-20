@@ -20,6 +20,9 @@ services:
     #   - "443:443"
     #   - "443:443/udp"
     #   - "8484:8484"
+    #   # Caddy-Metriken (nur wenn eingeschaltet): an die LAN-Adresse binden,
+    #   # nie an alle – hinter Docker-NAT kann caddy die Quelle nicht immer sehen.
+    #   - "192.168.1.10:9180:9180"
     volumes:
       - ./data:/data
     environment:

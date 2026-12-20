@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"time"
 
 	"caddyevolved/internal/ai"
@@ -67,6 +68,11 @@ type Server struct {
 	// notification targets; nil until alarms are set up.
 	alarm  func(kind, subject string, ok bool, summary, detail string)
 	alarms alarmState
+	// metrics are the counters of GET /metrics (D14).
+	metrics promMetrics
+	// loki buffers access log entries for Loki (D14, optional).
+	loki   lokiPusher
+	lokiOn atomic.Bool
 
 	aiProvider func(ai.Config) (ai.Provider, error) // tests swap the model
 	// Tests point Cloudflare at a fake and skip the public IP lookup.
@@ -247,6 +253,10 @@ func (s *Server) routes() *http.ServeMux {
 	m.HandleFunc("POST /api/firewall/refresh", s.auth(s.handleFirewallRefresh))
 	m.HandleFunc("GET /api/crowdsec/status", s.auth(s.handleCrowdSecStatus))
 	m.HandleFunc("GET /api/backends", s.auth(s.handleBackends))
+	m.HandleFunc("GET /metrics", s.auth(s.handleMetrics))
+	m.HandleFunc("GET /api/observability", s.auth(s.handleObservabilityGet))
+	m.HandleFunc("PUT /api/observability", s.auth(s.handleObservabilitySave))
+	m.HandleFunc("GET /api/observability/files/{name}", s.auth(s.handleGrafanaFile))
 	m.HandleFunc("GET /api/alerts", s.auth(s.handleAlarmsGet))
 	m.HandleFunc("PUT /api/alerts", s.auth(s.handleAlarmsSave))
 	m.HandleFunc("POST /api/alerts/test", s.auth(s.handleAlarmsTest))
