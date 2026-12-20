@@ -25,6 +25,7 @@ func (s *Site) Normalize() {
 	}
 	s.LBPolicy = strings.TrimSpace(s.LBPolicy)
 	s.HealthURI = strings.TrimSpace(s.HealthURI)
+	s.HealthInterval, s.HealthTimeout, s.FailDuration = strings.TrimSpace(s.HealthInterval), strings.TrimSpace(s.HealthTimeout), strings.TrimSpace(s.FailDuration)
 	s.RedirectTo = strings.TrimSpace(s.RedirectTo)
 	s.Root = strings.TrimSpace(s.Root)
 	s.DNSProvider = strings.TrimSpace(s.DNSProvider)
@@ -105,6 +106,17 @@ func (s Site) Validate() error {
 		}
 		if s.HealthURI != "" && !rePath.MatchString(s.HealthURI) {
 			problems = append(problems, "Health-Check-Pfad muss mit / beginnen")
+		}
+		for name, d := range map[string]string{"Prüf-Intervall": s.HealthInterval, "Prüf-Timeout": s.HealthTimeout, "Fehler-Zeitfenster": s.FailDuration} {
+			if d != "" && !reHealthDur.MatchString(d) {
+				problems = append(problems, name+": Dauer wie 30s, 2m oder 500ms")
+			}
+		}
+		if s.MaxFails < 0 || s.MaxFails > 100 {
+			problems = append(problems, "Fehlversuche bis down: 1 bis 100")
+		}
+		if s.MaxFails > 0 && s.FailDuration == "" {
+			problems = append(problems, "Fehlversuche bis down brauchen ein Fehler-Zeitfenster")
 		}
 	case ModeRedirect:
 		u, err := url.Parse(s.RedirectTo)
@@ -332,6 +344,18 @@ func renderBody(s Site) string {
 		}
 		if s.HealthURI != "" {
 			opts = append(opts, "health_uri "+s.HealthURI)
+			if s.HealthInterval != "" {
+				opts = append(opts, "health_interval "+s.HealthInterval)
+			}
+			if s.HealthTimeout != "" {
+				opts = append(opts, "health_timeout "+s.HealthTimeout)
+			}
+		}
+		if s.FailDuration != "" {
+			opts = append(opts, "fail_duration "+s.FailDuration)
+			if s.MaxFails > 0 {
+				opts = append(opts, fmt.Sprintf("max_fails %d", s.MaxFails))
+			}
 		}
 		if s.UpstreamTLS || s.UpstreamInsecure {
 			t := "transport http {\n\t\t\ttls\n"
@@ -490,3 +514,5 @@ func (s *Site) normalizeUpstreams() {
 		s.UpstreamTLS = true
 	}
 }
+
+var reHealthDur = regexp.MustCompile(`^[0-9]{1,5}(ms|s|m|h)$`)

@@ -39,26 +39,33 @@ const (
 
 // Site is one virtual host.
 type Site struct {
-	ID               string     `json:"id"`
-	Domains          []string   `json:"domains"`
-	Mode             string     `json:"mode"`
-	Upstreams        []string   `json:"upstreams,omitempty"`
-	UpstreamTLS      bool       `json:"upstreamTls,omitempty"`
-	UpstreamInsecure bool       `json:"upstreamInsecure,omitempty"`
-	LBPolicy         string     `json:"lbPolicy,omitempty"`
-	HealthURI        string     `json:"healthUri,omitempty"`
-	TLS              string     `json:"tls"`
-	DNSProvider      string     `json:"dnsProvider,omitempty"`
-	Compress         bool       `json:"compress"`
-	RedirectTo       string     `json:"redirectTo,omitempty"`
-	Root             string     `json:"root,omitempty"`
-	Extra            string     `json:"extra,omitempty"`
-	Raw              string     `json:"raw,omitempty"`
-	AccessList       string     `json:"accessList,omitempty"`
-	NoLog            bool       `json:"noLog,omitempty"`
-	WAF              *WAF       `json:"waf,omitempty"`
-	Defender         *Defender  `json:"defender,omitempty"`
-	RateLimit        *RateLimit `json:"rateLimit,omitempty"`
+	ID               string   `json:"id"`
+	Domains          []string `json:"domains"`
+	Mode             string   `json:"mode"`
+	Upstreams        []string `json:"upstreams,omitempty"`
+	UpstreamTLS      bool     `json:"upstreamTls,omitempty"`
+	UpstreamInsecure bool     `json:"upstreamInsecure,omitempty"`
+	LBPolicy         string   `json:"lbPolicy,omitempty"`
+	HealthURI        string   `json:"healthUri,omitempty"`
+	// Active health check (with HealthURI): how often and how long caddy
+	// asks; passive: how many failed requests within FailDuration mark an
+	// upstream down. Empty/0 = caddy's defaults (passive off).
+	HealthInterval string     `json:"healthInterval,omitempty"`
+	HealthTimeout  string     `json:"healthTimeout,omitempty"`
+	FailDuration   string     `json:"failDuration,omitempty"`
+	MaxFails       int        `json:"maxFails,omitempty"`
+	TLS            string     `json:"tls"`
+	DNSProvider    string     `json:"dnsProvider,omitempty"`
+	Compress       bool       `json:"compress"`
+	RedirectTo     string     `json:"redirectTo,omitempty"`
+	Root           string     `json:"root,omitempty"`
+	Extra          string     `json:"extra,omitempty"`
+	Raw            string     `json:"raw,omitempty"`
+	AccessList     string     `json:"accessList,omitempty"`
+	NoLog          bool       `json:"noLog,omitempty"`
+	WAF            *WAF       `json:"waf,omitempty"`
+	Defender       *Defender  `json:"defender,omitempty"`
+	RateLimit      *RateLimit `json:"rateLimit,omitempty"`
 	// NoCrowdSec exempts the site from the CrowdSec bouncer, which otherwise
 	// runs on every site once it is set up.
 	NoCrowdSec bool `json:"noCrowdsec,omitempty"`

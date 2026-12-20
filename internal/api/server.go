@@ -61,6 +61,11 @@ type Server struct {
 	AIAudit *aiaudit.Log
 	// AIChats keeps the conversations of the AI chat.
 	AIChats *ai.Store
+	// Backends is the backend watch of the proxy sites.
+	Backends *backendWatch
+	// alarm forwards notable state changes (backend down …) to the
+	// notification targets; nil until alarms are set up.
+	alarm func(kind, subject string, ok bool, summary, detail string)
 
 	aiProvider func(ai.Config) (ai.Provider, error) // tests swap the model
 	// Tests point Cloudflare at a fake and skip the public IP lookup.
@@ -84,6 +89,9 @@ type Server struct {
 
 // New wires routes. The caller supplies an already-loaded store and log.
 func New(s *Server) *Server {
+	if s.Backends == nil {
+		s.Backends = newBackendWatch()
+	}
 	if s.Runner == nil {
 		s.Runner = cmdx.ExecRunner{}
 	}
@@ -231,6 +239,7 @@ func (s *Server) routes() *http.ServeMux {
 	m.HandleFunc("POST /api/firewall/quick", s.auth(s.handleFirewallQuick))
 	m.HandleFunc("POST /api/firewall/refresh", s.auth(s.handleFirewallRefresh))
 	m.HandleFunc("GET /api/crowdsec/status", s.auth(s.handleCrowdSecStatus))
+	m.HandleFunc("GET /api/backends", s.auth(s.handleBackends))
 	m.HandleFunc("POST /api/crowdsec/setup", s.auth(s.handleCrowdSecSetup))
 	m.HandleFunc("POST /api/firewall/lists/test", s.auth(s.handleFirewallListTest))
 	m.HandleFunc("GET /api/firewall/log", s.auth(s.handleFirewallLog))

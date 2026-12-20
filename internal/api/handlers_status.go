@@ -14,12 +14,14 @@ import (
 // request paints the dashboard, and a partially unavailable subsystem shows up
 // in Warnings instead of turning the endpoint into a 500.
 type StatusResponse struct {
-	Installed     bool                 `json:"installed"`
-	CaddyVersion  string               `json:"caddyVersion,omitempty"`
-	Variant       string               `json:"variant,omitempty"`
-	AdminURL      string               `json:"adminUrl,omitempty"`
-	AdminReach    bool                 `json:"adminReachable"`
-	AdminError    string               `json:"adminError,omitempty"`
+	Installed    bool   `json:"installed"`
+	CaddyVersion string `json:"caddyVersion,omitempty"`
+	Variant      string `json:"variant,omitempty"`
+	AdminURL     string `json:"adminUrl,omitempty"`
+	AdminReach   bool   `json:"adminReachable"`
+	AdminError   string `json:"adminError,omitempty"`
+	// Backends are the probed proxy backends (D8).
+	Backends      []BackendState       `json:"backends,omitempty"`
 	ServiceState  string               `json:"serviceState,omitempty"`
 	ServiceActive bool                 `json:"serviceActive"`
 	MainPID       string               `json:"mainPid,omitempty"`
@@ -108,6 +110,9 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 	resp.Enabled = s.pluginStates(ctx, st)
 	if last, ok := s.Events.Latest(); ok {
 		resp.LastEvent = &last
+	}
+	if s.Backends != nil {
+		resp.Backends = s.Backends.List()
 	}
 	writeJSON(w, http.StatusOK, resp)
 }

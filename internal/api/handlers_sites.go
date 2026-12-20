@@ -51,6 +51,11 @@ func (s *Server) commitConfig(ctx context.Context) (out string, reloaded bool, e
 	if err != nil {
 		return out, false, fmt.Errorf("reload: %w", err)
 	}
+	// Beyond validate: the reloaded caddy must answer on its admin API.
+	if herr := s.caddyAdminHealthRetry(ctx); herr != nil {
+		s.Events.Record(events.Event{Kind: events.KindService, Step: "health", OK: false,
+			Summary: "caddy antwortet nach dem Reload nicht auf der Admin-API", Error: errText(herr)})
+	}
 	return out, true, nil
 }
 
