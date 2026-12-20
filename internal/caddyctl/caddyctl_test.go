@@ -98,3 +98,55 @@ func TestHasPackage(t *testing.T) {
 		}
 	}
 }
+
+func TestEnvFileReachesEverySubprocess(t *testing.T) {
+	dir := t.TempDir()
+	env := filepath.Join(dir, "env")
+	if err := os.WriteFile(env, []byte("CF_API_TOKEN=tok\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := filepath.Join(dir, "Caddyfile")
+	os.WriteFile(cfg, []byte(":80\n"), 0o644)
+	runner := cmdx.NewFake()
+	c := New("caddy", runner)
+	c.EnvFile = env
+	ctx := context.Background()
+	c.Validate(ctx, cfg, "")
+	c.Reload(ctx, cfg)
+	c.Fmt(ctx, []byte(":80"))
+	if len(runner.Calls) != 3 {
+		t.Fatalf("Aufrufe = %d", len(runner.Calls))
+	}
+	for _, call := range runner.Calls {
+		found := false
+		for _, e := range call.Env {
+			if e == "CF_API_TOKEN=tok" {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("%s ohne CF_API_TOKEN: %v", call.Line(), call.Env)
+		}
+	}
+}
+
+func TestMissingEnvGetsReadableError(t *testing.T) {
+	dir := t.TempDir()
+	env := filepath.Join(dir, "env")
+	os.WriteFile(env, []byte("SET=1\n"), 0o600)
+	sites := filepath.Join(dir, "sites")
+	os.MkdirAll(sites, 0o755)
+	os.WriteFile(filepath.Join(sites, "a.caddy"), []byte("a.example.com {\n\ttls {\n\t\tdns cloudflare {env.CF_API_TOKEN}\n\t}\n}\n"), 0o644)
+	cfg := filepath.Join(dir, "Caddyfile")
+	os.WriteFile(cfg, []byte("{\n\temail {env.SET}\n}\nimport "+filepath.ToSlash(sites)+"/*.caddy\n"), 0o644)
+	runner := cmdx.NewFake().Script("caddy validate --config "+cfg+" --adapter caddyfile", "API token '' appears invalid", os.ErrInvalid)
+	c := New("caddy", runner)
+	c.EnvFile = env
+	_, err := c.Validate(context.Background(), cfg, "")
+	if err == nil || !strings.Contains(err.Error(), "Variable CF_API_TOKEN ist für caddyEvolved nicht gesetzt ("+env+")") {
+		t.Fatalf("Fehler = %v", err)
+	}
+	if strings.Contains(err.Error(), "SET ") {
+		t.Errorf("gesetzte Variable gemeldet: %v", err)
+	}
+}

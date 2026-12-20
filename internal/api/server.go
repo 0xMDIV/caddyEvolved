@@ -87,7 +87,10 @@ func New(s *Server) *Server {
 		s.Port = 8484
 	}
 	if s.Caddy == nil {
-		s.Caddy = caddyctl.New(s.Paths.CaddyBin, s.Runner)
+		s.Caddy = caddyctl.NewWithEnv(s.Paths.CaddyBin, s.Runner, s.Paths.EnvFile)
+	}
+	if s.Caddy.EnvFile == "" {
+		s.Caddy.EnvFile = s.Paths.EnvFile
 	}
 	if s.Sup == nil {
 		s.Sup = supervisor.New(s.Paths.CaddyBin, s.Paths.Caddyfile, s.Paths.EnvFile, s.Paths.LogFile, s.Paths.PIDFile)
