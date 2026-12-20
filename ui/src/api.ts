@@ -826,6 +826,16 @@ export interface GlobalOptions {
   tailscale: { enabled: boolean; ephemeral: boolean };
   cache: { enabled: boolean; ttl?: string };
   firewall?: Firewall;
+  hardening?: Hardening;
+}
+export interface Hardening {
+  enabled: boolean;
+  maxHeaderKb?: number;
+  readHeader?: string;
+  idle?: string;
+  readBody?: string;
+  strictSniHost?: boolean;
+  noHttp3?: boolean;
 }
 
 export interface Caps {

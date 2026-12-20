@@ -7,7 +7,9 @@
     "loading": "Lädt…",
     "noData": "keine Daten",
     "language": "Sprache",
-    "version": "Version {version}"
+    "version": "Version {version}",
+    "on": "an",
+    "off": "aus"
   },
   "login": {
     "subtitle": "Anmeldung an der Caddy-Verwaltung.",
@@ -150,5 +152,18 @@
       "description": "Setzt die strenge Stufe der Security-Header auf den gewählten Sites: HSTS mit Preload, no-referrer, same-origin für Frames, Opener und Ressourcen, nosniff, noindex; versteckt Server und X-Powered-By.",
       "risks": "Apps, die in andere Seiten eingebettet werden (Plex, Immich, Grafana-Dashboards), können in Frames nicht mehr funktionieren. HSTS-Preload ist schwer rückgängig zu machen – Browser behalten es zwei Jahre."
     }
+  },
+  "hardening": {
+    "title": "Server-Härtung",
+    "help": "Grenzen für alle Sites: Verbindungen, die ihre Header langsam schicken, werden geschlossen, übergroße Header abgewiesen, Leerlauf-Verbindungen früher beendet. Normale Besucher merken nichts. Standard: aus.",
+    "readHeader": "Header lesen innerhalb",
+    "idle": "Leerlauf-Verbindungen schließen nach",
+    "maxHeader": "Max. Header-Größe (KB)",
+    "readBody": "Anfrage-Body lesen innerhalb",
+    "noLimit": "ohne Grenze",
+    "readBodyHint": "Leer lassen, außer du kennst deinen größten Upload: Die Grenze gilt für den ganzen Upload, und Fotos oder Tresor-Anhänge brauchen über eine langsame Leitung Minuten.",
+    "strictSni": "Host muss zum TLS-Servernamen passen (strict_sni_host)",
+    "noHttp3": "Nur HTTP/1.1 und HTTP/2 (HTTP/3 aus)",
+    "noHttp3Hint": "Nur sinnvoll, wenn alle Sites über ein CDN oder einen eigenen Edge laufen – die sprechen HTTP/1.1 oder 2 zum Ursprung."
   }
 }

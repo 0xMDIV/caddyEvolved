@@ -1,7 +1,7 @@
 import { ReactNode } from "react";
 import { api, Build as BuildT, BuildsResponse, GlobalResponse, PluginsResponse, PluginState, Site, SitesResponse } from "../api";
 import { CredentialFields, PluginLink } from "../components/plugins";
-import { GlobalPluginSettings, RealIPCard, useGlobal } from "../components/globalcards";
+import { GlobalPluginSettings, HardeningCard, RealIPCard, useGlobal } from "../components/globalcards";
 import { Badge, Spinner, useAction, useLoad } from "../components/ui";
 import { navigate } from "../router";
 import { IconAlertTriangle, IconArrowRight, IconPlus } from "@tabler/icons-react";
@@ -116,6 +116,7 @@ export default function PluginSettings({
             <div className="small muted">Gilt für alle Sites, unabhängig von Plugins.</div>
           </div>
           <RealIPCard data={global.data} onSaved={reload} />
+          <HardeningCard data={global.data} onSaved={reload} />
         </section>
       )}
       {groups.map((g) => (

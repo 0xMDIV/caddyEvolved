@@ -23,6 +23,8 @@ type Global struct {
 	Tailscale Tailscale `json:"tailscale"`
 	Cache     Cache     `json:"cache"`
 	Firewall  Firewall  `json:"firewall"`
+	// Hardening tightens caddy's HTTP servers (opt-in, see hardening.go).
+	Hardening Hardening `json:"hardening"`
 }
 
 // RealIP makes caddy trust proxies in front of it, so access lists, rate
@@ -126,6 +128,7 @@ var (
 
 // Normalize trims input and fills defaults.
 func (g *Global) Normalize() {
+	g.Hardening.normalize()
 	g.RealIP.Proxies = cleanList(g.RealIP.Proxies)
 	if g.RealIP.Cloudflare {
 		g.RealIP.Providers = append(g.RealIP.Providers, "cloudflare")
@@ -171,7 +174,7 @@ func (g *Global) Normalize() {
 
 // Validate reports every problem, worded for the UI.
 func (g Global) Validate() error {
-	var problems []string
+	problems := g.Hardening.validate()
 	for _, id := range g.RealIP.Providers {
 		if _, ok := blocklists.ProxyByID(id); !ok {
 			problems = append(problems, fmt.Sprintf("Unbekannter Proxy-Anbieter %q", id))
@@ -249,6 +252,8 @@ func RenderGlobal(o Options) string {
 	b.WriteString("# Globale Optionen – verwaltet von caddyEvolved (WebUI → Plugins & Einstellungen).\n")
 	b.WriteString("# Wird überschrieben; eigene globale Optionen gehören direkt in die Caddyfile.\n")
 
+	// One servers block for trusted proxies and hardening.
+	var servers strings.Builder
 	if len(g.RealIP.Providers) > 0 || g.RealIP.Cloudflare || len(g.RealIP.Proxies) > 0 {
 		var ranges, headers []string
 		active := 0
@@ -270,22 +275,24 @@ func RenderGlobal(o Options) string {
 		// The plugin keeps Cloudflare's list fresh but cannot hold other ranges.
 		onlyCloudflare := g.RealIP.Has("cloudflare") && active == 1 && len(g.RealIP.Proxies) == 0
 		if len(ranges) > 0 {
-			b.WriteString("servers {\n")
 			if onlyCloudflare && c.CloudflareIP {
-				b.WriteString("\ttrusted_proxies cloudflare {\n\t\tinterval 12h\n\t\ttimeout 15s\n\t}\n")
+				servers.WriteString("\ttrusted_proxies cloudflare {\n\t\tinterval 12h\n\t\ttimeout 15s\n\t}\n")
 			} else {
-				fmt.Fprintf(&b, "\ttrusted_proxies static %s\n", strings.Join(ranges, " "))
+				fmt.Fprintf(&servers, "\ttrusted_proxies static %s\n", strings.Join(ranges, " "))
 			}
 			if len(headers) > 0 {
 				// The provider names the visitor in its own header;
 				// X-Forwarded-For stays as fallback for the other proxies.
-				fmt.Fprintf(&b, "\tclient_ip_headers %s X-Forwarded-For\n", strings.Join(headers, " "))
+				fmt.Fprintf(&servers, "\tclient_ip_headers %s X-Forwarded-For\n", strings.Join(headers, " "))
 			}
 			// Read X-Forwarded-For from the right and skip trusted hops: the
 			// leftmost entry is whatever the visitor sent.
-			b.WriteString("\ttrusted_proxies_strict\n")
-			b.WriteString("}\n")
+			servers.WriteString("\ttrusted_proxies_strict\n")
 		}
+	}
+	servers.WriteString(g.Hardening.render())
+	if servers.Len() > 0 {
+		b.WriteString("servers {\n" + servers.String() + "}\n")
 	}
 
 	if d := g.DynDNS; d.Enabled && c.DynDNS && len(d.Domains) > 0 {

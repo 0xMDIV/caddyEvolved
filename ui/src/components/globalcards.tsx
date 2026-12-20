@@ -1,5 +1,6 @@
 import { ReactNode, useEffect, useState } from "react";
-import { api, GlobalOptions, GlobalResponse } from "../api";
+import { api, GlobalOptions, GlobalResponse, Hardening } from "../api";
+import { useT } from "../i18n";
 import { Badge, ErrorBox, Spinner, Switch } from "./ui";
 
 // Host-wide options (real client IPs, DynDNS, CrowdSec, Tailscale, cache).
@@ -298,6 +299,59 @@ function CacheSettings({ data, onSaved }: { data: GlobalResponse; onSaved: () =>
         </select>
       </label>
       <SaveRow dirty={dirty} err={err} onSave={() => save({ cache: d })} />
+    </div>
+  );
+}
+
+// ---------- Server-Härtung ----------
+
+/** HardeningCard switches the global server limits on (opt-in). */
+export function HardeningCard({ data, onSaved }: { data: GlobalResponse; onSaved: () => void }) {
+  const { t } = useT();
+  const g = data.global;
+  const cur: Hardening = g.hardening ?? { enabled: false };
+  const [d, setD, dirty] = useDraft<Hardening>(cur);
+  const { err, save } = useSaver(g, onSaved);
+  const set = <K extends keyof Hardening>(k: K, v: Hardening[K]) => setD({ ...d, [k]: v });
+  return (
+    <div className="card stack" style={{ gap: 10 }}>
+      <div className="row">
+        <Switch checked={d.enabled} onChange={(v) => set("enabled", v)} label={t("hardening.title")} />
+        <h2 style={{ margin: 0, fontSize: 15 }}>{t("hardening.title")}</h2>
+        {cur.enabled ? <Badge kind="ok">{t("common.on")}</Badge> : <Badge>{t("common.off")}</Badge>}
+      </div>
+      <span className="hint">{t("hardening.help")}</span>
+      {d.enabled && (
+        <>
+          <div className="inline-fields">
+            <label className="field">
+              {t("hardening.readHeader")}
+              <input className="mono" value={d.readHeader ?? ""} placeholder="10s" onChange={(e) => set("readHeader", e.target.value)} />
+            </label>
+            <label className="field">
+              {t("hardening.idle")}
+              <input className="mono" value={d.idle ?? ""} placeholder="2m" onChange={(e) => set("idle", e.target.value)} />
+            </label>
+            <label className="field">
+              {t("hardening.maxHeader")}
+              <input type="number" value={d.maxHeaderKb ?? 32} min={4} max={1024} onChange={(e) => set("maxHeaderKb", parseInt(e.target.value, 10) || 0)} />
+            </label>
+            <label className="field">
+              {t("hardening.readBody")}
+              <input className="mono" value={d.readBody ?? ""} placeholder={t("hardening.noLimit")} onChange={(e) => set("readBody", e.target.value)} />
+            </label>
+          </div>
+          <span className="hint">{t("hardening.readBodyHint")}</span>
+          <label className="check">
+            <input type="checkbox" checked={!!d.strictSniHost} onChange={(e) => set("strictSniHost", e.target.checked)} /> {t("hardening.strictSni")}
+          </label>
+          <label className="check">
+            <input type="checkbox" checked={!!d.noHttp3} onChange={(e) => set("noHttp3", e.target.checked)} /> {t("hardening.noHttp3")}
+          </label>
+          <span className="hint">{t("hardening.noHttp3Hint")}</span>
+        </>
+      )}
+      <SaveRow dirty={dirty} err={err} onSave={() => save({ hardening: d })} />
     </div>
   );
 }
