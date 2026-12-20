@@ -272,6 +272,7 @@ export interface Site {
   dnsProvider: string;
   compress: boolean;
   securityHeaders?: "" | "standard" | "strict";
+  maxBodyMb?: number;
   redirectTo: string;
   root: string;
   extra: string;
@@ -460,7 +461,7 @@ export interface WafEvent {
   uri: string;
   ip: string;
   blocked: boolean;
-  rules: { id: number; msg: string; severity?: string; data?: string }[];
+  rules: { id: number; msg: string; severity?: string; data?: string; field?: string; value?: string }[];
 }
 export interface FirewallLogResponse {
   blocked: BlockedRequest[];

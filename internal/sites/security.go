@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/netip"
 	"net/url"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -400,7 +401,7 @@ func renderSecurity(s Site, opt Options) string {
 		renderDefender(&b, d)
 	}
 	if w := s.WAF; w != nil {
-		renderWAF(&b, w)
+		renderWAF(&b, w, opt)
 	}
 	return b.String()
 }
@@ -478,7 +479,7 @@ func uniq(v []string) []string {
 	return out
 }
 
-func renderWAF(b *strings.Builder, w *WAF) {
+func renderWAF(b *strings.Builder, w *WAF, opt Options) {
 	const in = "\t\t\t\t"
 	engine := "On"
 	if w.Mode == "detect" {
@@ -494,6 +495,15 @@ func renderWAF(b *strings.Builder, w *WAF) {
 	}
 	if w.NoResponse {
 		b.WriteString(in + "SecResponseBodyAccess Off\n")
+	}
+	if opt.Global.WAFAudit && opt.WAFAuditLog != "" {
+		// Full record of every refused or suspicious request: which rule,
+		// which part of the request, which value. caddyEvolved rotates it.
+		b.WriteString(in + "SecAuditEngine RelevantOnly\n")
+		b.WriteString(in + "SecAuditLogParts ABFHKZ\n")
+		b.WriteString(in + "SecAuditLogType Serial\n")
+		b.WriteString(in + "SecAuditLogFormat JSON\n")
+		fmt.Fprintf(b, in+"SecAuditLog %s\n", filepath.ToSlash(opt.WAFAuditLog))
 	}
 	b.WriteString(in + "Include @crs-setup.conf.example\n")
 	// The setup file only carries these as comments; set before the rules load.

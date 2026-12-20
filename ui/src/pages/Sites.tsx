@@ -488,6 +488,13 @@ function SiteEditor({
                 <span className="hint">{t("site.headers.hint." + (site.securityHeaders || "off"))}</span>
               </label>
             )}
+            {site.mode !== "raw" && site.mode !== "redirect" && (
+              <label className="field">
+                {t("site.maxBody.label")}
+                <input type="number" min={0} value={site.maxBodyMb ?? 0} onChange={(e) => set("maxBodyMb", Math.max(0, parseInt(e.target.value, 10) || 0))} />
+                <span className="hint">{t("site.maxBody.hint")}</span>
+              </label>
+            )}
           </FormSection>
 
           <FormSection title="Zugriff und Schutz">

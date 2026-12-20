@@ -2,6 +2,8 @@ import { useState } from "react";
 import { api, FirewallLogRange, FirewallLogResponse, FirewallResponse, Site, SitesResponse, WafEvent } from "../api";
 import { TopList } from "../components/charts";
 import { BlockedOverview } from "../components/blockedoverview";
+import { WafAuditCard } from "../components/wafaudit";
+import { useT } from "../i18n";
 import { FirewallRules } from "../components/firewall";
 import { AutoBanPanel } from "../components/autoban";
 import { IPCell } from "../components/ip";
@@ -47,6 +49,7 @@ function siteForHost(sites: Site[], host: string): Site | undefined {
 }
 
 export default function FirewallPage() {
+  const { t } = useT();
   const [tab, setTab] = useState<"rules" | "autoban" | "blocked" | "waf">("rules");
   const fw = useLoad(() => api.get<FirewallResponse>("/api/firewall"));
   const [range, setRange] = useState<FirewallLogRange>("24h");
@@ -198,6 +201,7 @@ export default function FirewallPage() {
       {tab === "waf" && (
         <div className="stack" style={{ gap: 12 }}>
           {!fw.data?.caps.waf && <div className="card muted">Coraza ist nicht in der Binary – WAF-Treffer gibt es erst mit dem Plugin.</div>}
+          {fw.data?.caps.waf && <WafAuditCard />}
           {waf.length === 0 && fw.data?.caps.waf && <div className="card muted">Noch keine WAF-Treffer.</div>}
           {waf.map((ev) => {
             const site = siteForHost(sites.data?.sites ?? [], ev.host);
@@ -225,7 +229,13 @@ export default function FirewallPage() {
                       </span>
                       <span className="small" style={{ flex: 1 }}>
                         {r.msg}
-                        {r.data && <div className="muted mono" style={{ wordBreak: "break-all" }}>{r.data}</div>}
+                        {r.field ? (
+                          <div className="mono" style={{ wordBreak: "break-all" }}>
+                            <span className="muted">{t("waf.field")}</span> {r.field} <span className="muted">{t("waf.value")}</span> {r.value}
+                          </div>
+                        ) : (
+                          r.data && <div className="muted mono" style={{ wordBreak: "break-all" }}>{r.data}</div>
+                        )}
                       </span>
                       {isEvaluation(r.id) ? (
                         <span className="muted small">Bewertung</span>

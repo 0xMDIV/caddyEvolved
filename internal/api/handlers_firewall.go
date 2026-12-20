@@ -36,7 +36,8 @@ func (s *Server) listDir() string { return filepath.Join(s.Paths.StateDir, "fire
 // geoDir must be readable by caddy, which opens the databases itself.
 func (s *Server) geoDir() string { return filepath.Join(s.Paths.CaddyData, "geoip") }
 
-func (s *Server) wafLog() string { return filepath.Join(s.Paths.LogDir, "waf.log") }
+func (s *Server) wafLog() string      { return filepath.Join(s.Paths.LogDir, "waf.log") }
+func (s *Server) wafAuditLog() string { return filepath.Join(s.Paths.LogDir, "waf-audit.log") }
 
 type geoInfo struct {
 	Path    string    `json:"path"`
@@ -442,6 +443,22 @@ type WAFRule struct {
 	Msg      string `json:"msg"`
 	Severity string `json:"severity,omitempty"`
 	Data     string `json:"data,omitempty"`
+	// Field and Value say where the rule matched, e.g. ARGS:id and the
+	// value of that parameter, when Coraza names them.
+	Field string `json:"field,omitempty"`
+	Value string `json:"value,omitempty"`
+}
+
+// reMatched reads Coraza's "Matched Data: X found within FIELD: VALUE".
+var reMatched = regexp.MustCompile(`^Matched Data: (.*?) found within ([A-Z_]+(?::[^:]+)?): (.*)$`)
+
+// matchedField splits the data of a rule match into field and value.
+func matchedField(data string) (field, value string) {
+	data = strings.ReplaceAll(data, `\"`, `"`)
+	if m := reMatched.FindStringSubmatch(data); m != nil {
+		return m[2], m[3]
+	}
+	return "", ""
 }
 
 // WAFEvent groups the matches of one request.
@@ -532,6 +549,8 @@ func wafEvents(path string, limit int) []WAFEvent {
 		}
 		e.Host, e.URI, e.IP = firstNonEmptyStr(e.Host, fields["hostname"]), firstNonEmptyStr(e.URI, fields["uri"]), firstNonEmptyStr(e.IP, fields["client"])
 		rule := WAFRule{ID: id, Severity: fields["severity"], Data: cutStr(fields["data"], 200)}
+		rule.Field, rule.Value = matchedField(fields["data"])
+		rule.Value = cutStr(rule.Value, 200)
 		if len(msgs) > 0 {
 			rule.Msg = msgs[len(msgs)-1]
 		}

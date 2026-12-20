@@ -235,6 +235,7 @@ func (s *Server) routes() *http.ServeMux {
 	m.HandleFunc("GET /api/firewall/overview", s.auth(s.handleBlockedOverview))
 	m.HandleFunc("POST /api/firewall/bans/clear", s.auth(s.handleAutobanClear))
 	m.HandleFunc("GET /api/firewall/neverban", s.auth(s.handleNeverBan))
+	m.HandleFunc("GET /api/firewall/waf-audit", s.auth(s.handleWAFAudit))
 	m.HandleFunc("GET /api/presets", s.auth(s.handlePresetsList))
 	m.HandleFunc("POST /api/presets/{id}/preview", s.auth(s.handlePresetPreview))
 	m.HandleFunc("POST /api/presets/{id}/apply", s.auth(s.handlePresetApply))

@@ -69,6 +69,9 @@ func (s Site) Validate() error {
 			problems = append(problems, fmt.Sprintf("Domain %q ungültig (ohne http://, z. B. app.example.com oder :8080)", d))
 		}
 	}
+	if s.MaxBodyMB < 0 || s.MaxBodyMB > 102400 {
+		problems = append(problems, "Body-Limit: 0 (keins) bis 102400 MB")
+	}
 	switch s.SecurityHeaders {
 	case HeadersOff, HeadersStandard, HeadersStrict:
 	default:
@@ -167,8 +170,10 @@ type Options struct {
 	GeoDB, ASNDB string
 	FirewallPath string
 	// WAFLog receives Coraza's rule matches, so the UI can name the rule
-	// behind a block; empty leaves them in caddy's own log.
-	WAFLog string
+	// behind a block; empty leaves them in caddy's own log. WAFAuditLog is
+	// Coraza's audit log, written when Global.WAFAudit is on.
+	WAFLog      string
+	WAFAuditLog string
 	// AutoBanned are the addresses and /64 networks the auto-ban holds.
 	AutoBanned []string
 	// NeverBan are the never-ban networks written into the firewall file
@@ -269,6 +274,10 @@ func RenderWith(s Site, acl *AccessList, opt Options) string {
 		}
 	}
 	b.WriteString(renderSecurityHeaders(s))
+	if s.MaxBodyMB > 0 && s.Mode != ModeRedirect && s.Mode != ModeRaw {
+		// Larger bodies end with 413 before the backend sees them.
+		fmt.Fprintf(&b, "\trequest_body {\n\t\tmax_size %dMiB\n\t}\n", s.MaxBodyMB)
+	}
 	if opt.AccessLog != "" && !s.NoLog {
 		// One file for all sites: caddy pools writers by filename, and the
 		// analytics follower then reads a single log.

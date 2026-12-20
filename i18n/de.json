@@ -144,6 +144,10 @@
         "standard": "HSTS (2 Jahre), nosniff, Referrer-Policy, kein Zugriff auf Kamera/Mikrofon/Standort, noindex; entfernt Server und X-Powered-By. Setzt die App eigene Werte, gelten ihre.",
         "strict": "Zusätzlich no-referrer, same-origin für Frames/Opener/Ressourcen und HSTS-Preload. Kann Apps stören, die woanders eingebettet werden (Plex, Immich, Grafana). HSTS ist schwer rückgängig zu machen: Browser merken es sich 2 Jahre."
       }
+    },
+    "maxBody": {
+      "label": "Max. Anfrage-Body (MB)",
+      "hint": "0 = keine Grenze (Standard). Größere Uploads enden mit 413, bevor die App sie sieht. Die WAF hat eine eigene Grenze (12,5 MB, sofern dort nicht eingestellt); ihre Grenze 'ohne Dateien' setzt Coraza nicht um."
     }
   },
   "presetText": {
@@ -161,6 +165,16 @@
       "name": "KI- und SEO-Crawler per User-Agent sperren",
       "description": "Weist GPTBot, ClaudeBot, CCBot, Bytespider, AhrefsBot und ähnliche Crawler auf allen Sites mit Firewall ab. Schaltet die Firewall ein.",
       "risks": "Öffentliche Seiten tauchen nicht mehr in den Daten dieser Firmen auf (KI-Antworten, SEO-Werkzeuge). Das Einschalten der Firewall aktiviert auch dort schon gespeicherte Regeln."
+    },
+    "baseline-hardening": {
+      "name": "Grund-Härtung",
+      "description": "Sichere Voreinstellungen für jede Installation: Standard-Security-Header auf den gewählten Sites, Server-Grenzen gegen langsame und übergroße Anfragen und Abweisung bekannter Scan-Werkzeuge per User-Agent.",
+      "risks": "Sehr wenig. Mit HSTS bestehen Browser zwei Jahre lang auf HTTPS. Das Einschalten der Firewall aktiviert auch dort schon gespeicherte Regeln."
+    },
+    "full-hardening": {
+      "name": "Volle Härtung (Fortgeschrittene)",
+      "description": "Alles zusammen: Grund-Härtung, strenge Security-Header und Abweisung von KI- und SEO-Crawlern. Eine Referenz für Erfahrene.",
+      "risks": "Strenge Header können eingebettete Apps stören; KI-Crawler verlieren den Zugang; HSTS-Preload ist schwer rückgängig zu machen. Vorschau lesen."
     }
   },
   "hardening": {
@@ -189,5 +203,16 @@
     },
     "builtin": "{count} Namen eingebaut",
     "extraPlaceholder": "eigene Namen, einer pro Zeile (Treffer irgendwo im User-Agent, Groß/Klein egal)"
+  },
+  "waf": {
+    "field": "in",
+    "value": "Wert"
+  },
+  "wafAudit": {
+    "title": "WAF-Audit-Log",
+    "help": "Schreibt für jede abgewiesene oder verdächtige Anfrage einen vollständigen JSON-Eintrag (Regel, Teile der Anfrage, Treffer-Wert) nach {file}; ab 20 MB rotiert, 3 alte Dateien bleiben. Enthält Anfragedaten – zur Fehlersuche einschalten.",
+    "on": "WAF-Audit-Log an",
+    "off": "WAF-Audit-Log aus",
+    "records": "{count, plural, one {neuester Eintrag} other {neueste # Einträge}}"
   }
 }

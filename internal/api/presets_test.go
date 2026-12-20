@@ -123,3 +123,65 @@ func TestPresetUndoRefusesLaterEdits(t *testing.T) {
 		t.Fatalf("force: %d", code)
 	}
 }
+
+// Acceptance D1: baseline-hardening on one site – the preview shows exactly
+// the changes, and after undo the site file is byte-identical.
+func TestBaselineHardeningAcceptance(t *testing.T) {
+	s, tok := presetServer(t)
+	var reloaded bool
+	for _, d := range []string{"test.example.com", "other.example.com"} {
+		if _, err := s.Sites.Upsert(t.Context(), sites.Site{Domains: []string{d}, Mode: "proxy", Upstreams: []string{"127.0.0.1:8080"}, TLS: "auto", Enabled: true}, true, s.siteCommit(&reloaded)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	files := map[string][]byte{}
+	for _, f := range []string{filepath.Join(s.Paths.SitesDir, "test-example-com.caddy"), filepath.Join(s.Paths.SitesDir, "other-example-com.caddy"), s.Sites.GlobalFile(), s.Sites.FirewallFile()} {
+		files[f], _ = os.ReadFile(f)
+	}
+	call := func(method, path, body string) (int, map[string]any) {
+		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+tok)
+		rec := httptest.NewRecorder()
+		s.Handler().ServeHTTP(rec, req)
+		var out map[string]any
+		json.Unmarshal(rec.Body.Bytes(), &out)
+		return rec.Code, out
+	}
+	code, out := call(http.MethodPost, "/api/presets/baseline-hardening/preview", `{"sites":["test-example-com"]}`)
+	if code != 200 || out["problems"] != nil {
+		t.Fatalf("Vorschau: %d %v", code, out)
+	}
+	changed := map[string]string{}
+	for _, c := range out["changes"].([]any) {
+		m := c.(map[string]any)
+		changed[filepath.Base(m["file"].(string))] = m["diff"].(string)
+	}
+	if !strings.Contains(changed["test-example-com.caddy"], "+\t\tX-Content-Type-Options nosniff") ||
+		!strings.Contains(changed["caddyevolved-global.caddy"], "+\t\tread_header 10s") ||
+		!strings.Contains(changed["caddyevolved-firewall.caddy"], "scanner-user-agent") {
+		t.Fatalf("Vorschau unvollständig: %v", changed)
+	}
+	// The firewall is host-wide: the other site only gains its import.
+	if d := changed["other-example-com.caddy"]; strings.Contains(d, "X-Content-Type-Options") || !strings.Contains(d, "caddyevolved-firewall.caddy") {
+		t.Fatalf("andere Site: %s", d)
+	}
+	code, out = call(http.MethodPost, "/api/presets/baseline-hardening/apply", `{"sites":["test-example-com"]}`)
+	if code != 200 {
+		t.Fatalf("Anwenden: %d %v", code, out)
+	}
+	for f, before := range files {
+		now, _ := os.ReadFile(f)
+		_, wanted := changed[filepath.Base(f)]
+		if (string(now) != string(before)) != wanted {
+			t.Errorf("%s: geändert=%v, laut Vorschau %v", filepath.Base(f), string(now) != string(before), wanted)
+		}
+	}
+	if code, out = call(http.MethodPost, "/api/presets/applied/"+out["applied"].(string)+"/undo", ""); code != 200 {
+		t.Fatalf("Rückgängig: %d %v", code, out)
+	}
+	for f, before := range files {
+		if now, _ := os.ReadFile(f); string(now) != string(before) {
+			t.Errorf("%s nach Rückgängig nicht byte-gleich", filepath.Base(f))
+		}
+	}
+}

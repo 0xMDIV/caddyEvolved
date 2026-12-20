@@ -25,6 +25,8 @@ type Global struct {
 	Firewall  Firewall  `json:"firewall"`
 	// Hardening tightens caddy's HTTP servers (opt-in, see hardening.go).
 	Hardening Hardening `json:"hardening"`
+	// WAFAudit writes Coraza's audit log (JSON, relevant requests only).
+	WAFAudit bool `json:"wafAudit,omitempty"`
 }
 
 // RealIP makes caddy trust proxies in front of it, so access lists, rate

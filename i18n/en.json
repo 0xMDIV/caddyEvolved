@@ -144,6 +144,10 @@
         "standard": "HSTS (2 years), nosniff, referrer policy, no camera/microphone/location, noindex; removes Server and X-Powered-By. The app's own values win where it sets them.",
         "strict": "Also no-referrer, same-origin frame/opener/resource policies and HSTS preload. Can break apps that are embedded elsewhere (Plex, Immich, Grafana). HSTS is hard to undo: browsers remember it for 2 years."
       }
+    },
+    "maxBody": {
+      "label": "Max. request body (MB)",
+      "hint": "0 = no limit (default). Larger uploads end with 413 before the app sees them. The WAF has its own limit (12.5 MB unless set in its options); its 'no files' limit is not enforced by Coraza."
     }
   },
   "presetText": {
@@ -161,6 +165,16 @@
       "name": "Block AI and SEO crawlers by user agent",
       "description": "Refuses GPTBot, ClaudeBot, CCBot, Bytespider, AhrefsBot and similar crawlers on every site with the firewall. Switches the firewall on.",
       "risks": "Public sites no longer appear in these companies' data (AI answers, SEO tools). Switching the firewall on also activates rules already stored there."
+    },
+    "baseline-hardening": {
+      "name": "Baseline hardening",
+      "description": "Safe defaults for every setup: standard security headers on the chosen sites, server limits against slow and oversized requests, and refusal of known scan tools by user agent.",
+      "risks": "Very little. HSTS makes browsers insist on HTTPS for two years. Switching the firewall on also activates rules already stored there."
+    },
+    "full-hardening": {
+      "name": "Full hardening (advanced)",
+      "description": "Everything at once: baseline hardening, strict security headers and refusal of AI and SEO crawlers. A reference for experienced users.",
+      "risks": "Strict headers can break apps embedded in other sites; AI crawlers lose access; HSTS preload is hard to undo. Read the preview."
     }
   },
   "hardening": {
@@ -189,5 +203,16 @@
     },
     "builtin": "{count} names built in",
     "extraPlaceholder": "own names, one per line (matched anywhere in the User-Agent, case-insensitive)"
+  },
+  "waf": {
+    "field": "in",
+    "value": "value"
+  },
+  "wafAudit": {
+    "title": "WAF audit log",
+    "help": "Writes a full JSON record of every refused or suspicious request (rule, request parts, matched value) to {file}; rotated at 20 MB, 3 old files kept. Holds request data – switch on for troubleshooting.",
+    "on": "WAF audit log on",
+    "off": "WAF audit log off",
+    "records": "{count, plural, one {newest record} other {newest # records}}"
   }
 }

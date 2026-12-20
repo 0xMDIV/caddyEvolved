@@ -69,6 +69,9 @@ type Site struct {
 	// SecurityHeaders adds browser security headers: "" (off), "standard"
 	// or "strict" (see headers.go). Opt-in: strict can break embedding.
 	SecurityHeaders string `json:"securityHeaders,omitempty"`
+	// MaxBodyMB caps request bodies for the whole site (413), independent
+	// of the WAF; 0 means no limit.
+	MaxBodyMB int `json:"maxBodyMb,omitempty"`
 	// Tailnet serves the site on the tailnet only, as this node name.
 	Tailnet string `json:"tailnet,omitempty"`
 	// Cloudflare creates missing DNS records for the domains on save.
