@@ -39,7 +39,8 @@
     "notFound": "Seite nicht gefunden.",
     "toDashboard": "Zum Dashboard",
     "updateTo": "Update auf {version}",
-    "pluginUpdates": "{count, plural, one {# Plugin-Update} other {# Plugin-Updates}}"
+    "pluginUpdates": "{count, plural, one {# Plugin-Update} other {# Plugin-Updates}}",
+    "presets": "Empfohlene Konfig."
   },
   "theme": {
     "label": "Theme",
@@ -90,5 +91,44 @@
   },
   "firewall": {
     "warnings": "Hinweis: {list}"
+  },
+  "presets": {
+    "title": "Empfohlene Konfigurationen",
+    "sub": "Fertige Einstellungen (Presets). Es ändert sich nichts, bis du eines anwendest; jede Anwendung lässt sich rückgängig machen.",
+    "level": {
+      "safe": "sicher",
+      "medium": "mittel",
+      "strict": "streng"
+    },
+    "recommended": "empfohlen",
+    "custom": "eigenes Preset",
+    "risks": "Was kaputtgehen kann",
+    "includes": "Enthält: {list}",
+    "requires": "Braucht außerhalb von caddyEvolved: {list}",
+    "plugins": "Plugins:",
+    "pluginPresent": "im Build",
+    "pluginMissing": "nicht im Build",
+    "thirdParty": "Drittanbieter, nicht Teil von caddyEvolved",
+    "buildNeeded": "Fehlende Plugins werden aus ihren Original-Repos gebaut – den Build startest du selbst; bis dahin bleiben die Optionen dafür wirkungslos.",
+    "toBuild": "Zu Plugins & Build",
+    "unavailable": "Diese Version kann es nicht anwenden: {problem}",
+    "allSites": "alle Sites",
+    "onlySite": "nur {site}",
+    "preview": "Vorschau",
+    "apply": "Anwenden",
+    "nothingToChange": "Bereits angewendet – es würde sich nichts ändern.",
+    "changesGlobal": "Globale Optionen.",
+    "changesSites": "Sites: {list}",
+    "appliedToast": "{name} angewendet",
+    "undoneToast": "Rückgängig gemacht",
+    "none": "Noch keine Presets. Eigene Presets gehören nach {dir}.",
+    "history": "Angewendet",
+    "when": "Wann",
+    "what": "Geändert",
+    "undo": "Rückgängig",
+    "undoForce": "Trotzdem rückgängig",
+    "forceHint": "Auch wenn die Einstellungen seitdem geändert wurden",
+    "forceConfirm": "Seitdem gemachte Änderungen überschreiben?",
+    "undoneAt": "rückgängig gemacht {when}"
   }
 }

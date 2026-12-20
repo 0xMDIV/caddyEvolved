@@ -39,7 +39,8 @@
     "notFound": "Page not found.",
     "toDashboard": "Go to the Dashboard",
     "updateTo": "Update to {version}",
-    "pluginUpdates": "{count, plural, one {# plugin update} other {# plugin updates}}"
+    "pluginUpdates": "{count, plural, one {# plugin update} other {# plugin updates}}",
+    "presets": "Recommended configs"
   },
   "theme": {
     "label": "Theme",
@@ -90,5 +91,44 @@
   },
   "firewall": {
     "warnings": "Note: {list}"
+  },
+  "presets": {
+    "title": "Recommended configurations",
+    "sub": "Ready-made settings (presets). Nothing changes until you apply one; every application can be undone.",
+    "level": {
+      "safe": "safe",
+      "medium": "medium",
+      "strict": "strict"
+    },
+    "recommended": "recommended",
+    "custom": "own preset",
+    "risks": "What can break",
+    "includes": "Includes: {list}",
+    "requires": "Needs outside caddyEvolved: {list}",
+    "plugins": "Plugins:",
+    "pluginPresent": "in the build",
+    "pluginMissing": "not in the build",
+    "thirdParty": "third party, not part of caddyEvolved",
+    "buildNeeded": "Missing plugins are built from their original repositories – you start the build yourself; until then the preset's options for them stay inactive.",
+    "toBuild": "Go to Plugins & Build",
+    "unavailable": "This version cannot apply it: {problem}",
+    "allSites": "all sites",
+    "onlySite": "only {site}",
+    "preview": "Preview",
+    "apply": "Apply",
+    "nothingToChange": "Already applied – nothing would change.",
+    "changesGlobal": "Global options.",
+    "changesSites": "Sites: {list}",
+    "appliedToast": "{name} applied",
+    "undoneToast": "Undone",
+    "none": "No presets yet. Own presets go into {dir}.",
+    "history": "Applied",
+    "when": "When",
+    "what": "Changed",
+    "undo": "Undo",
+    "undoForce": "Undo anyway",
+    "forceHint": "Also when the settings were edited since",
+    "forceConfirm": "Overwrite changes made since then?",
+    "undoneAt": "undone {when}"
   }
 }

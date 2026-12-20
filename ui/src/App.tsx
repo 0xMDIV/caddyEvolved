@@ -21,6 +21,7 @@ import Backup from "./pages/Backup";
 import System from "./pages/System";
 import Toolbox from "./pages/Toolbox";
 import FirewallPage from "./pages/Firewall";
+import Presets from "./pages/Presets";
 import Ai from "./pages/Ai";
 import { AIFab } from "./components/aichat";
 import { useCaddyUpdateCheck, useUpdateCheck } from "./components/update";
@@ -49,6 +50,7 @@ import {
   IconShieldLock,
   IconSparkles,
   IconTool,
+  IconWand,
 } from "@tabler/icons-react";
 
 /** label is a catalog key. */
@@ -60,6 +62,7 @@ const NAV: { path: string; label: string; icon: Icon }[] = [
   { path: "/sites", label: "nav.sites", icon: IconArrowsExchange },
   { path: "/import", label: "nav.import", icon: IconFileImport },
   { path: "/firewall", label: "nav.firewall", icon: IconShieldCheck },
+  { path: "/presets", label: "nav.presets", icon: IconWand },
   { path: "/access-lists", label: "nav.accessLists", icon: IconShieldLock },
   { path: "/certificates", label: "nav.certificates", icon: IconCertificate },
   { path: "/build", label: "nav.build", icon: IconPuzzle },
@@ -190,6 +193,9 @@ export default function App() {
       break;
     case "/firewall":
       page = <FirewallPage />;
+      break;
+    case "/presets":
+      page = <Presets />;
       break;
     case "/access-lists":
       page = <AccessLists />;
