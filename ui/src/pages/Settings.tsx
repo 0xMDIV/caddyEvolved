@@ -7,6 +7,7 @@ import { CloudflareCard } from "../components/cloudflaresettings";
 import { StatsCard } from "../components/statssettings";
 import { LanguageCard } from "../components/languagesettings";
 import { CaddyUpdateCard, UpdateCard } from "../components/update";
+import { AlertsCard } from "../components/alerts";
 
 export default function Settings({ onLogout }: { onLogout: () => void }) {
   const session = useLoad(() => api.get<{ sessionId: string; remote: string; sessions: Session[] | null }>("/api/session"));
@@ -100,6 +101,7 @@ export default function Settings({ onLogout }: { onLogout: () => void }) {
         <CaddyUpdateCard />
       </div>
       <div style={{ marginTop: 16 }}>
+        <AlertsCard />
         <TokenCard />
         <AISettingsCard />
         <CloudflareCard />

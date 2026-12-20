@@ -36,6 +36,13 @@ func (s *Server) commitConfig(ctx context.Context) (out string, reloaded bool, e
 		return "", false, errors.New("keine caddy-Binary installiert")
 	}
 	s.ensureAccessLog()
+	defer func() {
+		if err != nil {
+			s.alarm(AlarmReload, "caddy", false, "caddy-Konfiguration abgelehnt oder Reload fehlgeschlagen – nichts geändert", firstLines(outputLines(out, err), 3))
+		} else {
+			s.alarm(AlarmReload, "caddy", true, "caddy lädt die Konfiguration wieder", "")
+		}
+	}()
 	out, err = s.caddyWithEnv().Validate(ctx, s.Paths.Caddyfile, "caddyfile")
 	if err != nil {
 		return out, false, err
@@ -360,4 +367,11 @@ func (s *Server) handleCaddyfileSave(w http.ResponseWriter, r *http.Request) {
 	}
 	s.Events.Record(events.Event{Kind: events.KindConfig, Step: "caddyfile", OK: true, Summary: "Caddyfile gespeichert", Meta: map[string]any{"reloaded": reloaded}})
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "output": strings.TrimSpace(out), "reloaded": reloaded, "savedAt": time.Now().UTC()})
+}
+
+func firstLines(lines []string, n int) string {
+	if len(lines) > n {
+		lines = lines[:n]
+	}
+	return strings.Join(lines, "\n")
 }

@@ -65,7 +65,8 @@ type Server struct {
 	Backends *backendWatch
 	// alarm forwards notable state changes (backend down …) to the
 	// notification targets; nil until alarms are set up.
-	alarm func(kind, subject string, ok bool, summary, detail string)
+	alarm  func(kind, subject string, ok bool, summary, detail string)
+	alarms alarmState
 
 	aiProvider func(ai.Config) (ai.Provider, error) // tests swap the model
 	// Tests point Cloudflare at a fake and skip the public IP lookup.
@@ -91,6 +92,12 @@ type Server struct {
 func New(s *Server) *Server {
 	if s.Backends == nil {
 		s.Backends = newBackendWatch()
+	}
+	if s.alarm == nil {
+		s.alarm = s.raiseAlarm
+	}
+	if s.alarms.send == nil {
+		s.alarms.send = sendAlarm
 	}
 	if s.Runner == nil {
 		s.Runner = cmdx.ExecRunner{}
@@ -240,6 +247,9 @@ func (s *Server) routes() *http.ServeMux {
 	m.HandleFunc("POST /api/firewall/refresh", s.auth(s.handleFirewallRefresh))
 	m.HandleFunc("GET /api/crowdsec/status", s.auth(s.handleCrowdSecStatus))
 	m.HandleFunc("GET /api/backends", s.auth(s.handleBackends))
+	m.HandleFunc("GET /api/alerts", s.auth(s.handleAlarmsGet))
+	m.HandleFunc("PUT /api/alerts", s.auth(s.handleAlarmsSave))
+	m.HandleFunc("POST /api/alerts/test", s.auth(s.handleAlarmsTest))
 	m.HandleFunc("POST /api/crowdsec/setup", s.auth(s.handleCrowdSecSetup))
 	m.HandleFunc("POST /api/firewall/lists/test", s.auth(s.handleFirewallListTest))
 	m.HandleFunc("GET /api/firewall/log", s.auth(s.handleFirewallLog))

@@ -237,6 +237,7 @@ func (s *Server) StartBackground(ctx context.Context) {
 	}
 	go s.firewallLoop(ctx)
 	go s.backendLoop(ctx)
+	go s.alarmLoop(ctx)
 	go s.wafAuditLoop(ctx)
 	go s.Sys.Run(ctx, 5*time.Second)
 	s.Analytics.Follow(ctx, s.Paths.AccessLog)

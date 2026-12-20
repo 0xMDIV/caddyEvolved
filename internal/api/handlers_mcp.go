@@ -510,6 +510,13 @@ var mcpTools = []mcpTool{
 			}
 			return m
 		}},
+	{Name: "get_alerts", ReadOnly: true, Description: "Alarm settings: targets (ntfy/webhook, tokens masked), which occasions are on (reload, backend, cert, lists, crowdsec, spike, errors, disk) and the repeat cooldown.",
+		Request: func(map[string]any) (string, string, any, error) { return http.MethodGet, "/api/alerts", nil, nil }},
+	{Name: "send_test_alert", Description: "Send a test message to every alarm target (or the one given as target) and report per target whether it arrived.",
+		Schema: obj(map[string]any{"target": str("target id; empty = all")}),
+		Request: func(a map[string]any) (string, string, any, error) {
+			return http.MethodPost, "/api/alerts/test", map[string]any{"target": a["target"]}, nil
+		}},
 	{Name: "get_backend_status", ReadOnly: true, Description: "Reachability of every proxy site's backends as caddyEvolved probes them every 20 s (health path or TCP), plus whether caddy's admin API answers.",
 		Request: func(map[string]any) (string, string, any, error) { return http.MethodGet, "/api/backends", nil, nil }},
 	{Name: "get_crowdsec_status", ReadOnly: true, Description: "CrowdSec: plugin built in, engine reachable, when the caddyEvolved bouncer last pulled decisions, number of active decisions, whether setup is possible here.",
