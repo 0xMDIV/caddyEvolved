@@ -88,13 +88,13 @@ func Parse(raw []byte) (Entry, bool) {
 		IP:        ip,
 		Agent:     cut(first(l.Request.Headers["User-Agent"]), 300),
 		Referer:   cut(RedactURI(first(l.Request.Headers["Referer"]), DefaultRedactParams), 300),
-		Block:     cut(l.Block, 40),
+		Block:     NormalizeID(cut(l.Block, 40)),
 	}
 	e.LongLived = l.Status == 101 || l.Request.Method == "CONNECT" ||
 		first(l.Request.Headers["Upgrade"]) != "" ||
 		strings.Contains(first(l.Request.Headers["Accept"]), "text/event-stream")
 	if e.Block == "" && l.Status == 429 {
-		e.Block = "ratelimit"
+		e.Block = BlockRateLimit
 	}
 	e.Tags = Tags(e)
 	return e, true
@@ -119,11 +119,11 @@ func cut(s string, n int) string {
 // Tag names, in display order.
 const (
 	TagTorrent = "torrent"
-	TagAI      = "ki-crawler"
+	TagAI      = "ai-crawler"
 	TagBot     = "bot"
 	TagScanner = "scanner"
-	TagBlocked = "geblockt"
-	TagError   = "fehler"
+	TagBlocked = "blocked"
+	TagError   = "error"
 )
 
 // AllTags lists every tag with its description for the UI.

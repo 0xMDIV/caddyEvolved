@@ -186,7 +186,7 @@ func TestRenderAutoBan(t *testing.T) {
 		"client_ip 198.51.100.9 2001:db8:1:2::/64",
 		"log_append @cev_fw_ban cev_block autoban",
 		"path /phpmyadmin* /wp-login.php",
-		"log_append @cev_fw_trap cev_block falle",
+		"log_append @cev_fw_trap cev_block trap",
 		"respond @cev_fw_trap 404",
 	} {
 		if !strings.Contains(got, want) {
@@ -237,5 +237,23 @@ func TestWAFMethodsRejectInjection(t *testing.T) {
 		if s.Validate() == nil {
 			t.Errorf("Methode %q hätte abgelehnt werden müssen", m)
 		}
+	}
+}
+
+// Block reasons are English ids (renamed in 0.23); old German names must not
+// be generated any more.
+func TestBlockReasonIDs(t *testing.T) {
+	got := RenderFirewall(fwOptions(Firewall{BlockCountries: []string{"CN"}, AutoBan: AutoBan{Enabled: true, Traps: []string{"/wp-login.php"}}}))
+	if !strings.Contains(got, "cev_block firewall-country") || !strings.Contains(got, "cev_block trap") {
+		t.Errorf("neue IDs fehlen:\n%s", got)
+	}
+	got += renderGuard([]string{"/secret"})
+	for _, old := range []string{"firewall-land", "falle", "geschuetzt", "acl-land"} {
+		if strings.Contains(got, "cev_block "+old) {
+			t.Errorf("alter Name %q erzeugt", old)
+		}
+	}
+	if !strings.Contains(got, "cev_block protected-path") {
+		t.Errorf("protected-path fehlt")
 	}
 }

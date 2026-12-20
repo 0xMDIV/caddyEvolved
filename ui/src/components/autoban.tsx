@@ -43,10 +43,10 @@ export const DEFAULT_AUTOBAN: AutoBan = {
 };
 
 const REASON: Record<string, string> = {
-  falle: "Falle",
-  geschuetzt: "Geschützte Datei",
-  verstoesse: "Zu viele Abweisungen",
-  "404": "404-Scan",
+  trap: "Falle",
+  "protected-path": "Geschützte Datei",
+  "repeated-violations": "Zu viele Abweisungen",
+  "too-many-not-found": "404-Scan",
 };
 
 const fmtTime = (s: string) => new Date(s).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" });

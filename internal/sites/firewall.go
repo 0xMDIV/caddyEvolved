@@ -264,7 +264,7 @@ func RenderFirewall(o Options) string {
 		for i := 0; i < len(f.AutoBan.Traps); i += 40 {
 			fmt.Fprintf(&b, "\t\t\tpath %s\n", strings.Join(f.AutoBan.Traps[i:min(i+40, len(f.AutoBan.Traps))], " "))
 		}
-		b.WriteString("\t\t}\n\t\tlog_append @cev_fw_trap cev_block falle\n")
+		b.WriteString("\t\t}\n\t\tlog_append @cev_fw_trap cev_block trap\n")
 		if f.Drop {
 			b.WriteString("\t\tabort @cev_fw_trap\n")
 		} else {
@@ -304,7 +304,7 @@ func RenderFirewall(o Options) string {
 			fmt.Fprintf(&b, "\t\t\t\tdeny_countries %s\n", strings.Join(f.BlockCountries, " "))
 		}
 		b.WriteString("\t\t\t}\n\t\t}\n")
-		deny("@cev_fw_geo", "firewall-land")
+		deny("@cev_fw_geo", "firewall-country")
 	}
 	if f.UsesASN() && o.Caps.Geo && o.ASNDB != "" {
 		asns := make([]string, 0, len(f.BlockASN))

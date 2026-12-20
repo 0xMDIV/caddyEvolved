@@ -158,6 +158,24 @@ type hourTops struct {
 	BlockedIPs Top `json:"blockedIps"`
 }
 
+// migrate fills maps missing in old snapshots and renames tags and block
+// reasons to the current ids, adding counts that now share one id.
+func (t *hourTops) migrate() {
+	for _, p := range []*Top{&t.Paths, &t.IPs, &t.Agents, &t.Status, &t.Referers, &t.Tags, &t.Blocks, &t.BlockedIPs} {
+		if *p == nil {
+			*p = Top{}
+		}
+	}
+	for _, m := range []Top{t.Tags, t.Blocks} {
+		for k, v := range m {
+			if n := accesslog.NormalizeID(k); n != k {
+				delete(m, k)
+				m[n] += v
+			}
+		}
+	}
+}
+
 func newTops() *hourTops {
 	return &hourTops{Paths: Top{}, IPs: Top{}, Agents: Top{}, Status: Top{}, Referers: Top{}, Tags: Top{}, Blocks: Top{}, BlockedIPs: Top{}}
 }
@@ -185,9 +203,10 @@ func BlockReason(tag string, status int) string {
 	case tag != "":
 		return tag
 	case status == 429:
-		return "ratelimit"
+		return accesslog.BlockRateLimit
 	case status == 403:
-		return "403"
+		// Coraza cannot tag its refusals; an untagged 403 is counted as WAF.
+		return accesslog.BlockWAF
 	}
 	return ""
 }
@@ -523,9 +542,21 @@ func (s *Store) load() {
 	}
 	if sn.Tops != nil {
 		s.tops = sn.Tops
+		for _, byHost := range s.tops {
+			for _, t := range byHost {
+				t.migrate()
+			}
+		}
 	}
 	s.offset, s.inode = sn.Offset, sn.Inode
 	s.blocked = sn.Blocked
+	for i := range s.blocked {
+		r := &s.blocked[i]
+		r.Block = accesslog.NormalizeID(r.Block)
+		for j, tag := range r.Tags {
+			r.Tags[j] = accesslog.NormalizeID(tag)
+		}
+	}
 }
 
 // Save writes the snapshot atomically.

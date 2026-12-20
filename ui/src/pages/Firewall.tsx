@@ -8,15 +8,16 @@ import { Badge, ErrorBox, PageHead, Spinner, useAction, useLoad } from "../compo
 /** Labels for the reasons the access log carries (cev_block). */
 export const BLOCK_REASON: Record<string, string> = {
   "firewall-ip": "Firewall: IP gesperrt",
-  "firewall-land": "Firewall: Land",
+  "firewall-country": "Firewall: Land",
   "firewall-asn": "Firewall: Netzbetreiber",
   "acl-ip": "Access List: IP",
-  "acl-land": "Access List: Land",
-  geschuetzt: "Geschützte Datei",
+  "acl-country": "Access List: Land",
+  "protected-path": "Geschützte Datei",
   ratelimit: "Rate Limit",
-  falle: "Auto-Bann: Falle",
+  trap: "Auto-Bann: Falle",
   autoban: "Auto-Bann: gesperrt",
-  "403": "403 (WAF, CrowdSec, Bot-Abwehr oder App)",
+  waf: "WAF (403 ohne eigenen Grund – auch CrowdSec, Bot-Abwehr oder App)",
+  "admin-path-blocked": "Admin-Pfad gesperrt",
 };
 
 const fmtTime = (s: string) => new Date(s).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "medium" });

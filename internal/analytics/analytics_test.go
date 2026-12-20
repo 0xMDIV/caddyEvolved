@@ -128,3 +128,31 @@ func TestLongLivedConnectionsSkipLatency(t *testing.T) {
 		t.Errorf("streams = %d, erwartet 2", rep.Totals.Streams)
 	}
 }
+
+func TestOldNamesMergeIntoNewIDs(t *testing.T) {
+	snap := filepath.Join(t.TempDir(), "a.json")
+	h := time.Now().Unix() / 3600
+	os.WriteFile(snap, []byte(fmt.Sprintf(`{"tops":{"%d":{"a.example.com":{"blocks":{"geschuetzt":785,"firewall-land":617,"403":4},"tags":{"geblockt":2848,"ki-crawler":3}}}}}`, h)), 0o600)
+	s := New(snap)
+	now := time.Now()
+	g := strings.Replace(line(now, "a.example.com", "/.env", 404, 0.01), `"status":404`, `"status":404,"cev_block":"protected-path"`, 1)
+	s.Ingest([]byte(g))
+	rep := s.Query(24*time.Hour, nil)
+	got := map[string]int64{}
+	for _, e := range rep.Top["blocks"] {
+		got[e.Key] = e.Count
+	}
+	if got["protected-path"] != 786 || got["firewall-country"] != 617 || got["waf"] != 4 || got["geschuetzt"] != 0 {
+		t.Errorf("blocks = %v", got)
+	}
+	tags := map[string]int64{}
+	for _, e := range rep.Top["tags"] {
+		tags[e.Key] = e.Count
+	}
+	if tags["blocked"] != 2849 || tags["ai-crawler"] != 3 || tags["geblockt"] != 0 {
+		t.Errorf("tags = %v", tags)
+	}
+	if BlockReason("", 403) != "waf" {
+		t.Errorf("BlockReason 403 = %q", BlockReason("", 403))
+	}
+}

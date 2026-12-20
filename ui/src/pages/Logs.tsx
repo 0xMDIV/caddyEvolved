@@ -69,11 +69,11 @@ interface TagInfo {
 
 const TAG_KIND: Record<string, "ok" | "err" | "warn" | "info" | undefined> = {
   torrent: "info",
-  "ki-crawler": "warn",
+  "ai-crawler": "warn",
   bot: undefined,
   scanner: "err",
-  geblockt: "warn",
-  fehler: "err",
+  blocked: "warn",
+  error: "err",
 };
 
 const EMPTY = { since: "24h", host: "", status: "", tag: "", ip: "", path: "", agent: "", q: "", method: "", minMs: "" };
