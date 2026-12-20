@@ -42,7 +42,8 @@
     "toDashboard": "Go to the Dashboard",
     "updateTo": "Update to {version}",
     "pluginUpdates": "{count, plural, one {# plugin update} other {# plugin updates}}",
-    "presets": "Recommended configs"
+    "presets": "Recommended configs",
+    "agent": "Maintenance Agent"
   },
   "theme": {
     "label": "Theme",

@@ -169,6 +169,8 @@ func (s *Server) audit(w http.ResponseWriter, r *http.Request, sess Session, nex
 	next(rec, r)
 	actor := "session " + shortID(sess.ID)
 	switch {
+	case sess.Agent:
+		actor = "agent (Lauf " + strings.TrimPrefix(sess.ID, "agent-") + ")"
 	case sess.Token != "":
 		actor = "token " + sess.Token
 		if via := r.Header.Get("X-CaddyEvolved-Via"); via != "" {
@@ -236,6 +238,7 @@ func (s *Server) StartBackground(ctx context.Context) {
 		}
 	}
 	go s.firewallLoop(ctx)
+	go s.agentLoop(ctx)
 	go s.backendLoop(ctx)
 	go s.alarmLoop(ctx)
 	go s.lokiLoop(ctx)

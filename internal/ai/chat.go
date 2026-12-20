@@ -295,6 +295,12 @@ type Executor interface {
 	Describe(tool string, args json.RawMessage) (method, path string, err error)
 }
 
+// AutoDecider lets an executor run some changing calls at once, decided
+// per call from its arguments (the maintenance agent's autonomy level).
+type AutoDecider interface {
+	AutoFor(tool string, args json.RawMessage) bool
+}
+
 // Engine runs a conversation. Reads run at once; every change becomes a
 // proposal and runs only after Decide with approve – nothing else can run
 // it. The protocol gets every request, proposal, decision and execution.
@@ -352,7 +358,7 @@ func (e *Engine) tools() ([]ToolDef, map[string]ToolSpec) {
 	for _, t := range e.Exec.Tools() {
 		specs[t.Name] = t
 		desc := t.Description
-		if !t.ReadOnly {
+		if !t.ReadOnly && e.Rules == "" {
 			desc += " (Änderung: braucht die Freigabe des Nutzers)"
 		}
 		defs = append(defs, ToolDef{Name: t.Name, Description: desc, Schema: t.Schema})
@@ -504,7 +510,11 @@ func (e *Engine) handleCall(ctx context.Context, c *Chat, call ToolCall, specs m
 		c.addResult(call.ID, "Unbekanntes Werkzeug "+call.Name, true)
 		return
 	}
-	if spec.ReadOnly || spec.Auto {
+	auto := spec.Auto
+	if d, ok := e.Exec.(AutoDecider); ok && !spec.ReadOnly && !auto {
+		auto = d.AutoFor(call.Name, call.Args)
+	}
+	if spec.ReadOnly || auto {
 		r := e.Exec.Run(ctx, call.Name, call.Args)
 		e.audit(c, aiaudit.Entry{Kind: aiaudit.KindExecuted, Tool: call.Name, Args: call.Args, Method: r.Method, Path: r.Path, Status: r.Status, Result: r.Text})
 		c.addResult(call.ID, r.Text, r.IsError)

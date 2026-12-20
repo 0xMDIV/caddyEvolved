@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -69,6 +70,10 @@ type Server struct {
 	// notification targets; nil until alarms are set up.
 	alarm  func(kind, subject string, ok bool, summary, detail string)
 	alarms alarmState
+	// agent is the maintenance agent's runtime state (Block F).
+	agent     *agentState
+	agentOnce sync.Once
+	defense   attackDetector
 	// metrics are the counters of GET /metrics (D14).
 	metrics promMetrics
 	// loki buffers access log entries for Loki (D14, optional).
@@ -106,7 +111,10 @@ func New(s *Server) *Server {
 		s.cfAccess = cfaccess.New()
 	}
 	if s.alarm == nil {
-		s.alarm = s.raiseAlarm
+		s.alarm = func(kind, subject string, ok bool, summary, detail string) {
+			s.raiseAlarm(kind, subject, ok, summary, detail)
+			s.agentEvent(kind, subject, ok, summary, detail)
+		}
 	}
 	if s.alarms.send == nil {
 		s.alarms.send = sendAlarm
@@ -260,6 +268,12 @@ func (s *Server) routes() *http.ServeMux {
 	m.HandleFunc("GET /api/crowdsec/status", s.auth(s.handleCrowdSecStatus))
 	m.HandleFunc("GET /api/backends", s.auth(s.handleBackends))
 	m.HandleFunc("GET /api/cloudflare/status", s.auth(s.handleCloudflareStatus))
+	m.HandleFunc("GET /api/agent", s.auth(s.handleAgentGet))
+	m.HandleFunc("PUT /api/agent", s.auth(s.handleAgentSave))
+	m.HandleFunc("POST /api/agent/run", s.auth(s.handleAgentRun))
+	m.HandleFunc("POST /api/agent/stop", s.auth(s.handleAgentStop))
+	m.HandleFunc("GET /api/agent/runs", s.auth(s.handleAgentRuns))
+	m.HandleFunc("GET /api/agent/runs/{id}", s.auth(s.handleAgentRunGet))
 	m.HandleFunc("GET /api/cloudflare/mirror", s.auth(s.handleCFMirrorGet))
 	m.HandleFunc("PUT /api/cloudflare/mirror", s.auth(s.handleCFMirrorSave))
 	m.HandleFunc("POST /api/cloudflare/mirror/sync", s.auth(s.handleCFMirrorSync))
