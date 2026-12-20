@@ -524,7 +524,7 @@ type agentExecutor struct {
 
 // agentForbidden are API paths the agent never calls, whatever the tool:
 // its own settings, the AI, logins and tokens, backups and updates.
-var agentForbidden = []string{"/api/agent", "/api/ai", "/api/auth", "/api/tokens", "/api/backup", "/api/restore", "/api/selfupdate", "/api/mcp"}
+var agentForbidden = []string{"/api/agent", "/api/ai", "/api/auth", "/api/password", "/api/sessions", "/api/tokens", "/api/webui", "/api/backup", "/api/restore", "/api/selfupdate", "/api/mcp"}
 
 func agentPathAllowed(path string) bool {
 	for _, p := range agentForbidden {

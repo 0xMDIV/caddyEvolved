@@ -14,7 +14,7 @@ import (
 // must not be able to mint itself successors.
 func tokenAdmin(w http.ResponseWriter, r *http.Request) bool {
 	sess, _ := sessionFromContext(r.Context())
-	if sess.Token != "" {
+	if sess.Token != "" || sess.Agent {
 		writeErr(w, http.StatusForbidden, "token_forbidden", "API-Tokens können nur mit einer Anmeldung verwaltet werden, nicht mit einem Token")
 		return false
 	}

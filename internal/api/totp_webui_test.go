@@ -1,0 +1,78 @@
+package api
+
+import (
+	"encoding/json"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"caddyevolved/internal/auth"
+)
+
+func TestTOTPFlowAPI(t *testing.T) {
+	s, do, _ := aiServer(t)
+	code, out := do("POST", "/api/auth/totp/setup", `{"password":"falsch"}`)
+	if code != 403 {
+		t.Fatalf("ohne Passwort: %d", code)
+	}
+	code, out = do("POST", "/api/auth/totp/setup", `{"password":"Sehr-Geheim-123!"}`)
+	secret, _ := out["secret"].(string)
+	if code != 200 || secret == "" || !strings.HasPrefix(out["uri"].(string), "otpauth://totp/") {
+		t.Fatalf("%d %v", code, out)
+	}
+	code, out = do("POST", "/api/auth/totp/confirm", `{"code":"`+auth.TOTPCode(secret, time.Now())+`"}`)
+	if rc, _ := out["recoveryCodes"].([]any); code != 200 || len(rc) != 10 {
+		t.Fatalf("%d %v", code, out)
+	}
+	// The login screen learns that a code is needed; password alone fails.
+	_, info := do("GET", "/api/version", "")
+	if info["totp"] != true {
+		t.Error("info.totp fehlt")
+	}
+	code, _ = do("POST", "/api/login", `{"password":"Sehr-Geheim-123!"}`)
+	if code != 401 {
+		t.Errorf("Login ohne Code: %d", code)
+	}
+	next := auth.TOTPCode(secret, time.Now().Add(30*time.Second))
+	code, _ = do("POST", "/api/login", `{"password":"Sehr-Geheim-123!","code":"`+next+`"}`)
+	if code != 200 {
+		t.Errorf("Login mit Code: %d", code)
+	}
+	_ = s
+}
+
+func TestWebUICustomCert(t *testing.T) {
+	s, do, _ := aiServer(t)
+	os.MkdirAll(s.Paths.Etc, 0o755)
+	certPEM, keyPEM, err := s.generateCert()
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := json.Marshal(map[string]string{"cert": string(certPEM), "key": string(keyPEM)})
+	code, out := do("PUT", "/api/webui/cert", string(body))
+	if code != 200 || out["customCert"] != true {
+		t.Fatalf("%d %v", code, out)
+	}
+	// ensureCert keeps it.
+	got, _, err := s.ensureCert()
+	if err != nil || string(got) != string(certPEM) {
+		t.Error("eigenes Zertifikat ersetzt")
+	}
+	code, _ = do("PUT", "/api/webui/cert", `{"cert":"x","key":"y"}`)
+	if code != 400 {
+		t.Errorf("Müll angenommen: %d", code)
+	}
+	code, out = do("PUT", "/api/webui/bind", `{"bind":"8.8.8.8"}`)
+	if code != 400 {
+		t.Errorf("fremde Adresse: %d %v", code, out)
+	}
+	code, out = do("PUT", "/api/webui/bind", `{"bind":"127.0.0.1"}`)
+	if code != 200 {
+		t.Errorf("bind: %d %v", code, out)
+	}
+	code, out = do("DELETE", "/api/webui/cert", "")
+	if code != 200 || s.hasCustomCert() {
+		t.Errorf("zurück auf selbstsigniert: %d %v", code, out)
+	}
+}

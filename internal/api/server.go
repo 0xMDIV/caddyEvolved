@@ -199,7 +199,11 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 			return fmt.Errorf("TLS-Schlüssel: %w", err)
 		}
 		s.srv.TLSConfig = &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}
-		fmt.Fprintf(os.Stderr, "caddyevolved: https://%s  (selbstsigniertes Zertifikat, Datei %s)\n", addr, s.certFile())
+		kind := "selbstsigniertes Zertifikat"
+		if s.hasCustomCert() {
+			kind = "eigenes Zertifikat"
+		}
+		fmt.Fprintf(os.Stderr, "caddyevolved: https://%s  (%s, Datei %s)\n", addr, kind, s.certFile())
 		if err := s.srv.ListenAndServeTLS("", ""); !errors.Is(err, http.ErrServerClosed) {
 			return err
 		}
@@ -308,6 +312,15 @@ func (s *Server) routes() *http.ServeMux {
 	m.HandleFunc("POST /api/logout", s.auth(s.handleLogout))
 	m.HandleFunc("GET /api/session", s.auth(s.handleSession))
 	m.HandleFunc("POST /api/password", s.auth(s.handleChangePassword))
+	m.HandleFunc("GET /api/auth/totp", s.auth(s.handleTOTPGet))
+	m.HandleFunc("GET /api/webui", s.auth(s.handleWebUIGet))
+	m.HandleFunc("PUT /api/webui/bind", s.auth(s.handleWebUIBind))
+	m.HandleFunc("PUT /api/webui/cert", s.auth(s.handleWebUICert))
+	m.HandleFunc("DELETE /api/webui/cert", s.auth(s.handleWebUICert))
+	m.HandleFunc("POST /api/webui/publish", s.auth(s.handleWebUIPublish))
+	m.HandleFunc("POST /api/auth/totp/setup", s.auth(s.handleTOTPSetup))
+	m.HandleFunc("POST /api/auth/totp/confirm", s.auth(s.handleTOTPConfirm))
+	m.HandleFunc("POST /api/auth/totp/disable", s.auth(s.handleTOTPDisable))
 	m.HandleFunc("GET /api/host", s.auth(s.handleHostStatus))
 	m.HandleFunc("POST /api/cert", s.auth(s.handleCert))
 
