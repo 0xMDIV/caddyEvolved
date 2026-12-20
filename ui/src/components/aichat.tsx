@@ -309,6 +309,11 @@ export function AIFab() {
               {chat?.title}
             </span>
             <span className="spacer" />
+            {!!chat?.tokens && chat.tokens.in + chat.tokens.out > 0 && (
+              <span className="small muted" title={`Eingabe ${chat.tokens.in.toLocaleString("de-DE")} · Ausgabe ${chat.tokens.out.toLocaleString("de-DE")} Tokens`}>
+                {(chat.tokens.in + chat.tokens.out).toLocaleString("de-DE")} Tokens
+              </span>
+            )}
             <button className="btn ghost sm" onClick={() => (setOpen(false), navigate("/ai"))}>
               Ganze Seite
             </button>

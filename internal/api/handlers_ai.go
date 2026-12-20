@@ -111,7 +111,7 @@ func (s *Server) handleAIModels(w http.ResponseWriter, r *http.Request) {
 func chatView(c *ai.Chat) map[string]any {
 	return map[string]any{
 		"id": c.ID, "title": c.Title, "created": c.Created, "updated": c.Updated,
-		"display": c.Display, "proposals": c.Proposals, "pending": c.Pending(),
+		"display": c.Display, "proposals": c.Proposals, "pending": c.Pending(), "tokens": c.Tokens,
 	}
 }
 

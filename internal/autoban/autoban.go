@@ -9,6 +9,7 @@ package autoban
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/netip"
 	"os"
@@ -432,4 +433,49 @@ func cut(s string, n int) string {
 		return s[:n] + "…"
 	}
 	return s
+}
+
+// Errors of BanFor.
+var (
+	ErrOff     = errors.New("der Auto-Bann ist aus – befristete Sperren brauchen ihn (Firewall → Auto-Bann)")
+	ErrBadIP   = errors.New("keine gültige IP-Adresse")
+	ErrExempt  = errors.New("Adresse ist ausgenommen (LAN, Allowlist, vertrauenswürdiger Proxy oder CDN)")
+	ErrRefused = errors.New("Adresse steht auf der Never-Ban-Liste")
+)
+
+// BanFor bans one address for d (an operator, the agent or the attack
+// detector), through the same never-ban check as every automatic ban.
+// It does not escalate and does not count towards the history.
+func (s *Store) BanFor(ip, reason, detail string, d time.Duration) (string, error) {
+	if s == nil {
+		return "", ErrOff
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.on {
+		return "", ErrOff
+	}
+	key, ok := s.keyFor(ip)
+	if !ok {
+		return "", ErrBadIP
+	}
+	if s.isExempt(key) {
+		return "", ErrExempt
+	}
+	if s.guard != nil {
+		if why, refused := s.guard.Refuse(key, "autoban", reason); refused {
+			return "", fmt.Errorf("%w: %s", ErrRefused, why)
+		}
+	}
+	now := s.now().UTC()
+	if b, banned := s.bans[key]; banned && (b.Until.IsZero() || b.Until.After(now.Add(d))) {
+		return key, nil // already banned at least as long
+	}
+	s.bans[key] = &Ban{IP: key, Reason: reason, Detail: cut(detail, 300), Since: now, Until: now.Add(d), Times: s.history[key].Times + 1}
+	s.changes = append(s.changes, key+" ("+reason+")")
+	s.dirty = true
+	if len(s.bans) > MaxBans {
+		s.evict()
+	}
+	return key, nil
 }

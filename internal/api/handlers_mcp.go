@@ -258,6 +258,37 @@ type mcpTool struct {
 	Request     func(args map[string]any) (method, path string, body any, err error)
 	// Shape trims a large response to what a model needs.
 	Shape func(v any) any
+	// Risk overrides the derived risk class (see riskOf); RiskFor decides
+	// it from the arguments.
+	Risk    string
+	RiskFor func(args map[string]any) string
+}
+
+// Risk classes (F1): what an autonomous agent may do with a tool.
+const (
+	RiskRead      = "read"             // reads only
+	RiskSafeWrite = "safe-write"       // reversible and narrow (ban ≤ 24 h, reload lists)
+	RiskWrite     = "write"            // a real change (site, exception, preset)
+	RiskNever     = "never-autonomous" // only ever a proposal (delete, stop, disable protection, permanent allow)
+)
+
+// riskOf is the tool's class for these arguments: explicit, else read for
+// read-only tools, never-autonomous for destructive ones, write otherwise.
+func riskOf(t mcpTool, args map[string]any) string {
+	if t.RiskFor != nil {
+		if r := t.RiskFor(args); r != "" {
+			return r
+		}
+	}
+	switch {
+	case t.Risk != "":
+		return t.Risk
+	case t.ReadOnly:
+		return RiskRead
+	case t.Destructive:
+		return RiskNever
+	}
+	return RiskWrite
 }
 
 func (t mcpTool) describe() map[string]any {
@@ -512,7 +543,7 @@ var mcpTools = []mcpTool{
 		}},
 	{Name: "get_alerts", ReadOnly: true, Description: "Alarm settings: targets (ntfy/webhook, tokens masked), which occasions are on (reload, backend, cert, lists, crowdsec, spike, errors, disk) and the repeat cooldown.",
 		Request: func(map[string]any) (string, string, any, error) { return http.MethodGet, "/api/alerts", nil, nil }},
-	{Name: "send_test_alert", Description: "Send a test message to every alarm target (or the one given as target) and report per target whether it arrived.",
+	{Name: "send_test_alert", Risk: RiskSafeWrite, Description: "Send a test message to every alarm target (or the one given as target) and report per target whether it arrived.",
 		Schema: obj(map[string]any{"target": str("target id; empty = all")}),
 		Request: func(a map[string]any) (string, string, any, error) {
 			return http.MethodPost, "/api/alerts/test", map[string]any{"target": a["target"]}, nil
@@ -521,16 +552,34 @@ var mcpTools = []mcpTool{
 		Request: func(map[string]any) (string, string, any, error) {
 			return http.MethodGet, "/api/cloudflare/status", nil, nil
 		}},
-	{Name: "purge_cloudflare_cache", Destructive: true, Description: "Empty Cloudflare's cache for all hostnames of a site (needs the token permission Cache Purge). Ask the user first.",
+	{Name: "purge_cloudflare_cache", Destructive: true, Risk: RiskWrite, Description: "Empty Cloudflare's cache for all hostnames of a site (needs the token permission Cache Purge). Ask the user first.",
 		Schema: obj(map[string]any{"id": str("site id")}, "id"),
 		Request: func(a map[string]any) (string, string, any, error) {
 			id, err := needID(a)
 			return http.MethodPost, "/api/sites/" + id + "/cloudflare/purge", nil, err
 		}},
-	{Name: "sync_cloudflare_mirror", Description: "Copy the blocked addresses (auto-bans, own blocks, block lists, up to the set maximum) into the Cloudflare IP list now. Needs the mirror switched on in the Cloudflare settings.",
+	{Name: "sync_cloudflare_mirror", Risk: RiskSafeWrite, Description: "Copy the blocked addresses (auto-bans, own blocks, block lists, up to the set maximum) into the Cloudflare IP list now. Needs the mirror switched on in the Cloudflare settings.",
 		Request: func(map[string]any) (string, string, any, error) {
 			return http.MethodPost, "/api/cloudflare/mirror/sync", nil, nil
 		}},
+	{Name: "ban_ip", Description: "Ban one IP address (IPv6: its /64 if so configured) for a limited time on every site. Goes through the never-ban list; LAN, allowlist and CDN addresses are refused. Needs the auto-ban switched on.",
+		Schema: obj(map[string]any{"ip": str("IP address"), "hours": integer("duration in hours, 1–720"), "reason": str("why, shown in the ban list")}, "ip", "hours"),
+		RiskFor: func(a map[string]any) string {
+			if h, _ := a["hours"].(float64); h >= 1 && h <= 24 {
+				return RiskSafeWrite
+			}
+			return RiskWrite
+		},
+		Request: func(a map[string]any) (string, string, any, error) {
+			h, _ := a["hours"].(float64)
+			return http.MethodPost, "/api/firewall/bans", map[string]any{"ip": argString(a, "ip"), "hours": int(h), "reason": argString(a, "reason")}, nil
+		}},
+	{Name: "refresh_blocklists", Risk: RiskSafeWrite, Description: "Download the active block lists and IP databases again now and apply them.",
+		Request: func(map[string]any) (string, string, any, error) {
+			return http.MethodPost, "/api/firewall/refresh", nil, nil
+		}},
+	{Name: "run_health_checks", ReadOnly: true, Description: "The doctor's checks for every enabled site from this host (DNS, certificate, local answer, status codes) plus the backend state; only problems and warnings are listed.",
+		Request: get("/api/health-checks")},
 	{Name: "get_backend_status", ReadOnly: true, Description: "Reachability of every proxy site's backends as caddyEvolved probes them every 20 s (health path or TCP), plus whether caddy's admin API answers.",
 		Request: func(map[string]any) (string, string, any, error) { return http.MethodGet, "/api/backends", nil, nil }},
 	{Name: "get_crowdsec_status", ReadOnly: true, Description: "CrowdSec: plugin built in, engine reachable, when the caddyEvolved bouncer last pulled decisions, number of active decisions, whether setup is possible here.",
@@ -615,6 +664,12 @@ var mcpTools = []mcpTool{
 			return http.MethodGet, withQuery("/api/firewall/overview", a, "range"), nil, nil
 		}},
 	{Name: "firewall_ip", Description: "Block or allow one IP or CIDR on every site, or lift a block or auto-ban.",
+		RiskFor: func(a map[string]any) string {
+			if argString(a, "action") == "allow" {
+				return RiskNever // a permanent release
+			}
+			return RiskWrite
+		},
 		Schema: obj(map[string]any{"ip": str("IP or CIDR"), "action": enum("", "block", "allow", "unblock", "unban")}, "ip", "action"),
 		Request: func(a map[string]any) (string, string, any, error) {
 			switch argString(a, "action") {
@@ -624,7 +679,7 @@ var mcpTools = []mcpTool{
 			}
 			return http.MethodPost, "/api/firewall/quick", map[string]any{"ip": argString(a, "ip"), "action": argString(a, "action")}, nil
 		}},
-	{Name: "update_firewall", Description: "Replace the firewall rules (send the complete firewall object; read it with get_firewall first).",
+	{Name: "update_firewall", Risk: RiskNever, Description: "Replace the firewall rules (send the complete firewall object; read it with get_firewall first).",
 		Schema: map[string]any{"type": "object", "description": "the firewall object from get_firewall"},
 		Request: func(a map[string]any) (string, string, any, error) {
 			if len(a) == 0 {
@@ -645,7 +700,7 @@ var mcpTools = []mcpTool{
 		}},
 	{Name: "get_global_options", ReadOnly: true, Description: "Host-wide options: trusted proxies (real visitor IP), DynDNS, CrowdSec, Tailscale, cache.",
 		Request: get("/api/global")},
-	{Name: "update_global_options", Description: "Replace the host-wide options (send the complete global object from get_global_options; the firewall part is ignored).",
+	{Name: "update_global_options", Risk: RiskNever, Description: "Replace the host-wide options (send the complete global object from get_global_options; the firewall part is ignored).",
 		Schema: map[string]any{"type": "object", "description": "the global object from get_global_options"},
 		Request: func(a map[string]any) (string, string, any, error) {
 			if len(a) == 0 {

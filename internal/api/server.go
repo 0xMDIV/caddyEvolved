@@ -278,6 +278,8 @@ func (s *Server) routes() *http.ServeMux {
 	m.HandleFunc("GET /api/firewall/log", s.auth(s.handleFirewallLog))
 	m.HandleFunc("GET /api/firewall/overview", s.auth(s.handleBlockedOverview))
 	m.HandleFunc("POST /api/firewall/bans/clear", s.auth(s.handleAutobanClear))
+	m.HandleFunc("POST /api/firewall/bans", s.auth(s.handleBanTemp))
+	m.HandleFunc("GET /api/health-checks", s.auth(s.handleHealthChecks))
 	m.HandleFunc("GET /api/firewall/neverban", s.auth(s.handleNeverBan))
 	m.HandleFunc("GET /api/firewall/waf-audit", s.auth(s.handleWAFAudit))
 	m.HandleFunc("GET /api/presets", s.auth(s.handlePresetsList))

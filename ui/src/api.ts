@@ -981,6 +981,8 @@ export interface AIChat {
   display: AIDisplayItem[] | null;
   proposals: AIProposal[] | null;
   pending: number;
+  /** Tokens the conversation used so far. */
+  tokens?: { in: number; out: number };
   error?: string;
 }
 export interface AIChatSummary {
