@@ -26,6 +26,7 @@ export const BLOCK_REASON: Record<string, string> = {
   crowdsec: "CrowdSec: bekannter Angreifer",
   "ai-crawler-user-agent": "Firewall: KI-/SEO-Crawler (User-Agent)",
   "edge-only": "Nur über Edge: direkte Verbindung getrennt",
+  "cf-access": "Cloudflare Access: nicht eingerichtet (AOP/Nur über Edge fehlt)",
 };
 
 /** Auto-ban reasons that are not also block reasons. */

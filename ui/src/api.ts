@@ -283,6 +283,8 @@ export interface Site {
   edgeOnly?: EdgeOnly | null;
   /** Client certificate required in the TLS handshake (Authenticated Origin Pulls). */
   clientAuth?: { mode: "cloudflare-global" | "custom"; ca?: string } | null;
+  /** Only requests with a valid Cloudflare Access token. */
+  cfAccess?: { team: string; aud: string } | null;
   redirectTo: string;
   root: string;
   extra: string;

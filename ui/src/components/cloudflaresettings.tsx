@@ -113,6 +113,7 @@ export function CloudflareCard() {
         {test && <span className="small">{test}</span>}
       </div>
       {s.source && <CloudflareStatus />}
+      {s.source && <CloudflareMirror />}
     </div>
   );
 }
@@ -179,6 +180,94 @@ function CloudflareStatus() {
           </tbody>
         </table>
       )}
+    </div>
+  );
+}
+
+interface Mirror {
+  enabled: boolean;
+  accountId?: string;
+  listName?: string;
+  max?: number;
+  lastSync?: string;
+  lastCount?: number;
+  lastError?: string;
+}
+
+/** CloudflareMirror copies blocked addresses into a Cloudflare IP list. */
+function CloudflareMirror() {
+  const [m, setM] = useState<Mirror | null>(null);
+  const [pending, setPending] = useState(0);
+  const [err, setErr] = useState<unknown>(null);
+  const [busy, setBusy] = useState("");
+  const toast = useToast();
+  const load = () =>
+    api
+      .get<{ mirror: Mirror; pending: number }>("/api/cloudflare/mirror")
+      .then((r) => (setM(r.mirror), setPending(r.pending)))
+      .catch(setErr);
+  useEffect(() => {
+    load();
+  }, []);
+  if (!m) return <ErrorBox error={err} />;
+  const act = async (what: string, fn: () => Promise<unknown>, ok: string) => {
+    setBusy(what);
+    setErr(null);
+    try {
+      await fn();
+      toast("ok", ok);
+      load();
+    } catch (e) {
+      setErr(e);
+    } finally {
+      setBusy("");
+    }
+  };
+  const rule = "(ip.src in $" + (m.listName ?? "") + ")";
+  return (
+    <div className="stack" style={{ gap: 8, borderTop: "1px solid var(--border)", paddingTop: 10 }}>
+      <h3 style={{ margin: 0 }}>Sperren zu Cloudflare spiegeln</h3>
+      <ToggleRow
+        checked={m.enabled}
+        onChange={(v) => setM({ ...m, enabled: v })}
+        label="Gesperrte Adressen in eine Cloudflare-IP-Liste kopieren"
+        hint={
+          "Auto-Bans zuerst, dann eigene Sperren, dann Sperrlisten – bis zur Höchstzahl (Free: 10 000). Jetzt " +
+          pending.toLocaleString("de-DE") +
+          " Einträge. In Cloudflare dann eine WAF-Regel anlegen: " +
+          rule +
+          " → Blockieren. Token braucht „Account Filter Lists: Edit“."
+        }
+      />
+      {m.enabled && (
+        <div className="form-grid">
+          <label className="field">
+            Listenname
+            <input className="mono" value={m.listName ?? ""} onChange={(e) => setM({ ...m, listName: e.target.value })} />
+          </label>
+          <label className="field">
+            Höchstzahl
+            <input type="number" min={1} value={m.max ?? 10000} onChange={(e) => setM({ ...m, max: Number(e.target.value) || 10000 })} />
+          </label>
+          <label className="field">
+            Konto-ID (nur bei mehreren Konten)
+            <input className="mono" value={m.accountId ?? ""} onChange={(e) => setM({ ...m, accountId: e.target.value })} />
+          </label>
+        </div>
+      )}
+      <div className="row" style={{ flexWrap: "wrap" }}>
+        <button className="btn sm" disabled={!!busy} onClick={() => act("save", () => api.put("/api/cloudflare/mirror", m), "Gespeichert")}>
+          {busy === "save" && <Spinner />} Speichern
+        </button>
+        {m.enabled && (
+          <button className="btn sm" disabled={!!busy} onClick={() => act("sync", () => api.post("/api/cloudflare/mirror/sync"), "Zu Cloudflare gespiegelt")}>
+            {busy === "sync" && <Spinner />} Jetzt spiegeln
+          </button>
+        )}
+        {m.lastSync && !m.lastError && <Badge kind="ok">{(m.lastCount ?? 0).toLocaleString("de-DE")} Einträge, {new Date(m.lastSync).toLocaleString("de-DE")}</Badge>}
+        {m.lastError && <Badge kind="err">{m.lastError}</Badge>}
+      </div>
+      <ErrorBox error={err} />
     </div>
   );
 }

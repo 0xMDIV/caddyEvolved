@@ -17,6 +17,7 @@ const (
 	BlockCrowdSec        = "crowdsec"
 	BlockAICrawlerUA     = "ai-crawler-user-agent"
 	BlockEdgeOnly        = "edge-only"
+	BlockCFAccess        = "cf-access"
 )
 
 // oldIDs maps the names used before 0.23 to the current ids, so rotated

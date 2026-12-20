@@ -27,6 +27,7 @@ func (s *Site) Normalize() {
 	s.HealthURI = strings.TrimSpace(s.HealthURI)
 	s.GuardOpenPaths = cleanGuardOpen(s.GuardOpenPaths)
 	s.EdgeOnly.normalize()
+	s.CFAccess.normalize()
 	s.HealthInterval, s.HealthTimeout, s.FailDuration = strings.TrimSpace(s.HealthInterval), strings.TrimSpace(s.HealthTimeout), strings.TrimSpace(s.FailDuration)
 	s.RedirectTo = strings.TrimSpace(s.RedirectTo)
 	s.Root = strings.TrimSpace(s.Root)
@@ -78,6 +79,7 @@ func (s Site) Validate() error {
 	problems = append(problems, validGuardOpen(s.GuardOpenPaths)...)
 	problems = append(problems, s.EdgeOnly.validate()...)
 	problems = append(problems, s.ClientAuth.validate(s.TLS)...)
+	problems = append(problems, s.CFAccess.validate()...)
 	switch s.SecurityHeaders {
 	case HeadersOff, HeadersStandard, HeadersStrict:
 	default:
@@ -171,6 +173,9 @@ type Options struct {
 	// GuardExtra are the operator's own path patterns refused on every site,
 	// on top of the built-in rules (guard.go).
 	GuardExtra []string
+	// CFAccessVerify is caddyEvolved's own base URL caddy asks about
+	// Cloudflare Access tokens (forward_auth), e.g. https://127.0.0.1:8484.
+	CFAccessVerify string
 	// Global are the host-wide options (global.go); Caps says which optional
 	// modules the running caddy has, so nothing unknown gets rendered.
 	Global Global
@@ -308,6 +313,7 @@ func RenderWith(s Site, acl *AccessList, opt Options) string {
 
 	b.WriteString(renderEdgeOnly(s, opt))
 	b.WriteString(renderGuardOpen(opt.GuardExtra, s.GuardOpenPaths))
+	b.WriteString(renderCFAccess(s, opt))
 	if s.Cache && opt.cacheOn() && (s.Mode == ModeProxy || s.Mode == ModeStatic) {
 		b.WriteString("\tcache\n")
 	}

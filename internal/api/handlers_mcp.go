@@ -527,6 +527,10 @@ var mcpTools = []mcpTool{
 			id, err := needID(a)
 			return http.MethodPost, "/api/sites/" + id + "/cloudflare/purge", nil, err
 		}},
+	{Name: "sync_cloudflare_mirror", Description: "Copy the blocked addresses (auto-bans, own blocks, block lists, up to the set maximum) into the Cloudflare IP list now. Needs the mirror switched on in the Cloudflare settings.",
+		Request: func(map[string]any) (string, string, any, error) {
+			return http.MethodPost, "/api/cloudflare/mirror/sync", nil, nil
+		}},
 	{Name: "get_backend_status", ReadOnly: true, Description: "Reachability of every proxy site's backends as caddyEvolved probes them every 20 s (health path or TCP), plus whether caddy's admin API answers.",
 		Request: func(map[string]any) (string, string, any, error) { return http.MethodGet, "/api/backends", nil, nil }},
 	{Name: "get_crowdsec_status", ReadOnly: true, Description: "CrowdSec: plugin built in, engine reachable, when the caddyEvolved bouncer last pulled decisions, number of active decisions, whether setup is possible here.",

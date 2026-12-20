@@ -583,6 +583,35 @@ function SiteEditor({
                 </span>
               </label>
             )}
+            {site.mode !== "raw" && (cf.data?.configured || site.cfAccess) && (
+              <div className="stack" style={{ gap: 6 }}>
+                <ToggleRow
+                  checked={!!site.cfAccess}
+                  onChange={(v) => set("cfAccess", v ? { team: "", aud: "" } : null)}
+                  label="Nur mit Cloudflare-Access-Anmeldung (private Site)"
+                  hint="caddyEvolved prüft bei jeder Anfrage das Access-Token (Signatur, Team, Anwendung, Ablauf). Fehlt die Cloudflare-Einrichtung, ist die Site komplett zu – auch aus dem LAN."
+                />
+                {site.cfAccess && (
+                  <div className="form-grid">
+                    <label className="field">
+                      Team-Name
+                      <input className="mono" value={site.cfAccess.team} placeholder="homelab" onChange={(e) => set("cfAccess", { ...site.cfAccess!, team: e.target.value })} />
+                      <span className="hint">aus homelab.cloudflareaccess.com</span>
+                    </label>
+                    <label className="field">
+                      AUD-Tag der Anwendung
+                      <input className="mono" value={site.cfAccess.aud} placeholder="64 Hex-Zeichen" onChange={(e) => set("cfAccess", { ...site.cfAccess!, aud: e.target.value })} />
+                      <span className="hint">Zero Trust → Access → Anwendungen → Übersicht</span>
+                    </label>
+                  </div>
+                )}
+                {site.cfAccess && !site.clientAuth && !(site.edgeOnly?.enabled || (site.edgeOnly == null && global?.global.edgeOnly?.enabled)) && (
+                  <div className="alert warn small">
+                    Braucht „Client-Zertifikat verlangen“ (AOP) oder „Nur über Edge erreichbar“ – sonst könnte jeder den Header fälschen. Bis dahin bleibt die Site gesperrt.
+                  </div>
+                )}
+              </div>
+            )}
             {site.mode !== "raw" && site.mode !== "redirect" && (
               <details open={(site.guardOpenPaths ?? []).length > 0}>
                 <summary>{t("site.guardOpen.label")}</summary>
