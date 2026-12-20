@@ -36,6 +36,15 @@ type Firewall struct {
 	// private addresses always pass, the plugin would see them as unknown.
 	BlockCountries []string `json:"blockCountries,omitempty"`
 	AllowCountries []string `json:"allowCountries,omitempty"`
+	// CountrySource picks where the country comes from (countrysource.go):
+	// "" MaxMind, "cdn-header", "cdn-header-with-maxmind-fallback".
+	CountrySource string `json:"countrySource,omitempty"`
+	// CountryHeaderProvider is a proxy provider id or "custom" (own edge);
+	// CountryHeader overrides the header name, CountryHeaderNets add
+	// trusted direct sources (needed for "custom").
+	CountryHeaderProvider string   `json:"countryHeaderProvider,omitempty"`
+	CountryHeader         string   `json:"countryHeader,omitempty"`
+	CountryHeaderNets     []string `json:"countryHeaderNets,omitempty"`
 	// BlockASN are network operators, e.g. 14061 for DigitalOcean.
 	BlockASN []int `json:"blockAsn,omitempty"`
 	// Drop closes the connection instead of answering 403.
@@ -143,6 +152,11 @@ func (f *Firewall) Normalize() {
 	f.Allow = ipList(f.Allow)
 	f.Block = ipList(f.Block)
 	f.NeverBan = ipList(f.NeverBan)
+	f.CountryHeaderNets = ipList(f.CountryHeaderNets)
+	f.CountryHeader = strings.TrimSpace(f.CountryHeader)
+	if f.CountrySource == CountryMaxMind {
+		f.CountryHeaderProvider, f.CountryHeader, f.CountryHeaderNets = "", "", nil
+	}
 	f.Lists = cleanList(f.Lists)
 	f.BlockCountries = upper(cleanList(f.BlockCountries))
 	f.AllowCountries = upper(cleanList(f.AllowCountries))
@@ -210,6 +224,7 @@ func (f Firewall) validate() []string {
 			problems = append(problems, fmt.Sprintf("Firewall: Ländercode %q ungültig (zwei Buchstaben, z. B. CN)", c))
 		}
 	}
+	problems = append(problems, f.validateCountrySource()...)
 	if len(f.BlockCountries) > 0 && len(f.AllowCountries) > 0 {
 		problems = append(problems, "Firewall: Länder entweder sperren oder nur bestimmte erlauben, nicht beides")
 	}
@@ -224,7 +239,12 @@ func (f Firewall) validate() []string {
 }
 
 // UsesGeo / UsesASN report which database the rules need.
-func (f Firewall) UsesGeo() bool { return f.Enabled && len(f.BlockCountries)+len(f.AllowCountries) > 0 }
+func (f Firewall) UsesGeo() bool { return f.UsesCountries() && f.CountrySource != CountryCDNHeader }
+
+// UsesCountries reports whether country rules are set, whatever the source.
+func (f Firewall) UsesCountries() bool {
+	return f.Enabled && len(f.BlockCountries)+len(f.AllowCountries) > 0
+}
 func (f Firewall) UsesASN() bool { return f.Enabled && len(f.BlockASN) > 0 }
 
 // firewallOn reports whether the site imports the firewall rules.
@@ -341,16 +361,13 @@ func RenderFirewall(o Options) string {
 		b.WriteString("\t\t}\n")
 		deny("@cev_fw_ip", "firewall-ip")
 	}
-	if f.UsesGeo() && o.Caps.Geo && o.GeoDB != "" {
+	if f.UsesCountries() && f.CountrySource != CountryMaxMind {
+		renderCountryFromHeader(&b, o, f, exempt, deny)
+	} else if f.UsesGeo() && o.Caps.Geo && o.GeoDB != "" {
 		b.WriteString("\t\t@cev_fw_geo {\n")
 		exempt(true)
-		fmt.Fprintf(&b, "\t\t\tnot maxmind_geolocation {\n\t\t\t\tdb_path %s\n", filepath.ToSlash(o.GeoDB))
-		if len(f.AllowCountries) > 0 {
-			fmt.Fprintf(&b, "\t\t\t\tallow_countries %s\n", strings.Join(f.AllowCountries, " "))
-		} else {
-			fmt.Fprintf(&b, "\t\t\t\tdeny_countries %s\n", strings.Join(f.BlockCountries, " "))
-		}
-		b.WriteString("\t\t\t}\n\t\t}\n")
+		renderMaxMindCountry(&b, o, f)
+		b.WriteString("\t\t}\n")
 		deny("@cev_fw_geo", "firewall-country")
 	}
 	if f.UsesASN() && o.Caps.Geo && o.ASNDB != "" {
@@ -384,3 +401,5 @@ func dedent(s, prefix string) string {
 	}
 	return strings.Join(lines, "\n")
 }
+
+func slashPath(p string) string { return filepath.ToSlash(p) }

@@ -247,7 +247,7 @@ export default function Analytics() {
                           <b>{r.method}</b> {r.uri}
                         </td>
                         <td className="small">
-                          <IPCell ip={r.ip} geo={recent.data?.ipGeo?.[r.ip]} />
+                          <IPCell ip={r.ip} geo={recent.data?.ipGeo?.[r.ip]} cdnCountry={r.countrySource === "cdn-header" ? r.country : undefined} />
                         </td>
                         <td className="small" style={{ whiteSpace: "nowrap" }}>
                           {fmtMs(r.durationMs)}

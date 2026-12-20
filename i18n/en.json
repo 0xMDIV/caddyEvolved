@@ -211,6 +211,11 @@
       "name": "WAF profile: DNS over HTTPS",
       "description": "Allows binary DNS queries (application/dns-message) by GET and POST; the binary body of /dns-query is not inspected.",
       "risks": "Replaces the methods, content types and exceptions of the site's WAF with the profile's; your own rule exclusions stay. Switches the WAF on."
+    },
+    "country-from-cdn-header": {
+      "name": "Country from the Cloudflare header",
+      "description": "The firewall's country rules use Cloudflare's CF-IPCountry header – but only for connections that really come from Cloudflare's ranges; everything else is looked up in the IP database as before.",
+      "risks": "Only useful when your sites run behind Cloudflare's proxy (orange cloud). Cloudflare's country can differ from the database's; Tor (T1) and unknown (XX) count as not allowed. Does not switch country rules on by itself."
     }
   },
   "hardening": {

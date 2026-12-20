@@ -172,7 +172,7 @@ export default function FirewallPage() {
                         <td className="nowrap">{fmtTime(b.ts)}</td>
                         <td>{BLOCK_REASON[b.block] ?? b.block}</td>
                         <td>
-                          <IPCell ip={b.ip} geo={log.data?.ipGeo?.[b.ip]} />
+                          <IPCell ip={b.ip} geo={log.data?.ipGeo?.[b.ip]} cdnCountry={b.countrySource === "cdn-header" ? b.country : undefined} />
                         </td>
                         <td className="mono" title={b.agent}>
                           {b.method} {b.host}

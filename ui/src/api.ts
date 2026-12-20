@@ -388,6 +388,10 @@ export const WAF_GROUPS: { key: string; label: string; block: number }[] = [
 
 export interface Firewall {
   enabled: boolean;
+  countrySource?: "" | "cdn-header" | "cdn-header-with-maxmind-fallback";
+  countryHeaderProvider?: string;
+  countryHeader?: string;
+  countryHeaderNets?: string[];
   allow?: string[];
   block?: string[];
   neverBan?: string[];
@@ -476,6 +480,9 @@ export interface BlockedRequest {
   ip: string;
   agent?: string;
   block: string;
+  /** Set when a trusted CDN header named the country (D17). */
+  country?: string;
+  countrySource?: string;
 }
 export interface WafEvent {
   ts: string;
@@ -725,6 +732,8 @@ export interface RecentRequest {
   durationMs: number;
   ip: string;
   agent?: string;
+  country?: string;
+  countrySource?: string;
 }
 
 export interface AuditEntry extends CfEvent {

@@ -187,6 +187,50 @@ export function FirewallRules({ data, onSaved }: { data: FirewallResponse; onSav
               </div>
             </>
           )}
+          {mode !== "off" && (
+            <div className="stack" style={{ gap: 6, borderTop: "1px solid var(--border)", paddingTop: 8 }}>
+              <label className="field">
+                Woher kommt das Land?
+                <select value={f.countrySource ?? ""} onChange={(e) => set("countrySource", e.target.value as Firewall["countrySource"])}>
+                  <option value="">IP-Datenbank (Standard)</option>
+                  <option value="cdn-header-with-maxmind-fallback">CDN-Header, sonst IP-Datenbank (empfohlen hinter einem CDN)</option>
+                  <option value="cdn-header">nur CDN-Header – ohne Header gilt das Land als nicht erlaubt</option>
+                </select>
+              </label>
+              {f.countrySource && (
+                <>
+                  <label className="field">
+                    CDN / Edge
+                    <select value={f.countryHeaderProvider ?? ""} onChange={(e) => set("countryHeaderProvider", e.target.value)}>
+                      <option value="">– wählen –</option>
+                      <option value="cloudflare">Cloudflare (CF-IPCountry)</option>
+                      <option value="cloudfront">AWS CloudFront (CloudFront-Viewer-Country)</option>
+                      <option value="fastly">Fastly (Header selbst setzen)</option>
+                      <option value="bunny">Bunny CDN (Header selbst setzen)</option>
+                      <option value="custom">eigener Edge-Server</option>
+                    </select>
+                  </label>
+                  {f.countryHeaderProvider && !["cloudflare", "cloudfront"].includes(f.countryHeaderProvider) && (
+                    <label className="field">
+                      Header-Name
+                      <input className="mono" value={f.countryHeader ?? ""} placeholder="X-Country" onChange={(e) => set("countryHeader", e.target.value)} />
+                    </label>
+                  )}
+                  {f.countryHeaderProvider === "custom" && (
+                    <label className="field">
+                      IP/Netz des Edge-Servers (nur von dort wird dem Header geglaubt)
+                      <ListArea value={f.countryHeaderNets ?? []} onChange={(v) => set("countryHeaderNets", v)} placeholder="203.0.113.7" />
+                    </label>
+                  )}
+                  <span className="hint">
+                    Der Header zählt nur, wenn die Verbindung direkt vom CDN kommt (dessen IP-Bereiche) – wer die öffentliche IP am CDN vorbei aufruft und „CF-IPCountry: DE“ mitschickt,
+                    wird nicht durchgelassen. XX (unbekannt) und T1 (Tor) gelten als nicht erlaubt.
+                    {f.countrySource === "cdn-header" && " Ohne gültigen Header gilt das Land als nicht erlaubt – nur wählen, wenn alle Besucher über das CDN kommen."}
+                  </span>
+                </>
+              )}
+            </div>
+          )}
           <span className="hint">
             Datenbank: {data.geo.country.path ? `DB-IP Lite, Stand ${fmtDate(data.geo.country.updated)}` : "wird beim Speichern geladen"}. IP-Geodaten von{" "}
             <a href="https://db-ip.com" target="_blank" rel="noreferrer">

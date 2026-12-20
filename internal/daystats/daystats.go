@@ -238,8 +238,8 @@ func (s *Store) AddLine(raw []byte) {
 
 // Add counts an entry unless it is not newer than the last one counted.
 func (s *Store) Add(e accesslog.Entry) {
-	var country string
-	if s.country != nil && e.IP != "" {
+	country := e.Country // from a trusted CDN header (D17)
+	if country == "" && s.country != nil && e.IP != "" {
 		country = s.country(e.IP)
 	}
 	s.mu.Lock()

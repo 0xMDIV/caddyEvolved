@@ -70,17 +70,24 @@ async function copy(text: string) {
 }
 
 /** IPCell shows an IP with its country, a copy button and the lookup link. */
-export function IPCell({ ip, geo, onFilter }: { ip: string; geo?: IPGeo; onFilter?: () => void }) {
+export function IPCell({ ip, geo, onFilter, cdnCountry }: { ip: string; geo?: IPGeo; onFilter?: () => void; cdnCountry?: string }) {
   const url = useLookupUrl();
   const [copied, setCopied] = useState(false);
   if (!ip) return <span className="muted">–</span>;
   const net = geo?.asnOrg ? `AS${geo.asn} ${geo.asnOrg}` : "";
   return (
     <span className="ip-cell" onClick={(e) => e.stopPropagation()}>
-      {geo?.country && (
-        <span className="ip-country" title={[countryName(geo.country), net].filter(Boolean).join(" · ")}>
-          {flag(geo.country)} {geo.country}
+      {cdnCountry ? (
+        <span className="ip-country" title={[countryName(cdnCountry), "Land aus dem CDN-Header", net].filter(Boolean).join(" · ")}>
+          {flag(cdnCountry)} {cdnCountry}
+          <sup className="muted">CDN</sup>
         </span>
+      ) : (
+        geo?.country && (
+          <span className="ip-country" title={[countryName(geo.country), "Land aus MaxMind/DB-IP", net].filter(Boolean).join(" · ")}>
+            {flag(geo.country)} {geo.country}
+          </span>
+        )
       )}
       {onFilter ? (
         <button className="link-btn mono" title={net ? `${net} – nach dieser IP filtern` : "Nach dieser IP filtern"} onClick={onFilter}>
