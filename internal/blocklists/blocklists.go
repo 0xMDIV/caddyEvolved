@@ -34,7 +34,35 @@ type List struct {
 	Level   string `json:"level"`
 	License string `json:"license"`
 	Custom  bool   `json:"custom,omitempty"`
+	// Feed settings (custom lists): Column picks the field of CSV-like
+	// lines (1 = first, 0 = first too); IntervalHours is how often it is
+	// fetched (0 = daily); MaxAgeHours drops a list that could not be
+	// refreshed for that long (0 = keep using it); Target is "firewall"
+	// (default) or "crowdsec" (imported as CrowdSec decisions).
+	Column        int    `json:"column,omitempty"`
+	IntervalHours int    `json:"intervalHours,omitempty"`
+	MaxAgeHours   int    `json:"maxAgeHours,omitempty"`
+	Target        string `json:"target,omitempty"`
 }
+
+// DefaultInterval is how often a list is fetched unless it says otherwise.
+const DefaultInterval = 20 * time.Hour
+
+// Interval is how often l is fetched.
+func (l List) Interval() time.Duration {
+	if l.IntervalHours > 0 {
+		return time.Duration(l.IntervalHours) * time.Hour
+	}
+	return DefaultInterval
+}
+
+// Stale reports whether the stored copy of l is too old to be used.
+func (l List) Stale(dir string) bool {
+	return l.MaxAgeHours > 0 && Age(dir, l.ID) > time.Duration(l.MaxAgeHours)*time.Hour
+}
+
+// ToCrowdSec reports whether l feeds CrowdSec instead of the firewall.
+func (l List) ToCrowdSec() bool { return l.Target == "crowdsec" }
 
 // Catalog are the lists the firewall offers, all free for this use.
 var Catalog = []List{
@@ -102,6 +130,27 @@ var Catalog = []List{
 		License: "Unlicense (stamparm/ipsum)",
 	},
 	{
+		ID: "firehol-webserver", Name: "FireHOL Webserver", Level: "mittel",
+		Desc:    "Adressen, die Webserver angreifen (Scans, Exploits) – aus mehreren Honeypot-Quellen.",
+		URLs:    []string{"https://iplists.firehol.org/files/firehol_webserver.netset"},
+		Source:  "https://iplists.firehol.org/?ipset=firehol_webserver",
+		License: "frei nutzbar (FireHOL)",
+	},
+	{
+		ID: "abuseipdb-s100-30d", Name: "AbuseIPDB 100 % (30 Tage)", Level: "mittel",
+		Desc:    "Adressen mit 100 % Missbrauchs-Wertung bei AbuseIPDB in den letzten 30 Tagen, täglich aufbereitet von borestad.",
+		URLs:    []string{"https://raw.githubusercontent.com/borestad/blocklist-abuseipdb/main/abuseipdb-s100-30d.ipv4"},
+		Source:  "https://github.com/borestad/blocklist-abuseipdb",
+		License: "frei nutzbar (borestad/blocklist-abuseipdb, Daten: AbuseIPDB)",
+	},
+	{
+		ID: "binarydefense", Name: "Binary Defense Banlist", Level: "mittel",
+		Desc:    "Angreifer aus dem Artillery-Threat-Intelligence-Netz von Binary Defense.",
+		URLs:    []string{"https://www.binarydefense.com/banlist.txt"},
+		Source:  "https://www.binarydefense.com/",
+		License: "frei nutzbar (Binary Defense)",
+	},
+	{
 		ID: "firehol-level3", Name: "FireHOL Level 3", Level: "streng",
 		Desc:    "Angriffe der letzten 30 Tage. Erwischt mehr, sperrt aber auch neu vergebene Adressen ehemaliger Angreifer.",
 		URLs:    []string{"https://iplists.firehol.org/files/firehol_level3.netset"},
@@ -157,13 +206,13 @@ var special = func() []netip.Prefix {
 // Parse reads a list in any of the usual formats: one IP or CIDR per line,
 // comments after # or ;. Private, special and too broad ranges are dropped.
 func Parse(r io.Reader) []string {
-	out, _, _ := parseChecked(r)
+	out, _, _ := parseChecked(r, 0)
 	return out
 }
 
 // parseChecked is Parse that also counts the refused entries and reports a
 // read error (a download that broke off or grew too large).
-func parseChecked(r io.Reader) (out []string, dropped int, err error) {
+func parseChecked(r io.Reader, column int) (out []string, dropped int, err error) {
 	seen := map[string]bool{}
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 64*1024), 1024*1024)
@@ -175,10 +224,11 @@ func parseChecked(r io.Reader) (out []string, dropped int, err error) {
 		// The address is the first field, separated by blanks or commas
 		// (CSV exports, "ip<TAB>count" as in IPsum).
 		f := strings.FieldsFunc(line, func(r rune) bool { return r == ' ' || r == '\t' || r == ',' || r == '\r' })
-		if len(f) == 0 {
+		col := max(column, 1) - 1
+		if len(f) <= col {
 			continue
 		}
-		p, ok := prefix(f[0])
+		p, ok := prefix(strings.Trim(f[col], `"'`))
 		if !ok {
 			continue
 		}
@@ -321,7 +371,7 @@ type Downloaded struct {
 // Download fetches and checks one list without touching the stored one.
 // A failure is recorded in the list's status.
 func Download(ctx context.Context, dir string, l List) (*Downloaded, error) {
-	entries, dropped, err := fetchChecked(ctx, l.URLs)
+	entries, dropped, err := fetchChecked(ctx, l.URLs, l.Column)
 	if err == nil {
 		err = plausible(listFile(dir, l.ID), len(entries))
 	}
@@ -346,22 +396,32 @@ func (d *Downloaded) Commit() (Info, error) {
 	return Info{ID: d.list.ID, Entries: len(d.entries), Updated: time.Now().UTC(), Dropped: d.dropped}, nil
 }
 
+// List is the list that was downloaded; Entries its checked entries.
+func (d *Downloaded) List() List        { return d.list }
+func (d *Downloaded) Entries() []string { return d.entries }
+
 // Hold records that a checked list was not used (the round failed).
 func (d *Downloaded) Hold(reason error) { recordFailure(listFile(d.dir, d.list.ID), reason) }
 
 // Fetch downloads and parses the URLs of one list. A list without a single
 // address is an error: most likely an HTML page or a changed format.
 func Fetch(ctx context.Context, urls []string) ([]string, error) {
-	out, _, err := fetchChecked(ctx, urls)
+	out, _, err := fetchChecked(ctx, urls, 0)
 	return out, err
 }
 
-func fetchChecked(ctx context.Context, urls []string) ([]string, int, error) {
+// FetchColumn is Fetch reading the given column of CSV-like lines.
+func FetchColumn(ctx context.Context, urls []string, column int) ([]string, error) {
+	out, _, err := fetchChecked(ctx, urls, column)
+	return out, err
+}
+
+func fetchChecked(ctx context.Context, urls []string, column int) ([]string, int, error) {
 	var all []string
 	dropped := 0
 	for _, u := range urls {
 		err := stream(ctx, u, MaxDownload, func(r io.Reader) error {
-			e, d, err := parseChecked(r)
+			e, d, err := parseChecked(r, column)
 			all, dropped = append(all, e...), dropped+d
 			return err
 		})

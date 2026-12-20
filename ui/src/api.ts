@@ -421,6 +421,12 @@ export interface CustomList {
   id: string;
   name: string;
   url: string;
+  level?: "" | "sicher" | "mittel" | "streng";
+  /** CSV column (1 = first). */
+  column?: number;
+  intervalHours?: number;
+  maxAgeHours?: number;
+  target?: "" | "firewall" | "crowdsec";
 }
 export interface FirewallList {
   id: string;

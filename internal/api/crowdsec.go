@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"caddyevolved/internal/blocklists"
 	"caddyevolved/internal/cmdx"
 	"caddyevolved/internal/events"
 	"caddyevolved/internal/platform"
@@ -451,4 +452,43 @@ func (s *Server) ensureBouncerKey(ctx context.Context, h crowdsecHost) (string, 
 	}
 	recordCredentialEvent(s.Events, []string{crowdsecKeyEnv + ":updated"})
 	return "Bouncer „" + crowdsecBouncerName + "“ angelegt, Key in " + s.Paths.EnvFile + " gespeichert (" + secrets.Digest(key) + ").", nil
+}
+
+// pushCrowdSecFeed imports a feed as CrowdSec decisions via cscli. They
+// last two intervals, so a feed that stops updating ages out by itself.
+// Never-ban networks are left out.
+func (s *Server) pushCrowdSecFeed(ctx context.Context, l blocklists.List, entries []string) error {
+	var ips, ranges []string
+	for _, e := range entries {
+		if s.NeverBan != nil {
+			if _, hit := s.NeverBan.Check(e); hit {
+				continue
+			}
+		}
+		if strings.HasSuffix(e, "/32") || strings.HasSuffix(e, "/128") || !strings.Contains(e, "/") {
+			ips = append(ips, strings.Split(e, "/")[0])
+		} else {
+			ranges = append(ranges, e)
+		}
+	}
+	dur := fmt.Sprintf("%dh", int(2*l.Interval().Hours()))
+	h := s.crowdsecHost()
+	for scope, list := range map[string][]string{"ip": ips, "range": ranges} {
+		if len(list) == 0 {
+			continue
+		}
+		f, err := os.CreateTemp("", "cev-feed-*.txt")
+		if err != nil {
+			return err
+		}
+		f.WriteString(strings.Join(list, "\n") + "\n")
+		f.Close()
+		_, err = h.runner.Output(ctx, cmdx.Cmd{Name: "cscli", Args: []string{"decisions", "import", "-i", f.Name(), "--format", "values",
+			"--scope", scope, "--duration", dur, "--reason", "caddyevolved-feed:" + l.ID}})
+		os.Remove(f.Name())
+		if err != nil {
+			return fmt.Errorf("%s: Import nach CrowdSec fehlgeschlagen: %w", l.Name, err)
+		}
+	}
+	return nil
 }
