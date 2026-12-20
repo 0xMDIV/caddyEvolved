@@ -405,6 +405,10 @@ func (m *Manager) applyDoc(ctx context.Context, prev, next document, commit Comm
 		restore()
 		return err
 	}
+	if err := m.syncPlaceholder(next); err != nil {
+		restore()
+		return err
+	}
 	if err := m.saveDoc(next); err != nil {
 		restore()
 		return err
