@@ -126,13 +126,6 @@ export default function Agent() {
   }, []);
 
   if (!v || !cfg) return err ? <ErrorBox error={err} /> : <Spinner />;
-  if (!v.aiConfigured)
-    return (
-      <div className="card">
-        <h2>Maintenance Agent</h2>
-        <p className="muted">Der Agent braucht eine KI-Einrichtung (Einstellungen → KI). Mit einem lokalen Modell (Ollama) entstehen keine laufenden Kosten.</p>
-      </div>
-    );
 
   const set = <K extends keyof AgentConfig>(k: K, val: AgentConfig[K]) => setCfg({ ...cfg, [k]: val });
   const num = (k: keyof AgentConfig, label: string, hint?: string) => (
@@ -149,6 +142,57 @@ export default function Agent() {
       load();
     });
   const pending = runs.reduce((n, r) => n + (r.pending ?? 0), 0);
+  const defenseCard = (
+      <div className="card stack" style={{ gap: 12 }}>
+        <h3 style={{ margin: 0 }}>Proaktive Abwehr</h3>
+        <ToggleRow
+          checked={cfg.proactiveDefense}
+          onChange={(x) => set("proactiveDefense", x)}
+          label="Angriffe erkennen und Angreifer befristet sperren"
+          hint="Regelbasiert im Dienst, ohne KI, reagiert in Sekunden – auch wenn der Agent aus ist oder nur beobachtet. Danach bewertet der Agent (wenn an) die Lage und schreibt einen Bericht. Braucht den Auto-Bann (Firewall)."
+        />
+        {cfg.proactiveDefense && (
+          <div className="form-grid">
+            {(
+              [
+                ["perIpPerMin", "Anfragen pro IP und Minute", "darüber: Sperre"],
+                ["deniedPerIpPerMin", "Abweisungen pro IP und Minute", "401/403/404/429 – Brute Force, Scans"],
+                ["netIps", "gesperrte IPs pro /24 (/64)", "dann wird das ganze Netz gesperrt"],
+                ["banMinutes", "erste Sperre in Minuten", "Wiederholung verdoppelt, höchstens 24 h"],
+                ["maxBansPerMin", "höchstens Sperren pro Minute", ""],
+                ["maxNetBans", "höchstens Netz-Sperren je Angriff", ""],
+                ["maxSharePct", "höchstens % der Besucher sperren", "Anteil an den Adressen der letzten Stunde"],
+              ] as [keyof DefenseConfig, string, string][]
+            ).map(([k, label, hint]) => (
+              <label key={k} className="field">
+                {label}
+                <input type="number" min={0} value={cfg.defense[k]} onChange={(e) => set("defense", { ...cfg.defense, [k]: Number(e.target.value) })} />
+                {hint && <span className="hint">{hint}</span>}
+              </label>
+            ))}
+          </div>
+        )}
+        <div className="small muted">
+          Sperren laufen immer ab und gehen durch die Never-Ban-Liste: LAN, die Server-Adresse und deine eigene öffentliche IP werden nie gesperrt, nur im Bericht gewarnt. Gegen große
+          volumetrische DDoS-Angriffe hilft Caddy auf dem Heimserver nur begrenzt – die Leitung ist vorher voll. Dafür braucht es ein CDN (Cloudflare) oder einen vorgeschalteten vServer.
+        </div>
+        <div className="row">
+          <button className="btn primary" disabled={!!busy} onClick={save}>
+            {busy === "save" && <Spinner />} Speichern
+          </button>
+        </div>
+      </div>
+  );
+  if (!v.aiConfigured)
+    return (
+      <div className="stack" style={{ gap: 16 }}>
+        <div className="card">
+          <h2>Maintenance Agent</h2>
+          <p className="muted">Der Agent braucht eine KI-Einrichtung (Einstellungen → KI). Mit einem lokalen Modell (Ollama) entstehen keine laufenden Kosten. Die proaktive Abwehr unten arbeitet ohne KI.</p>
+        </div>
+        {defenseCard}
+      </div>
+    );
 
   return (
     <div className="stack" style={{ gap: 16 }}>
@@ -274,45 +318,7 @@ export default function Agent() {
         </div>
       </div>
 
-      <div className="card stack" style={{ gap: 12 }}>
-        <h3 style={{ margin: 0 }}>Proaktive Abwehr</h3>
-        <ToggleRow
-          checked={cfg.proactiveDefense}
-          onChange={(x) => set("proactiveDefense", x)}
-          label="Angriffe erkennen und Angreifer befristet sperren"
-          hint="Regelbasiert im Dienst, ohne KI, reagiert in Sekunden – auch wenn der Agent aus ist oder nur beobachtet. Danach bewertet der Agent (wenn an) die Lage und schreibt einen Bericht. Braucht den Auto-Bann (Firewall)."
-        />
-        {cfg.proactiveDefense && (
-          <div className="form-grid">
-            {(
-              [
-                ["perIpPerMin", "Anfragen pro IP und Minute", "darüber: Sperre"],
-                ["deniedPerIpPerMin", "Abweisungen pro IP und Minute", "401/403/404/429 – Brute Force, Scans"],
-                ["netIps", "gesperrte IPs pro /24 (/64)", "dann wird das ganze Netz gesperrt"],
-                ["banMinutes", "erste Sperre in Minuten", "Wiederholung verdoppelt, höchstens 24 h"],
-                ["maxBansPerMin", "höchstens Sperren pro Minute", ""],
-                ["maxNetBans", "höchstens Netz-Sperren je Angriff", ""],
-                ["maxSharePct", "höchstens % der Besucher sperren", "Anteil an den Adressen der letzten Stunde"],
-              ] as [keyof DefenseConfig, string, string][]
-            ).map(([k, label, hint]) => (
-              <label key={k} className="field">
-                {label}
-                <input type="number" min={0} value={cfg.defense[k]} onChange={(e) => set("defense", { ...cfg.defense, [k]: Number(e.target.value) })} />
-                {hint && <span className="hint">{hint}</span>}
-              </label>
-            ))}
-          </div>
-        )}
-        <div className="small muted">
-          Sperren laufen immer ab und gehen durch die Never-Ban-Liste: LAN, die Server-Adresse und deine eigene öffentliche IP werden nie gesperrt, nur im Bericht gewarnt. Gegen große
-          volumetrische DDoS-Angriffe hilft Caddy auf dem Heimserver nur begrenzt – die Leitung ist vorher voll. Dafür braucht es ein CDN (Cloudflare) oder einen vorgeschalteten vServer.
-        </div>
-        <div className="row">
-          <button className="btn primary" disabled={!!busy} onClick={save}>
-            {busy === "save" && <Spinner />} Speichern
-          </button>
-        </div>
-      </div>
+      {defenseCard}
 
       <div className="card stack" style={{ gap: 8 }}>
         <h3 style={{ margin: 0 }}>Läufe</h3>
