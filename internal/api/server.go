@@ -28,6 +28,7 @@ import (
 	"caddyevolved/internal/daystats"
 	"caddyevolved/internal/events"
 	"caddyevolved/internal/geo"
+	"caddyevolved/internal/neverban"
 	"caddyevolved/internal/sites"
 	"caddyevolved/internal/supervisor"
 	"caddyevolved/internal/sysstat"
@@ -52,7 +53,10 @@ type Server struct {
 	Bans *autoban.Store
 	// Stats keeps per-day statistics beyond the log rotation (90d–360d).
 	Stats *daystats.Store
-	Geo   *geo.Resolver
+	// NeverBan protects the server, home, LAN and sessions from every block;
+	// nil (tests) protects nothing beyond the private ranges.
+	NeverBan *neverban.Guard
+	Geo      *geo.Resolver
 	// AIAudit is the append-only protocol of the AI chat.
 	AIAudit *aiaudit.Log
 	// AIChats keeps the conversations of the AI chat.
@@ -230,6 +234,8 @@ func (s *Server) routes() *http.ServeMux {
 	m.HandleFunc("GET /api/firewall/log", s.auth(s.handleFirewallLog))
 	m.HandleFunc("GET /api/firewall/overview", s.auth(s.handleBlockedOverview))
 	m.HandleFunc("POST /api/firewall/bans/clear", s.auth(s.handleAutobanClear))
+	m.HandleFunc("GET /api/firewall/neverban", s.auth(s.handleNeverBan))
+	m.HandleFunc("GET /api/ipspec/resolve", s.auth(s.handleIPSpecResolve))
 
 	m.HandleFunc("POST /api/service/{action}", s.auth(s.handleService))
 

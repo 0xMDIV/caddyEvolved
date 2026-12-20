@@ -374,6 +374,7 @@ export interface Firewall {
   enabled: boolean;
   allow?: string[];
   block?: string[];
+  neverBan?: string[];
   lists?: string[];
   customLists?: CustomList[];
   blockCountries?: string[];
@@ -433,6 +434,8 @@ export interface FirewallResponse {
   yourIp?: string;
   bans?: Ban[];
   ipGeo?: Record<string, { country?: string; asn?: number; asnOrg?: string }>;
+  neverBan?: { net: string; why: string; spec?: string }[];
+  prevented?: { ts: string; ip: string; why: string; source: string; reason?: string }[];
 }
 export interface BlockedRequest {
   ts: string;

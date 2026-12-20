@@ -161,3 +161,28 @@ func TestOpenMigratesOldReasons(t *testing.T) {
 		}
 	}
 }
+
+type guardFunc func(string) string
+
+func (g guardFunc) Check(ip string) (string, bool) { w := g(ip); return w, w != "" }
+func (g guardFunc) Refuse(ip, _, _ string) (string, bool) {
+	w := g(ip)
+	return w, w != ""
+}
+
+func TestNeverBanGuardStopsBan(t *testing.T) {
+	s := Open(filepath.Join(t.TempDir(), "bans.json"))
+	s.Configure(sites.Firewall{Enabled: true, AutoBan: sites.AutoBan{Enabled: true, Strikes: 5, StrikeMinutes: 10}}, nil)
+	s.SetGuard(guardFunc(func(ip string) string {
+		if ip == "203.0.113.7" {
+			return "home"
+		}
+		return ""
+	}))
+	now := time.Now()
+	s.Observe(accesslog.Entry{TS: now, IP: "203.0.113.7", Status: 404, Block: ReasonTrap})
+	s.Observe(accesslog.Entry{TS: now, IP: "198.51.100.1", Status: 404, Block: ReasonTrap})
+	if got := s.Active(); len(got) != 1 || got[0] != "198.51.100.1" {
+		t.Fatalf("Sperren: %v", got)
+	}
+}

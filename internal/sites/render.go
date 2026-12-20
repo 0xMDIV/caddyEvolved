@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"caddyevolved/internal/accesslog"
+	"caddyevolved/internal/ipspec"
 	"caddyevolved/internal/plugins"
 )
 
@@ -162,6 +163,10 @@ type Options struct {
 	WAFLog string
 	// AutoBanned are the addresses and /64 networks the auto-ban holds.
 	AutoBanned []string
+	// NeverBan are the never-ban networks written into the firewall file
+	// (exempt from every block); IPEnv resolves aliases like lan and home.
+	NeverBan []string
+	IPEnv    ipspec.Env
 }
 
 // LogRoll configures caddy's file rotation. Field names follow the zero
@@ -277,7 +282,7 @@ func RenderWith(s Site, acl *AccessList, opt Options) string {
 		}
 		if sec := renderSecurity(s, opt); sec != "" && s.trusted(opt) {
 			// Trusted addresses skip the filters, not the site's access list.
-			fmt.Fprintf(&b, "\t\t@cev_fw_untrusted not client_ip %s\n", strings.Join(opt.Global.Firewall.Allow, " "))
+			fmt.Fprintf(&b, "\t\t@cev_fw_untrusted not client_ip %s\n", strings.Join(opt.caddyRanges(opt.Global.Firewall.Allow), " "))
 			b.WriteString("\t\troute @cev_fw_untrusted {\n")
 			b.WriteString(indent(strings.TrimRight(sec, "\n")))
 			b.WriteString("\t\t}\n")

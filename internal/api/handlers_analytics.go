@@ -210,6 +210,7 @@ func (s *Server) StartBackground(ctx context.Context) {
 		}
 		s.ensureAccessLog()
 	}
+	s.startNeverBan(ctx)
 	s.Sites.SetOptions(s.siteOptions())
 	if s.Sites.NeedsSync() {
 		var reloaded bool

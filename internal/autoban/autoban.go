@@ -68,6 +68,24 @@ type Store struct {
 	changes []string // summaries since the last TakeChanges
 	dirty   bool
 	now     func() time.Time
+	guard   Guard
+}
+
+// Guard is the never-ban list (internal/neverban): Refuse reports whether
+// an address is protected and records the prevented ban.
+type Guard interface {
+	Check(ip string) (why string, protected bool)
+	Refuse(ip, source, reason string) (why string, refused bool)
+}
+
+// SetGuard connects the never-ban list; every ban asks it first.
+func (s *Store) SetGuard(g Guard) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	s.guard = g
+	s.mu.Unlock()
 }
 
 type file struct {
@@ -110,13 +128,21 @@ func (s *Store) Configure(f sites.Firewall, exempt []string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.rules, s.on, s.exempt = f.AutoBan, f.AutoBanOn(), pre
-	// A newly trusted address loses its ban at once.
+	// A newly trusted or protected address loses its ban at once.
 	for k := range s.bans {
-		if s.isExempt(k) {
+		if s.isExempt(k) || s.guarded(k) {
 			delete(s.bans, k)
 			s.dirty = true
 		}
 	}
+}
+
+func (s *Store) guarded(key string) bool {
+	if s.guard == nil {
+		return false
+	}
+	_, ok := s.guard.Check(key)
+	return ok
 }
 
 func (s *Store) isExempt(key string) bool {
@@ -226,6 +252,12 @@ func within(ts []time.Time, now time.Time, minutes int) []time.Time {
 
 // ban adds key; the caller holds the lock.
 func (s *Store) ban(key, reason, detail, host string) {
+	if s.guard != nil {
+		if _, refused := s.guard.Refuse(key, "autoban", reason); refused {
+			delete(s.windows, key)
+			return
+		}
+	}
 	now := s.now().UTC()
 	h := s.history[key]
 	h.Times++

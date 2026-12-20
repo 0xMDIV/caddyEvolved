@@ -1,7 +1,6 @@
 package api
 
 import (
-	"caddyevolved/i18n"
 	"context"
 	"encoding/json"
 	"errors"
@@ -11,6 +10,8 @@ import (
 	"net/http"
 	"os"
 	"strings"
+
+	"caddyevolved/i18n"
 )
 
 // maxBody caps request bodies; a Caddyfile is a few kilobytes, an exploit is

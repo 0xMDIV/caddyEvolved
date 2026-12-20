@@ -84,6 +84,10 @@ func (s *Server) auth(next http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 		r = r.WithContext(context.WithValue(r.Context(), sessionCtxKey, sess))
+		if !sess.Bearer {
+			// Whoever works in the WebUI must not lock themselves out.
+			s.NeverBan.SeenWebUI(clientIP(r))
+		}
 		if !safeMethod(r.Method) {
 			s.audit(w, r, sess, next)
 			return

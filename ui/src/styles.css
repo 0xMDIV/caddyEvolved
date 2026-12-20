@@ -534,3 +534,7 @@ table.compact th, table.compact td { padding: 6px 8px; }
   .ai-fab { right: 14px; bottom: 14px; }
 }
 .toast-host { bottom: 84px; } /* above the AI chat button */
+
+.err-text {
+  color: var(--danger);
+}

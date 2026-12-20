@@ -21,6 +21,8 @@ import (
 	"caddyevolved/internal/analytics"
 	"caddyevolved/internal/autoban"
 	"caddyevolved/internal/blocklists"
+	"caddyevolved/internal/ipspec"
+	"caddyevolved/internal/neverban"
 
 	"caddyevolved/internal/sites"
 )
@@ -86,6 +88,8 @@ func (s *Server) handleFirewallGet(w http.ResponseWriter, r *http.Request) {
 		"file":           s.Sites.FirewallFile(),
 		"yourIp":         clientIP(r),
 		"bans":           s.Bans.List(),
+		"neverBan":       s.NeverBan.Entries(),
+		"prevented":      s.NeverBan.PreventedList(),
 	}
 	banIPs := []string{}
 	for _, b := range out["bans"].([]autoban.Ban) {
@@ -131,7 +135,65 @@ func (s *Server) handleFirewallSave(w http.ResponseWriter, r *http.Request) {
 			blocklists.Remove(s.listDir(), c.ID)
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"firewall": g.Firewall, "reloaded": reloaded})
+	writeJSON(w, http.StatusOK, map[string]any{"firewall": g.Firewall, "reloaded": reloaded, "warnings": s.firewallWarnings(g.Firewall)})
+}
+
+// firewallWarnings names entries that do not do what they look like:
+// blocks on protected addresses and very wide allow entries.
+func (s *Server) firewallWarnings(f sites.Firewall) []string {
+	out := []string{}
+	for _, b := range f.Block {
+		if why, ok := s.NeverBan.Check(b); ok {
+			out = append(out, fmt.Sprintf("Sperre %s greift nicht für geschützte Adressen (Never-Ban: %s)", b, why))
+		}
+	}
+	for _, a := range f.Allow {
+		if w := ipspec.Warning(a); w != "" {
+			out = append(out, "Freigabe: "+w)
+		}
+	}
+	return out
+}
+
+// handleNeverBan lists the protected networks, why, and prevented bans.
+func (s *Server) handleNeverBan(w http.ResponseWriter, r *http.Request) {
+	entries := s.NeverBan.Entries()
+	if entries == nil {
+		entries = []neverban.Entry{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"entries": entries, "prevented": s.NeverBan.PreventedList(), "env": s.NeverBan.Env()})
+}
+
+// handleIPSpecResolve shows what entries in IP notation stand for right now
+// (?entry=lan&entry=192.168.10.*).
+func (s *Server) handleIPSpecResolve(w http.ResponseWriter, r *http.Request) {
+	in := struct{ Entries []string }{r.URL.Query()["entry"]}
+	type res struct {
+		Input      string   `json:"input"`
+		Normalized string   `json:"normalized,omitempty"`
+		Nets       []string `json:"nets"`
+		Warning    string   `json:"warning,omitempty"`
+		Error      string   `json:"error,omitempty"`
+		Protected  string   `json:"protected,omitempty"`
+	}
+	env := s.NeverBan.Env()
+	out := []res{}
+	for _, e := range in.Entries[:min(len(in.Entries), 500)] {
+		x := res{Input: e, Nets: []string{}}
+		n, err := ipspec.Normalize(e)
+		if err != nil {
+			x.Error = err.Error()
+		} else {
+			x.Normalized = n
+			x.Nets = ipspec.Ranges([]string{n}, env)
+			x.Warning = ipspec.Warning(n)
+			if !ipspec.IsAlias(n) {
+				x.Protected, _ = s.NeverBan.Check(n)
+			}
+		}
+		out = append(out, x)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"entries": out})
 }
 
 // handleFirewallListTest downloads a list without saving it, so the
@@ -192,6 +254,10 @@ func (s *Server) handleFirewallQuick(w http.ResponseWriter, r *http.Request) {
 	}
 	switch in.Action {
 	case "block":
+		if why, refused := s.NeverBan.Refuse(in.IP, "firewall", "manual"); refused {
+			writeErrT(w, http.StatusConflict, "neverBan", map[string]any{"ip": in.IP, "why": why})
+			return
+		}
 		f.Allow = without(f.Allow)
 		f.Block = append(without(f.Block), in.IP)
 		f.Enabled = true

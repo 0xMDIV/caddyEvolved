@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"caddyevolved/internal/blocklists"
+	"caddyevolved/internal/ipspec"
 )
 
 // Firewall are host-wide rules every site applies before anything else:
@@ -18,8 +19,14 @@ import (
 type Firewall struct {
 	Enabled bool `json:"enabled"`
 	// Allow are trusted addresses (whitelist), Block refused ones (blacklist).
+	// Notation: internal/ipspec (addresses, CIDR, 192.168.10.*, aliases
+	// like lan or home in Allow).
 	Allow []string `json:"allow,omitempty"`
 	Block []string `json:"block,omitempty"`
+	// NeverBan are the operator's own never-ban entries, on top of the
+	// automatic ones (server, home, lan, gateway, SSH and WebUI sessions):
+	// no block of any kind applies to them, the WAF still does.
+	NeverBan []string `json:"neverBan,omitempty"`
 	// Lists are the active blocklists: catalog ids (blocklists.Catalog) or
 	// ids of CustomLists.
 	Lists []string `json:"lists,omitempty"`
@@ -119,8 +126,9 @@ func (a AutoBan) validate() []string {
 
 // Normalize trims, upper-cases and sorts, so the rendered file stays stable.
 func (f *Firewall) Normalize() {
-	f.Allow = cleanList(f.Allow)
-	f.Block = cleanList(f.Block)
+	f.Allow = ipList(f.Allow)
+	f.Block = ipList(f.Block)
+	f.NeverBan = ipList(f.NeverBan)
 	f.Lists = cleanList(f.Lists)
 	f.BlockCountries = upper(cleanList(f.BlockCountries))
 	f.AllowCountries = upper(cleanList(f.AllowCountries))
@@ -148,16 +156,9 @@ func (f *Firewall) Normalize() {
 
 func (f Firewall) validate() []string {
 	var problems []string
-	for _, r := range f.Allow {
-		if !validRange(r) {
-			problems = append(problems, fmt.Sprintf("Firewall-Freigabe %q: IP-Adresse oder Bereich wie 192.168.0.0/16", r))
-		}
-	}
-	for _, r := range f.Block {
-		if r == "private_ranges" || !validRange(r) {
-			problems = append(problems, fmt.Sprintf("Firewall-Sperre %q: IP-Adresse oder Bereich wie 203.0.113.0/24", r))
-		}
-	}
+	problems = append(problems, ipProblems("Firewall-Freigabe", f.Allow, allowAliases...)...)
+	problems = append(problems, ipProblems("Firewall-Sperre", f.Block)...)
+	problems = append(problems, ipProblems("Never-Ban", f.NeverBan, ipspec.LAN, ipspec.Private, ipspec.Home, ipspec.Server, ipspec.SSHSessions)...)
 	for _, id := range f.Lists {
 		if _, ok := f.ListByID(id); !ok {
 			problems = append(problems, fmt.Sprintf("Firewall: unbekannte Sperrliste %q", id))
@@ -240,8 +241,13 @@ func RenderFirewall(o Options) string {
 			fmt.Fprintf(&b, "\t\trespond %s \"Zugriff verweigert\" 403\n", matcher)
 		}
 	}
+	// Exempt from every block: the allowlist and the never-ban networks.
 	exempt := func(withPrivate bool) {
-		ranges := append([]string{}, f.Allow...)
+		var ranges []string
+		if len(f.Allow) > 0 {
+			ranges = o.caddyRanges(f.Allow)
+		}
+		ranges = append(ranges, o.NeverBan...)
 		if withPrivate {
 			ranges = append([]string{"private_ranges"}, ranges...)
 		}
@@ -283,7 +289,7 @@ func RenderFirewall(o Options) string {
 			}
 		}
 	}
-	add(f.Block)
+	add(o.caddyRanges(f.Block))
 	for _, id := range f.Lists {
 		add(o.FirewallLists[id])
 	}

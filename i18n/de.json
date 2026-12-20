@@ -62,6 +62,33 @@
     },
     "badRange": "Unbekannter Zeitraum.",
     "noStats": "Tages-Statistik nicht aktiv.",
-    "unknownLanguage": "Unbekannte Sprache."
+    "unknownLanguage": "Unbekannte Sprache.",
+    "neverBan": "{ip} ist geschützt ({why}) und wird nie gesperrt."
+  },
+  "ipspec": {
+    "help": "Erlaubt: 1.2.3.4, 10.0.0.0/8, 192.168.10.* und die Aliase lan, private, home, server, any (in Freigaben).",
+    "empty": "derzeit nichts",
+    "protected": "wird nie gesperrt: {why}"
+  },
+  "neverBan": {
+    "title": "Nie sperren (Never-Ban)",
+    "help": "Diese Adressen werden nie gesperrt – weder von Firewall, Auto-Ban, Sperrlisten noch von Länder- oder Netzregeln. Die WAF prüft sie weiterhin.",
+    "automatic": "Automatisch erkannt:",
+    "nothingDetected": "noch nichts erkannt",
+    "own": "Eigene Einträge",
+    "prevented": "Verhinderte Sperren",
+    "preventedLine": "nicht gesperrt durch {source} – geschützt: {why}",
+    "why": {
+      "server": "Server",
+      "home": "Heim-Anschluss",
+      "lan": "lokales Netz",
+      "gateway": "Gateway",
+      "ssh-session": "SSH-Sitzung",
+      "webui-session": "WebUI-Sitzung",
+      "manual": "eigener Eintrag"
+    }
+  },
+  "firewall": {
+    "warnings": "Hinweis: {list}"
   }
 }

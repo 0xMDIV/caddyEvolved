@@ -62,6 +62,33 @@
     },
     "badRange": "Unknown time range.",
     "noStats": "Day statistics are not active.",
-    "unknownLanguage": "Unknown language."
+    "unknownLanguage": "Unknown language.",
+    "neverBan": "{ip} is protected ({why}) and is never blocked."
+  },
+  "ipspec": {
+    "help": "Allowed: 1.2.3.4, 10.0.0.0/8, 192.168.10.* and the aliases lan, private, home, server, any (in allow lists).",
+    "empty": "nothing right now",
+    "protected": "never blocked: {why}"
+  },
+  "neverBan": {
+    "title": "Never ban",
+    "help": "These addresses are never blocked – not by the firewall, the auto-ban, blocklists, country or network rules. The WAF still checks them.",
+    "automatic": "Detected automatically:",
+    "nothingDetected": "nothing detected yet",
+    "own": "Own entries",
+    "prevented": "Prevented bans",
+    "preventedLine": "not blocked by {source} – protected: {why}",
+    "why": {
+      "server": "server",
+      "home": "home connection",
+      "lan": "local network",
+      "gateway": "gateway",
+      "ssh-session": "SSH session",
+      "webui-session": "WebUI session",
+      "manual": "own entry"
+    }
+  },
+  "firewall": {
+    "warnings": "Note: {list}"
   }
 }
