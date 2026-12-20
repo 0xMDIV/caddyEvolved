@@ -457,7 +457,18 @@ func (s *Store) BanFor(ip, reason, detail string, d time.Duration) (string, erro
 	}
 	key, ok := s.keyFor(ip)
 	if !ok {
-		return "", ErrBadIP
+		// A network (attack detector): IPv4 /16–/32, IPv6 /32–/128.
+		p, err := netip.ParsePrefix(strings.TrimSpace(ip))
+		if err != nil || (p.Addr().Is4() && p.Bits() < 16) || (p.Addr().Is6() && p.Bits() < 32) {
+			return "", ErrBadIP
+		}
+		p = p.Masked()
+		for _, ex := range s.exempt {
+			if ex.Overlaps(p) {
+				return "", ErrExempt
+			}
+		}
+		key = p.String()
 	}
 	if s.isExempt(key) {
 		return "", ErrExempt
