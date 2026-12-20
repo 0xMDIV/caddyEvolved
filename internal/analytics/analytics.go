@@ -331,6 +331,8 @@ type Point struct {
 	Bucket
 	AvgMs float64 `json:"avgMs"`
 	P95Ms float64 `json:"p95Ms"`
+	// NoData marks a day before the day statistics began (90d and longer).
+	NoData bool `json:"noData,omitempty"`
 }
 
 // Entry is one row of a top list.
@@ -705,3 +707,6 @@ type HostTraffic struct {
 	BytesOut int64  `json:"bytesOut"`
 	BytesIn  int64  `json:"bytesIn"`
 }
+
+// TopN returns the n largest entries of a count map, largest first.
+func TopN(m map[string]int64, n int) []Entry { return topN(Top(m), n) }

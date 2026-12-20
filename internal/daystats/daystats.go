@@ -526,6 +526,15 @@ type Result struct {
 	Location string      `json:"timezone"`
 	Days     []DayResult `json:"days"`
 	Totals   DayResult   `json:"totals"`
+	// Hosts are the per-host sums over the whole range.
+	Hosts map[string]*HostTotals `json:"hosts"`
+}
+
+// HostTotals is one host's share of a query.
+type HostTotals struct {
+	Requests int64 `json:"requests"`
+	Bytes    int64 `json:"bytes"`
+	BytesIn  int64 `json:"bytesIn"`
 }
 
 // Query sums the days from..to (inclusive, in the store's zone) for the
@@ -539,7 +548,7 @@ func (s *Store) Query(from, to time.Time, hosts []string) Result {
 	end := dayStart(to.In(s.loc))
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	res := Result{From: start.Format("2006-01-02"), To: end.Format("2006-01-02"), Location: s.loc.String()}
+	res := Result{From: start.Format("2006-01-02"), To: end.Format("2006-01-02"), Location: s.loc.String(), Hosts: map[string]*HostTotals{}}
 	total := newCounters()
 	for d := start; !d.After(end); d = d.AddDate(0, 0, 1) {
 		date := d.Format("2006-01-02")
@@ -551,6 +560,14 @@ func (s *Store) Query(from, to time.Time, hosts []string) Result {
 			for h, c := range dd.Hosts {
 				if len(filter) == 0 || filter[h] {
 					dr.add(c)
+					ht := res.Hosts[h]
+					if ht == nil {
+						ht = &HostTotals{}
+						res.Hosts[h] = ht
+					}
+					ht.Requests += c.Requests
+					ht.Bytes += c.Bytes
+					ht.BytesIn += c.BytesIn
 				}
 			}
 			if !dd.dirty && time.Now().In(s.loc).Format("2006-01-02") != date {

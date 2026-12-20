@@ -451,7 +451,7 @@ var mcpTools = []mcpTool{
 	{Name: "list_certificates", ReadOnly: true, Description: "TLS certificates caddy holds, with issuer, expiry and the sites they serve.",
 		Request: get("/api/certificates")},
 	{Name: "get_analytics", ReadOnly: true, Description: "Traffic statistics: totals, time series, top paths/IPs/agents/status codes, blocked requests. " + idHelp,
-		Schema: obj(map[string]any{"range": enum("time range", "15m", "1h", "6h", "24h", "7d", "30d"), "site": str("site id (optional)")}),
+		Schema: obj(map[string]any{"range": enum("time range; 90d, 180d and 360d come from the day statistics with step 24h", "15m", "1h", "6h", "24h", "7d", "30d", "90d", "180d", "360d"), "site": str("site id (optional)")}),
 		Request: func(a map[string]any) (string, string, any, error) {
 			return http.MethodGet, withQuery("/api/analytics", a, "range", "site"), nil, nil
 		},

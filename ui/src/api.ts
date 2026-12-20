@@ -623,7 +623,7 @@ export function fmtDuration(sec?: number): string {
 
 // ---------- Analytics / Audit ----------
 
-export type AnalyticsRange = "15m" | "1h" | "6h" | "24h" | "7d" | "30d";
+export type AnalyticsRange = "15m" | "1h" | "6h" | "24h" | "7d" | "30d" | "90d" | "180d" | "360d";
 
 export interface AnalyticsPoint {
   t: string;
@@ -640,6 +640,9 @@ export interface AnalyticsPoint {
   lat?: number[] | null;
   avgMs: number;
   p95Ms: number;
+  streams?: number;
+  /** Day before the day statistics began (90d and longer). */
+  noData?: boolean;
 }
 
 export interface TopEntry {
@@ -650,7 +653,7 @@ export interface TopEntry {
 export interface AnalyticsReport {
   from: string;
   to: string;
-  step: "1m" | "1h";
+  step: "1m" | "1h" | "24h";
   series: AnalyticsPoint[] | null;
   totals: AnalyticsPoint;
   hosts: TopEntry[] | null;
@@ -662,6 +665,7 @@ export interface AnalyticsResponse {
   range: AnalyticsRange;
   accessLog: string;
   report: AnalyticsReport;
+  timezone?: string;
 }
 
 export interface RecentRequest {
