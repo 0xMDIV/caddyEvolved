@@ -151,6 +151,16 @@
       "name": "Strenge Security-Header",
       "description": "Setzt die strenge Stufe der Security-Header auf den gewählten Sites: HSTS mit Preload, no-referrer, same-origin für Frames, Opener und Ressourcen, nosniff, noindex; versteckt Server und X-Powered-By.",
       "risks": "Apps, die in andere Seiten eingebettet werden (Plex, Immich, Grafana-Dashboards), können in Frames nicht mehr funktionieren. HSTS-Preload ist schwer rückgängig zu machen – Browser behalten es zwei Jahre."
+    },
+    "block-scanner-user-agents": {
+      "name": "Scan-Werkzeuge per User-Agent sperren",
+      "description": "Weist Anfragen von Angriffs- und Scan-Werkzeugen ab, die sich im User-Agent nennen (sqlmap, nikto, nuclei …), auf allen Sites mit Firewall. Schaltet die Firewall ein.",
+      "risks": "Kaum: Kein Browser und keine App nutzt diese Namen. Das Einschalten der Firewall aktiviert auch dort schon gespeicherte Regeln."
+    },
+    "block-ai-crawler-user-agents": {
+      "name": "KI- und SEO-Crawler per User-Agent sperren",
+      "description": "Weist GPTBot, ClaudeBot, CCBot, Bytespider, AhrefsBot und ähnliche Crawler auf allen Sites mit Firewall ab. Schaltet die Firewall ein.",
+      "risks": "Öffentliche Seiten tauchen nicht mehr in den Daten dieser Firmen auf (KI-Antworten, SEO-Werkzeuge). Das Einschalten der Firewall aktiviert auch dort schon gespeicherte Regeln."
     }
   },
   "hardening": {
@@ -165,5 +175,19 @@
     "strictSni": "Host muss zum TLS-Servernamen passen (strict_sni_host)",
     "noHttp3": "Nur HTTP/1.1 und HTTP/2 (HTTP/3 aus)",
     "noHttp3Hint": "Nur sinnvoll, wenn alle Sites über ein CDN oder einen eigenen Edge laufen – die sprechen HTTP/1.1 oder 2 zum Ursprung."
+  },
+  "agents": {
+    "title": "Sperre nach User-Agent",
+    "help": "Weist Anfragen ab, deren User-Agent ein Angriffswerkzeug oder einen KI-/SEO-Crawler nennt – auf allen Sites mit Firewall. Ergänzt die Bot-Abwehr (IP-Bereiche); Werkzeuge, die sich tarnen, fallen nicht darunter. Standard: aus.",
+    "scanner": {
+      "label": "Angriffs- und Scan-Werkzeuge",
+      "hint": "sqlmap, nikto, nuclei, ffuf, gobuster, masscan, wpscan … Sicher: kein Browser und keine App nennt sich so. Grund im Log: scanner-user-agent."
+    },
+    "aiCrawler": {
+      "label": "KI- und SEO-Crawler",
+      "hint": "GPTBot, ClaudeBot, CCBot, Bytespider, Amazonbot, PetalBot, AhrefsBot … Sicher für private Dienste; öffentliche Seiten verschwinden aus den Daten dieser Firmen. Grund: ai-crawler-user-agent."
+    },
+    "builtin": "{count} Namen eingebaut",
+    "extraPlaceholder": "eigene Namen, einer pro Zeile (Treffer irgendwo im User-Agent, Groß/Klein egal)"
   }
 }

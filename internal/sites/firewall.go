@@ -40,6 +40,13 @@ type Firewall struct {
 	BlockASN []int `json:"blockAsn,omitempty"`
 	// Drop closes the connection instead of answering 403.
 	Drop bool `json:"drop"`
+	// BlockScannerAgents / BlockAICrawlerAgents refuse requests whose
+	// User-Agent names an attack tool or an AI/SEO crawler (lists in
+	// useragents.go); Extra* add own names to either list.
+	BlockScannerAgents   bool     `json:"blockScannerAgents,omitempty"`
+	BlockAICrawlerAgents bool     `json:"blockAiCrawlerAgents,omitempty"`
+	ExtraScannerAgents   []string `json:"extraScannerAgents,omitempty"`
+	ExtraAICrawlerAgents []string `json:"extraAiCrawlerAgents,omitempty"`
 	// AutoBan blocks addresses by what they do, see AutoBan.
 	AutoBan AutoBan `json:"autoBan"`
 }
@@ -149,6 +156,8 @@ func (f *Firewall) Normalize() {
 		_, ok := f.ListByID(id)
 		return !ok && strings.HasPrefix(id, blocklists.CustomPrefix)
 	})
+	f.ExtraScannerAgents = cleanLines(f.ExtraScannerAgents)
+	f.ExtraAICrawlerAgents = cleanLines(f.ExtraAICrawlerAgents)
 	f.AutoBan.Traps = cleanList(f.AutoBan.Traps)
 	slices.Sort(f.AutoBan.Traps)
 	f.AutoBan.Traps = slices.Compact(f.AutoBan.Traps)
@@ -192,6 +201,8 @@ func (f Firewall) validate() []string {
 			problems = append(problems, fmt.Sprintf("Firewall: ASN %d ungültig", a))
 		}
 	}
+	problems = append(problems, validateAgents("Scanner-User-Agent", f.ExtraScannerAgents)...)
+	problems = append(problems, validateAgents("KI-Crawler-User-Agent", f.ExtraAICrawlerAgents)...)
 	return append(problems, f.AutoBan.validate()...)
 }
 
@@ -276,6 +287,19 @@ func RenderFirewall(o Options) string {
 		} else {
 			b.WriteString("\t\trespond @cev_fw_trap 404\n")
 		}
+	}
+
+	agents := func(name, reason string, list []string) {
+		fmt.Fprintf(&b, "\t\t@%s {\n\t\t\theader_regexp User-Agent `%s`\n", name, agentRegexp(list))
+		exempt(false)
+		b.WriteString("\t\t}\n")
+		deny("@"+name, reason)
+	}
+	if f.BlockScannerAgents {
+		agents("cev_fw_scanner_ua", "scanner-user-agent", append(slices.Clone(ScannerAgents), f.ExtraScannerAgents...))
+	}
+	if f.BlockAICrawlerAgents {
+		agents("cev_fw_ai_ua", "ai-crawler-user-agent", append(slices.Clone(AICrawlerAgents), f.ExtraAICrawlerAgents...))
 	}
 
 	// Lists overlap a lot (FireHOL contains Spamhaus, …): each entry once.

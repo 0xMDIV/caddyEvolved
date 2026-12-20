@@ -65,11 +65,14 @@ export function ListArea({
   onChange,
   placeholder,
   rows = 2,
+  lines = false,
 }: {
   value?: string[];
   onChange: (v: string[]) => void;
   placeholder?: string;
   rows?: number;
+  /** One entry per line; spaces stay inside an entry. */
+  lines?: boolean;
 }) {
   const [text, setText] = useState((value ?? []).join("\n"));
   return (
@@ -81,7 +84,7 @@ export function ListArea({
       spellCheck={false}
       onChange={(e) => {
         setText(e.target.value);
-        onChange(splitList(e.target.value));
+        onChange(lines ? e.target.value.split("\n").map((l) => l.trim()).filter(Boolean) : splitList(e.target.value));
       }}
     />
   );

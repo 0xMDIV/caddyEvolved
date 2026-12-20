@@ -88,6 +88,7 @@ func (s *Server) handleFirewallGet(w http.ResponseWriter, r *http.Request) {
 		"file":           s.Sites.FirewallFile(),
 		"yourIp":         clientIP(r),
 		"bans":           s.Bans.List(),
+		"agentLists":     map[string][]string{"scanner": sites.ScannerAgents, "aiCrawler": sites.AICrawlerAgents},
 		"neverBan":       s.NeverBan.Entries(),
 		"prevented":      s.NeverBan.PreventedList(),
 	}

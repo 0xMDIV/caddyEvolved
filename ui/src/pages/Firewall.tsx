@@ -20,6 +20,8 @@ export const BLOCK_REASON: Record<string, string> = {
   autoban: "Auto-Bann: gesperrt",
   waf: "WAF (403 ohne eigenen Grund – auch CrowdSec, Bot-Abwehr oder App)",
   "admin-path-blocked": "Admin-Pfad gesperrt",
+  "scanner-user-agent": "Firewall: Scanner-Programm (User-Agent)",
+  "ai-crawler-user-agent": "Firewall: KI-/SEO-Crawler (User-Agent)",
 };
 
 /** Auto-ban reasons that are not also block reasons. */

@@ -13,6 +13,8 @@ const (
 	BlockAutoBan         = "autoban"
 	BlockRateLimit       = "ratelimit"
 	BlockWAF             = "waf"
+	BlockScannerUA       = "scanner-user-agent"
+	BlockAICrawlerUA     = "ai-crawler-user-agent"
 )
 
 // oldIDs maps the names used before 0.23 to the current ids, so rotated

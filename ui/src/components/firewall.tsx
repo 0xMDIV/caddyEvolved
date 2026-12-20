@@ -114,6 +114,36 @@ export function FirewallRules({ data, onSaved }: { data: FirewallResponse; onSav
 
       <NeverBanCard data={data} f={f} onChange={(v) => set("neverBan", v)} />
 
+      <div className="card stack" style={{ gap: 8 }}>
+        <h2 style={{ margin: 0, fontSize: 15 }}>{t("agents.title")}</h2>
+        <span className="hint">{t("agents.help")}</span>
+        {(
+          [
+            ["blockScannerAgents", "extraScannerAgents", "scanner"],
+            ["blockAiCrawlerAgents", "extraAiCrawlerAgents", "aiCrawler"],
+          ] as const
+        ).map(([on, extra, list]) => (
+          <div key={on} className="stack" style={{ gap: 4 }}>
+            <label className="toggle-row">
+              <Switch checked={!!f[on]} onChange={(v) => set(on, v)} label={t(`agents.${list}.label`)} />
+              <span>
+                <span className="toggle-label">{t(`agents.${list}.label`)}</span>
+                <span className="hint">{t(`agents.${list}.hint`)}</span>
+              </span>
+            </label>
+            {f[on] && (
+              <>
+                <details className="small">
+                  <summary>{t("agents.builtin", { count: data.agentLists?.[list].length ?? 0 })}</summary>
+                  <code style={{ whiteSpace: "normal" }}>{(data.agentLists?.[list] ?? []).join(", ")}</code>
+                </details>
+                <ListArea lines value={f[extra]} onChange={(v) => set(extra, v)} rows={2} placeholder={t("agents.extraPlaceholder")} />
+              </>
+            )}
+          </div>
+        ))}
+      </div>
+
       <div className="card stack" style={{ gap: 10 }}>
         <div className="row">
           <h2 style={{ margin: 0, fontSize: 15 }}>Sperrlisten</h2>

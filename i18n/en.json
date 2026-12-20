@@ -151,6 +151,16 @@
       "name": "Strict security headers",
       "description": "Sets the strict level of security headers on the chosen sites: HSTS with preload, no-referrer, same-origin frame, opener and resource policies, nosniff, noindex; hides Server and X-Powered-By.",
       "risks": "Apps embedded in other sites (Plex, Immich, Grafana dashboards) can stop working in frames. HSTS preload is hard to undo – browsers keep it for two years."
+    },
+    "block-scanner-user-agents": {
+      "name": "Block scan tools by user agent",
+      "description": "Refuses requests from attack and scan tools that name themselves in the User-Agent (sqlmap, nikto, nuclei, …) on every site with the firewall. Switches the firewall on.",
+      "risks": "Hardly any: no browser or app uses these names. Switching the firewall on also activates rules already stored there."
+    },
+    "block-ai-crawler-user-agents": {
+      "name": "Block AI and SEO crawlers by user agent",
+      "description": "Refuses GPTBot, ClaudeBot, CCBot, Bytespider, AhrefsBot and similar crawlers on every site with the firewall. Switches the firewall on.",
+      "risks": "Public sites no longer appear in these companies' data (AI answers, SEO tools). Switching the firewall on also activates rules already stored there."
     }
   },
   "hardening": {
@@ -165,5 +175,19 @@
     "strictSni": "Host must match the TLS server name (strict_sni_host)",
     "noHttp3": "Only HTTP/1.1 and HTTP/2 (HTTP/3 off)",
     "noHttp3Hint": "Only useful when every site is reached through a CDN or your own edge – they talk HTTP/1.1 or 2 to the origin."
+  },
+  "agents": {
+    "title": "Block by user agent",
+    "help": "Refuses requests whose User-Agent names an attack tool or an AI/SEO crawler – on every site with the firewall. Adds to the bot filter (IP ranges); tools that disguise themselves are not caught. Off by default.",
+    "scanner": {
+      "label": "Attack and scan tools",
+      "hint": "sqlmap, nikto, nuclei, ffuf, gobuster, masscan, wpscan … Safe: no browser or app calls itself like that. Reason in the log: scanner-user-agent."
+    },
+    "aiCrawler": {
+      "label": "AI and SEO crawlers",
+      "hint": "GPTBot, ClaudeBot, CCBot, Bytespider, Amazonbot, PetalBot, AhrefsBot … Safe for private services; public sites disappear from these companies' data. Reason: ai-crawler-user-agent."
+    },
+    "builtin": "{count} names built in",
+    "extraPlaceholder": "own names, one per line (matched anywhere in the User-Agent, case-insensitive)"
   }
 }
