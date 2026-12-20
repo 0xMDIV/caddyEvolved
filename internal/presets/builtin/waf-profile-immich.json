@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "id": "waf-profile-immich",
+  "name": "WAF profile: Immich",
+  "description": "Allows the methods of the Immich apps and photo and video uploads of any size: the body of /api/assets is not inspected (URL and headers still are).",
+  "level": "safe",
+  "risks": "Replaces the methods, content types and exceptions of the site's WAF with the profile's; your own rule exclusions stay. Switches the WAF on.",
+  "wafProfile": "immich",
+  "site": {
+    "waf": {
+      "enabled": true,
+      "profile": "immich",
+      "methods": [
+        "GET",
+        "HEAD",
+        "POST",
+        "OPTIONS",
+        "PUT",
+        "DELETE",
+        "PATCH"
+      ],
+      "contentTypes": [
+        "application/octet-stream"
+      ],
+      "noBodyPaths": [
+        "/api/assets"
+      ]
+    }
+  }
+}

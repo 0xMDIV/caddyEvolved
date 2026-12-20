@@ -175,6 +175,36 @@
       "name": "Full hardening (advanced)",
       "description": "Everything at once: baseline hardening, strict security headers and refusal of AI and SEO crawlers. A reference for experienced users.",
       "risks": "Strict headers can break apps embedded in other sites; AI crawlers lose access; HSTS preload is hard to undo. Read the preview."
+    },
+    "waf-profile-vaultwarden": {
+      "name": "WAF profile: Vaultwarden / Bitwarden",
+      "description": "Allows the methods of the Bitwarden apps (PUT, DELETE, PATCH), switches off rule 942290 for /api and /identity (encrypted vault data looks like a NoSQL attack) and 920120 for /api (encrypted attachment names contain = and |), and raises the WAF body limit to 500 MB, the Bitwarden maximum for attachments and Sends.",
+      "risks": "Replaces the methods, content types and exceptions of the site's WAF with the profile's; your own rule exclusions stay. Switches the WAF on."
+    },
+    "waf-profile-immich": {
+      "name": "WAF profile: Immich",
+      "description": "Allows the methods of the Immich apps and photo and video uploads of any size: the body of /api/assets is not inspected (URL and headers still are).",
+      "risks": "Replaces the methods, content types and exceptions of the site's WAF with the profile's; your own rule exclusions stay. Switches the WAF on."
+    },
+    "waf-profile-plex": {
+      "name": "WAF profile: Plex",
+      "description": "Allows PUT and DELETE and keeps rules 932370 and 942430 away from X-Plex-Client-Profile-Extra, whose codec lists look like commands.",
+      "risks": "Replaces the methods, content types and exceptions of the site's WAF with the profile's; your own rule exclusions stay. Switches the WAF on."
+    },
+    "waf-profile-home-assistant": {
+      "name": "WAF profile: Home Assistant",
+      "description": "Allows the methods of the Home Assistant apps and its REST API (PUT, DELETE, PATCH).",
+      "risks": "Replaces the methods, content types and exceptions of the site's WAF with the profile's; your own rule exclusions stay. Switches the WAF on."
+    },
+    "waf-profile-nextcloud": {
+      "name": "WAF profile: Nextcloud",
+      "description": "Allows WebDAV (PROPFIND, MKCOL, MOVE …) and file uploads of any type and size: below /remote.php/dav the body, content type and file extension are not checked.",
+      "risks": "Replaces the methods, content types and exceptions of the site's WAF with the profile's; your own rule exclusions stay. Switches the WAF on."
+    },
+    "waf-profile-dns-over-https": {
+      "name": "WAF profile: DNS over HTTPS",
+      "description": "Allows binary DNS queries (application/dns-message) by GET and POST; the binary body of /dns-query is not inspected.",
+      "risks": "Replaces the methods, content types and exceptions of the site's WAF with the profile's; your own rule exclusions stay. Switches the WAF on."
     }
   },
   "hardening": {
@@ -214,5 +244,15 @@
     "on": "WAF audit log on",
     "off": "WAF audit log off",
     "records": "{count, plural, one {newest record} other {newest # records}}"
+  },
+  "wafProfile": {
+    "label": "App profile",
+    "generic": "Generic (no profile)",
+    "hint": "A profile sets methods, content types and exceptions that an app needs. Your own rule exclusions stay; the form shows every change before you save.",
+    "noBody": "Do not inspect the body below these paths",
+    "noBodyHint": "For large uploads (photos, WebDAV). URL and headers are still checked; no WAF body limit there.",
+    "targets": "Keep rules away from single fields",
+    "targetsHint": "Rule IDs, and fields such as ARGS:name or REQUEST_HEADERS:x-header.",
+    "addTarget": "+ Field exception"
   }
 }

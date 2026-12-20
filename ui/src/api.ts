@@ -319,6 +319,12 @@ export interface SiteWaf {
   exclude?: number[];
   skipPaths?: string[];
   pathExcludes?: { path: string; ids: number[] }[];
+  /** Path prefixes whose request body is not inspected (large uploads). */
+  noBodyPaths?: string[];
+  /** Rules kept away from single fields (ARGS:x, REQUEST_HEADERS:y). */
+  targetExcludes?: { ids: number[]; targets: string[] }[];
+  /** App profile the settings came from (label). */
+  profile?: string;
   custom?: string;
 }
 export interface SiteDefender {

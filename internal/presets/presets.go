@@ -62,6 +62,9 @@ type ConfigPreset struct {
 	Includes []string `json:"includes,omitempty"`
 	// Requires names things outside caddyEvolved, e.g. "crowdsec-engine".
 	Requires []string `json:"requires,omitempty"`
+	// WAFProfile marks a preset as WAF profile for one app (vaultwarden,
+	// immich …); the site editor offers these in its WAF section.
+	WAFProfile string `json:"wafProfile,omitempty"`
 	// Source is "builtin" or "custom" (set when loading).
 	Source string `json:"source"`
 }
