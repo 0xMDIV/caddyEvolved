@@ -22,6 +22,10 @@ jobs:
           go-version-file: go.mod
       - name: Test
         run: go vet ./... && go test ./...
+      - name: Translations
+        # Missing keys, wrong placeholders, lost glossary terms fail; hard-coded
+        # UI texts are reported (strict once E4 is done: -strict-lint).
+        run: go run ./cmd/i18n-sync -check
       - name: Build
         run: bash scripts/release.sh "$GITHUB_REF_NAME"
       - name: Publish
