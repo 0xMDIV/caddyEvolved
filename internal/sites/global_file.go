@@ -37,10 +37,12 @@ func (m *Manager) ensureGlobalImport() error {
 
 // withGlobalImport returns content with line inside its global options block.
 func withGlobalImport(content, line string) (string, bool) {
+	tidy := tidyGlobalHead(content)
+	content, tidied := tidy, tidy != content
 	lines := strings.Split(content, "\n")
 	for _, l := range lines {
 		if strings.TrimSpace(l) == line {
-			return content, false
+			return content, tidied
 		}
 	}
 	// The global block is a bare "{" before any site address.
@@ -78,4 +80,29 @@ func stripComment(l string) string {
 		return l[:i]
 	}
 	return l
+}
+
+// tidyGlobalHead removes blank lines directly before the global options
+// block, the one thing caddy fmt changes in files caddyEvolved wrote
+// ("Caddyfile input is not formatted" on every start).
+func tidyGlobalHead(content string) string {
+	lines := strings.Split(content, "\n")
+	for i, l := range lines {
+		t := strings.TrimSpace(l)
+		if t == "" || strings.HasPrefix(t, "#") {
+			continue
+		}
+		if t != "{" {
+			return content
+		}
+		j := i
+		for j > 0 && strings.TrimSpace(lines[j-1]) == "" {
+			j--
+		}
+		if j == i {
+			return content
+		}
+		return strings.Join(append(lines[:j:j], lines[i:]...), "\n")
+	}
+	return content
 }

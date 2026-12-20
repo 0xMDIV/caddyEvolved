@@ -317,7 +317,9 @@ func RenderFirewall(o Options) string {
 			filepath.ToSlash(o.ASNDB), strings.Join(asns, " "))
 		deny("@cev_fw_asn", "firewall-asn")
 	}
-	return b.String()
+	// Written from column 0: the file is imported inside route blocks, where
+	// indentation means nothing, and caddy fmt then leaves it unchanged.
+	return dedent(b.String(), "\t\t")
 }
 
 // writeIPLines splits long lists; caddy merges repeated client_ip lines.
@@ -325,4 +327,13 @@ func writeIPLines(b *strings.Builder, prefix string, ranges []string) {
 	for i := 0; i < len(ranges); i += 40 {
 		fmt.Fprintf(b, "%s %s\n", prefix, strings.Join(ranges[i:min(i+40, len(ranges))], " "))
 	}
+}
+
+// dedent removes prefix from the start of every line.
+func dedent(s, prefix string) string {
+	lines := strings.Split(s, "\n")
+	for i, l := range lines {
+		lines[i] = strings.TrimPrefix(l, prefix)
+	}
+	return strings.Join(lines, "\n")
 }

@@ -60,3 +60,34 @@ func TestIntegrationValidateGolden(t *testing.T) {
 		})
 	}
 }
+
+// TestIntegrationSnippetsFormatted: caddy fmt must not change anything
+// caddyEvolved writes (sites, firewall, global snippet).
+func TestIntegrationSnippetsFormatted(t *testing.T) {
+	bin := integrationBins(t)[0]
+	opt := goldenOptions()
+	files := map[string]string{"firewall": RenderFirewall(opt), "global": RenderGlobal(opt)}
+	for name, c := range goldenSites() {
+		s := c.site
+		s.Normalize()
+		var acl *AccessList
+		if c.acl != nil {
+			a := *c.acl
+			a.Normalize()
+			acl = &a
+		}
+		files[name] = RenderWith(s, acl, opt)
+	}
+	files["main"], _ = withGlobalImport("# Caddyfile – verwaltet von caddyEvolved\n\n{\n\tadmin localhost:2019\n}\n\nimport /etc/caddy/sites/*.caddy\n", "import /etc/caddy/caddyevolved-global.caddy")
+	for name, content := range files {
+		cmd := exec.Command(bin, "fmt", "-")
+		cmd.Stdin = strings.NewReader(content)
+		out, err := cmd.Output()
+		if err != nil {
+			t.Fatalf("%s: fmt: %v", name, err)
+		}
+		if string(out) != content {
+			t.Errorf("%s: caddy fmt ändert die Datei\n--- erzeugt\n%s\n--- formatiert\n%s", name, content, out)
+		}
+	}
+}
