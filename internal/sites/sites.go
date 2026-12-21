@@ -179,6 +179,9 @@ func (m *Manager) NeedsSync() bool {
 			return true
 		}
 	}
+	if data, _ := os.ReadFile(filepath.Join(m.dir, WildcardFileName)); string(data) != RenderWildcards(m.opt, doc.Sites) {
+		return true
+	}
 	if data, err := os.ReadFile(filepath.Join(m.dir, MetricsFileName)); string(data) != RenderMetricsSite(m.opt) && (err == nil || RenderMetricsSite(m.opt) != "") {
 		return true
 	}
@@ -444,6 +447,9 @@ func (m *Manager) writeSnippets(doc document) error {
 	}
 	if ms := RenderMetricsSite(m.opt); ms != "" {
 		want[MetricsFileName] = []byte(ms)
+	}
+	if wc := RenderWildcards(m.opt, doc.Sites); wc != "" {
+		want[WildcardFileName] = []byte(wc)
 	}
 	entries, err := os.ReadDir(m.dir)
 	if err != nil {

@@ -9,7 +9,10 @@
     "language": "Sprache",
     "version": "Version {version}",
     "on": "an",
-    "off": "aus"
+    "off": "aus",
+    "add": "Hinzufügen",
+    "remove": "Entfernen",
+    "saveApply": "Speichern & übernehmen"
   },
   "login": {
     "subtitle": "Anmeldung an der Caddy-Verwaltung.",
@@ -383,5 +386,17 @@
     "note": "Dazu kommen aktive Sperren (Auto-Ban) mit IP-Adresse bis zu ihrem Ablauf. Backups enthalten den Stand vom Tag des Backups.",
     "dailyRoll": "Caddy beginnt dafür täglich eine neue Datei.",
     "noDailyRoll": "Diese Caddy-Version wechselt die Datei nur nach Größe; tägliche Dateien gibt es ab Caddy 2.11."
+  },
+  "wildcard": {
+    "title": "Wildcard pro Domain",
+    "help": "Jedes einzelne Zertifikat steht öffentlich in den Certificate-Transparency-Logs – samt Subdomain. Ein Wildcard für die ganze Domain verrät deine Subdomains nicht. Die Sites der Domain nutzen es automatisch.",
+    "oldCaddy": "Diese Caddy-Version nutzt ein Wildcard nicht automatisch für Subdomains. Dafür ist Caddy 2.10 oder neuer nötig; bis dahin bleibt die Einstellung wirkungslos.",
+    "needsDns": "Dafür braucht Caddy ein DNS-Plugin (DNS-Challenge).",
+    "toPlugins": "Zu Plugins & Build",
+    "suggested": "Aus deinen Sites:",
+    "domain": "Domain",
+    "provider": "DNS-Anbieter",
+    "noCredentials": "Zugangsdaten fehlen",
+    "note": "Die Domain selbst (ohne Subdomain) behält ein eigenes Zertifikat. Bereits ausgestellte Zertifikate bleiben in den öffentlichen Logs sichtbar."
   }
 }

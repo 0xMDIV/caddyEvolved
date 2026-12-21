@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { api, CertificatesResponse, CertInfo, downloadFile, errMsg, expiryKind, fmtExpiry, fmtTime, PendingCert, SitesResponse } from "../api";
 import { Badge, ErrorBox, PageHead, Spinner, useAction, useLoad, useToast } from "../components/ui";
+import { WildcardCard } from "../components/wildcard";
 import { navigate } from "../router";
 
 function SourceBadge({ c }: { c: CertInfo }) {
@@ -104,6 +105,8 @@ export default function Certificates() {
         )}
         {list.data && <p className="small muted" style={{ marginBottom: 0 }}>Speicherort: <code>{list.data.storage}</code></p>}
       </div>
+
+      <WildcardCard />
 
       <div className="card" style={{ marginTop: 16 }}>
         <h2>Interne CA (TLS „intern“)</h2>

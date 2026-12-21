@@ -336,6 +336,9 @@ Speichern und alle 6 Stunden vom Anbieter geladen (bei Ausfall bleibt die alte).
 Header der aktiven Anbieter vor `X-Forwarded-For`. Ältere Dateien mit `realIp.cloudflare: true` werden beim
 Lesen übernommen.
 
+`wildcards: [{domain, provider}]` in den globalen Optionen: ein `*.domain`-Zertifikat per DNS-Challenge, das ab Caddy 2.10
+alle Sites direkt unter der Domain nutzen (`caps.wildcard`). Vorschläge aus den Sites stehen in `wildcardSuggestions`.
+
 ## Logs: IP-Herkunft, Lookup und Token-Schwärzung
 
 | Route | Antwort |

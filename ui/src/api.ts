@@ -883,6 +883,12 @@ export interface GlobalOptions {
   cache: { enabled: boolean; ttl?: string };
   firewall?: Firewall;
   hardening?: Hardening;
+  wildcards?: Wildcard[] | null;
+}
+/** One certificate for every name directly below domain. */
+export interface Wildcard {
+  domain: string;
+  provider: string;
 }
 export interface Hardening {
   enabled: boolean;
@@ -903,6 +909,8 @@ export interface Caps {
   cache: boolean;
   brotli: boolean;
   webdav: boolean;
+  /** Subdomains share a wildcard certificate (caddy ≥ 2.10). */
+  wildcard?: boolean;
   dns: Record<string, boolean> | null;
 }
 
@@ -910,6 +918,8 @@ export interface GlobalResponse {
   global: GlobalOptions;
   caps: Caps;
   dnsProviders: { id: string; name: string; ready: boolean }[];
+  /** Domains the sites use subdomains of, still without a wildcard. */
+  wildcardSuggestions?: string[];
   file: string;
   proxyProviders?: ProxyProviderState[];
 }
