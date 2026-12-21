@@ -8,8 +8,9 @@ import { DefenderFields, FEATURE_PLUGINS, ListArea, RateLimitFields, useCompiled
 import { Badge, ConfirmButton, ErrorBox, PageHead, Spinner, Switch, useAction, useLoad, useToast } from "../components/ui";
 import { formatTarget, FormSection, parseTarget, SiteHelp, Target, TargetEditor, TlsPicker, ToggleRow } from "../components/siteform";
 import { PanelTab, SitePanel } from "../components/sitecheck";
+import { MaintenanceFields } from "../components/maintenance";
 import { DeletedSites, HistoryPanel } from "../components/history";
-import { IconCertificate, IconExternalLink, IconHistory, IconStethoscope } from "@tabler/icons-react";
+import { IconCertificate, IconExternalLink, IconBarrierBlock, IconHistory, IconStethoscope } from "@tabler/icons-react";
 
 export default function Sites() {
   const list = useLoad(() => api.get<SitesResponse>("/api/sites"));
@@ -29,6 +30,11 @@ export default function Sites() {
       () => api.post(`/api/sites/${encodeURIComponent(site.id)}/enabled`, { enabled }),
       enabled ? `${site.id} aktiviert` : `${site.id} deaktiviert`,
     );
+    list.reload();
+  }
+
+  async function maintenance(site: Site, enabled: boolean) {
+    await run("maint-" + site.id, () => api.post(`/api/sites/${encodeURIComponent(site.id)}/maintenance`, { enabled }), t(enabled ? "maintenance.switchedOn" : "maintenance.switchedOff"));
     list.reload();
   }
 
@@ -126,6 +132,7 @@ export default function Sites() {
                     <td>
                       <div className="chips">
                         <TlsBadge site={s} />
+                        {s.maintenance?.enabled && <Badge kind="warn">{t("maintenance.title")}</Badge>}
                         {(() => {
                           const b = backendOf(s.id);
                           if (!b || b.state === "unknown") return null;
@@ -154,6 +161,18 @@ export default function Sites() {
                         {s.tls !== "off" && (
                           <button className="btn ghost sm" title="Zertifikat ansehen" aria-label="Zertifikat ansehen" onClick={() => setPanel({ site: s, tab: "cert" })}>
                             <IconCertificate size={16} />
+                          </button>
+                        )}
+                        {s.mode !== "redirect" && (
+                          <button
+                            className="btn ghost sm"
+                            disabled={busy === "maint-" + s.id}
+                            aria-pressed={!!s.maintenance?.enabled}
+                            title={t(s.maintenance?.enabled ? "maintenance.stop" : "maintenance.start")}
+                            aria-label={t(s.maintenance?.enabled ? "maintenance.stop" : "maintenance.start")}
+                            onClick={() => maintenance(s, !s.maintenance?.enabled)}
+                          >
+                            <IconBarrierBlock size={16} />
                           </button>
                         )}
                         <button className="btn ghost sm" title={t("history.title")} aria-label={t("history.title")} onClick={() => setHistoryOf(s.id)}>
@@ -701,6 +720,12 @@ function SiteEditor({
                   <span className="hint">Die Site lauscht dann nur im Tailnet. Als Domain name.dein-tailnet.ts.net eintragen – das Zertifikat kommt von Tailscale.</span>
                 </label>
               )}
+            </FormSection>
+          )}
+
+          {site.mode !== "redirect" && (
+            <FormSection title={t("maintenance.section")}>
+              <MaintenanceFields site={site} errorPages={!!g?.errorPages} set={set} />
             </FormSection>
           )}
 

@@ -37,6 +37,7 @@ func (s *Site) Normalize() {
 	if s.SecurityHeaders = strings.ToLower(strings.TrimSpace(s.SecurityHeaders)); s.SecurityHeaders == "off" {
 		s.SecurityHeaders = HeadersOff
 	}
+	s.normalizeMaintenance()
 	s.normalizeUpstreams()
 	s.normalizeSecurity()
 	s.Extra = normText(s.Extra)
@@ -148,6 +149,7 @@ func (s Site) Validate() error {
 	if s.AccessList != "" && !reID.MatchString(s.AccessList) {
 		problems = append(problems, "Access-List-ID ungültig")
 	}
+	problems = append(problems, s.Maintenance.validate()...)
 	if !balanced(s.Extra) || !balanced(s.Raw) {
 		problems = append(problems, "geschweifte Klammern in Zusatz/Raw sind nicht ausgeglichen")
 	}
@@ -191,6 +193,8 @@ type Options struct {
 	ProxyRanges  map[string][]string
 	GeoDB, ASNDB string
 	FirewallPath string
+	// ErrorPagesPath is the shared error page file, set by the Manager.
+	ErrorPagesPath string
 	// WAFLog receives Coraza's rule matches, so the UI can name the rule
 	// behind a block; empty leaves them in caddy's own log. WAFAuditLog is
 	// Coraza's audit log, written when Global.WAFAudit is on.
@@ -323,6 +327,7 @@ func RenderWith(s Site, acl *AccessList, opt Options) string {
 	b.WriteString(renderEdgeOnly(s, opt))
 	b.WriteString(renderGuardOpen(opt.GuardExtra, s.GuardOpenPaths))
 	b.WriteString(renderCFAccess(s, opt))
+	b.WriteString(renderMaintenance(s, opt))
 	if s.Cache && opt.cacheOn() && (s.Mode == ModeProxy || s.Mode == ModeStatic) {
 		b.WriteString("\tcache\n")
 	}
@@ -334,7 +339,7 @@ func RenderWith(s Site, acl *AccessList, opt Options) string {
 			fmt.Fprintf(&b, "\t\timport %s\n", filepath.ToSlash(opt.FirewallPath))
 		}
 		if acl != nil {
-			b.WriteString(renderACL(*acl, opt))
+			b.WriteString(renderACL(*acl, opt, s.errorPagesOn(opt)))
 		}
 		if sec := renderSecurity(s, opt); sec != "" && s.trusted(opt) {
 			// Trusted addresses skip the filters, not the site's access list.
@@ -350,6 +355,7 @@ func RenderWith(s Site, acl *AccessList, opt Options) string {
 	} else {
 		b.WriteString(body)
 	}
+	b.WriteString(renderErrors(s, opt))
 	if s.Extra != "" {
 		b.WriteString("\n\t# Zusatz\n")
 		b.WriteString(indent(s.Extra))

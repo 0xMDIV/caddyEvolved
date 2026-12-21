@@ -336,6 +336,10 @@ Speichern und alle 6 Stunden vom Anbieter geladen (bei Ausfall bleibt die alte).
 Header der aktiven Anbieter vor `X-Forwarded-For`. Ältere Dateien mit `realIp.cloudflare: true` werden beim
 Lesen übernommen.
 
+`errorPages: true` zeigt eigene Seiten für Fehler, die Caddy selbst auslöst (403, 404, 429, 502–504); `noErrorPages` nimmt eine Site aus.
+`POST /api/sites/{id}/maintenance` `{enabled, text?, until? | minutes?, noBypass?, auto?}` schaltet den Wartungsmodus; weggelassene Felder
+bleiben. Nach `until` endet er von selbst. Nur Browser (`Accept: text/html`) bekommen Seiten, andere Clients nur den Statuscode.
+
 `wildcards: [{domain, provider}]` in den globalen Optionen: ein `*.domain`-Zertifikat per DNS-Challenge, das ab Caddy 2.10
 alle Sites direkt unter der Domain nutzen (`caps.wildcard`). Vorschläge aus den Sites stehen in `wildcardSuggestions`.
 

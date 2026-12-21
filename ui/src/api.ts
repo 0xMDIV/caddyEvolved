@@ -285,6 +285,9 @@ export interface Site {
   edgeOnly?: EdgeOnly | null;
   /** Client certificate required in the TLS handshake (Authenticated Origin Pulls). */
   clientAuth?: { mode: "cloudflare-global" | "custom"; ca?: string } | null;
+  maintenance?: Maintenance | null;
+  /** Leave the site out of the global error pages. */
+  noErrorPages?: boolean;
   /** Only requests with a valid Cloudflare Access token. */
   cfAccess?: { team: string; aud: string } | null;
   redirectTo: string;
@@ -306,6 +309,15 @@ export interface Site {
   cloudflare?: { proxied: boolean };
   enabled: boolean;
   updatedAt?: string;
+}
+
+/** Page shown instead of the site; auto = while the backend is down. */
+export interface Maintenance {
+  enabled: boolean;
+  text?: string;
+  until?: string;
+  noBypass?: boolean;
+  auto?: boolean;
 }
 
 export interface SiteWaf {
@@ -884,6 +896,8 @@ export interface GlobalOptions {
   firewall?: Firewall;
   hardening?: Hardening;
   wildcards?: Wildcard[] | null;
+  /** Pages for errors caddy raises itself. */
+  errorPages?: boolean;
 }
 /** One certificate for every name directly below domain. */
 export interface Wildcard {

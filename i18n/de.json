@@ -398,5 +398,58 @@
     "provider": "DNS-Anbieter",
     "noCredentials": "Zugangsdaten fehlen",
     "note": "Die Domain selbst (ohne Subdomain) behält ein eigenes Zertifikat. Bereits ausgestellte Zertifikate bleiben in den öffentlichen Logs sichtbar."
+  },
+  "pages": {
+    "e403": {
+      "title": "Kein Zugriff",
+      "text": "Diese Adresse darf die Seite nicht öffnen."
+    },
+    "e404": {
+      "title": "Nicht gefunden",
+      "text": "Unter dieser Adresse gibt es nichts."
+    },
+    "e429": {
+      "title": "Zu viele Anfragen",
+      "text": "Bitte warte kurz und lade die Seite dann neu."
+    },
+    "e502": {
+      "title": "Dienst nicht erreichbar",
+      "text": "Der Dienst hinter dieser Seite antwortet gerade nicht. Versuche es in ein paar Minuten noch einmal."
+    },
+    "e503": {
+      "title": "Dienst nicht verfügbar",
+      "text": "Der Dienst ist gerade nicht verfügbar. Versuche es in ein paar Minuten noch einmal."
+    },
+    "e504": {
+      "title": "Keine Antwort",
+      "text": "Der Dienst hinter dieser Seite hat zu lange nicht geantwortet. Versuche es in ein paar Minuten noch einmal."
+    },
+    "maintenance": {
+      "title": "Wartung",
+      "text": "Hier wird gerade gearbeitet. Die Seite ist bald wieder da.",
+      "until": "Voraussichtlich wieder da: {time}"
+    }
+  },
+  "maintenance": {
+    "title": "Wartungsmodus",
+    "section": "Wartung und Fehlerseiten",
+    "start": "Wartungsmodus einschalten",
+    "stop": "Wartungsmodus ausschalten",
+    "switchedOn": "Wartungsmodus an",
+    "switchedOff": "Wartungsmodus aus",
+    "hint": "Besucher sehen eine Wartungsseite statt der Site (Status 503).",
+    "auto": "Wartungsseite, wenn das Backend ausfällt",
+    "autoHint": "Erscheint sofort, wenn das Backend nicht antwortet, und verschwindet von selbst.",
+    "text": "Text auf der Seite",
+    "until": "Geplantes Ende",
+    "untilHint": "Steht auf der Seite. Danach ist die Site von selbst wieder da. Leer = bis du ausschaltest.",
+    "bypass": "Aus dem eigenen Netz weiter erreichbar",
+    "bypassHint": "LAN und die eigene öffentliche Adresse sehen die echte Site, zum Testen. Kommen Besucher über einen Tunnel oder Proxy im LAN, muss dieser unter „Echte Besucher-IPs“ eingetragen sein – sonst sehen auch sie die echte Site."
+  },
+  "errorPages": {
+    "title": "Eigene Fehlerseiten",
+    "label": "Schlichte Fehlerseiten für alle Sites",
+    "hint": "Ersetzt leere Fehlermeldungen von Caddy (403, 404, 429, 502, 503, 504) in der Sprache des Besuchers. Fehlerseiten der Dienste selbst bleiben. Einzelne Sites lassen sich ausnehmen.",
+    "siteHint": "Seiten von caddyEvolved, wenn Caddy selbst einen Fehler meldet."
   }
 }

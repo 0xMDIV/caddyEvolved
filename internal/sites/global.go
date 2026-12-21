@@ -32,6 +32,8 @@ type Global struct {
 	Metrics Metrics `json:"metrics"`
 	// EdgeOnly is the default for every site without its own (D10).
 	EdgeOnly EdgeOnly `json:"edgeOnly"`
+	// ErrorPages shows caddyEvolved's pages for errors caddy raises (pages.go).
+	ErrorPages bool `json:"errorPages,omitempty"`
 	// Wildcards replace single certificates per domain (wildcard.go).
 	Wildcards []Wildcard `json:"wildcards,omitempty"`
 }

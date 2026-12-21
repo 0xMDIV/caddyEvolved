@@ -14,6 +14,7 @@ func (m *Manager) RenderFiles(opt Options, list []Site) map[string]string {
 	doc, _ := m.loadDoc()
 	m.mu.Unlock()
 	opt.FirewallPath = m.FirewallFile()
+	opt.ErrorPagesPath = m.ErrorPagesFile()
 	out := map[string]string{
 		m.GlobalFile():   RenderGlobal(opt),
 		m.FirewallFile(): RenderFirewall(opt),
@@ -23,6 +24,7 @@ func (m *Manager) RenderFiles(opt Options, list []Site) map[string]string {
 			out[filepath.Join(m.dir, s.ID+".caddy")] = RenderWith(s, doc.acl(s.AccessList), opt)
 		}
 	}
+	out[m.ErrorPagesFile()] = RenderErrorPages(opt)
 	out[filepath.Join(m.dir, WildcardFileName)] = RenderWildcards(opt, list)
 	out[filepath.Join(m.dir, MetricsFileName)] = RenderMetricsSite(opt)
 	return out

@@ -460,6 +460,19 @@ var mcpTools = []mcpTool{
 			id, err := needID(a)
 			return http.MethodPost, "/api/sites/" + id + "/enabled", map[string]any{"enabled": a["enabled"]}, err
 		}},
+	{Name: "set_maintenance", Description: "Switch a site's maintenance page on or off. Visitors get a page with status 503; the LAN still reaches the site. Give minutes for a planned end (then it switches off by itself). Fields left out keep their value.",
+		Schema: obj(map[string]any{"id": str("site id"), "enabled": boolean(""), "text": str("text on the page; empty = standard text"), "minutes": integer("planned end in minutes from now; 0 = open end"),
+			"auto": boolean("show the page by itself while the backend is down")}, "id", "enabled"),
+		Request: func(a map[string]any) (string, string, any, error) {
+			id, err := needID(a)
+			body := map[string]any{}
+			for _, k := range []string{"enabled", "text", "minutes", "auto"} {
+				if v, ok := a[k]; ok {
+					body[k] = v
+				}
+			}
+			return http.MethodPost, "/api/sites/" + id + "/maintenance", body, err
+		}},
 	{Name: "delete_site", Destructive: true, Description: "Delete a site.",
 		Schema: obj(map[string]any{"id": str("site id")}, "id"),
 		Request: func(a map[string]any) (string, string, any, error) {

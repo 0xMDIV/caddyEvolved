@@ -398,5 +398,58 @@
     "provider": "DNS provider",
     "noCredentials": "credentials missing",
     "note": "The domain itself (without subdomain) keeps its own certificate. Certificates issued earlier stay visible in the public logs."
+  },
+  "pages": {
+    "e403": {
+      "title": "Access denied",
+      "text": "This address is not allowed to open the page."
+    },
+    "e404": {
+      "title": "Not found",
+      "text": "There is nothing at this address."
+    },
+    "e429": {
+      "title": "Too many requests",
+      "text": "Please wait a moment, then reload the page."
+    },
+    "e502": {
+      "title": "Service unreachable",
+      "text": "The service behind this page is not answering right now. Try again in a few minutes."
+    },
+    "e503": {
+      "title": "Service unavailable",
+      "text": "The service is not available right now. Try again in a few minutes."
+    },
+    "e504": {
+      "title": "No answer",
+      "text": "The service behind this page took too long to answer. Try again in a few minutes."
+    },
+    "maintenance": {
+      "title": "Maintenance",
+      "text": "We are working on this page. It will be back soon.",
+      "until": "Expected back: {time}"
+    }
+  },
+  "maintenance": {
+    "title": "Maintenance mode",
+    "section": "Maintenance and error pages",
+    "start": "Switch maintenance mode on",
+    "stop": "Switch maintenance mode off",
+    "switchedOn": "Maintenance mode on",
+    "switchedOff": "Maintenance mode off",
+    "hint": "Visitors see a maintenance page instead of the site (status 503).",
+    "auto": "Maintenance page when the backend is down",
+    "autoHint": "Appears at once when the backend does not answer and disappears by itself.",
+    "text": "Text on the page",
+    "until": "Planned end",
+    "untilHint": "Shown on the page. After that the site comes back by itself. Empty = until you switch it off.",
+    "bypass": "Still reachable from your own network",
+    "bypassHint": "The LAN and your own public address see the real site, for testing. If visitors come through a tunnel or proxy in the LAN, it has to be listed under “Real visitor IPs” – otherwise they see the real site too."
+  },
+  "errorPages": {
+    "title": "Custom error pages",
+    "label": "Plain error pages for all sites",
+    "hint": "Replaces Caddy's empty error messages (403, 404, 429, 502, 503, 504) in the visitor's language. Error pages of the services themselves stay. Single sites can be left out.",
+    "siteHint": "Pages by caddyEvolved when Caddy itself reports an error."
   }
 }
