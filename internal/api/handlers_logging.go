@@ -95,9 +95,12 @@ func (ls logSettings) validate() error {
 func (s *Server) siteOptions() sites.Options {
 	g := s.loadGlobal()
 	s.NeverBan.SetManual(g.Firewall.NeverBan)
+	caps := s.caps()
+	roll := s.loadLogSettings().roll()
+	roll.Daily = caps.DailyRoll
 	return sites.Options{
-		AccessLog: s.Paths.AccessLog, Roll: s.loadLogSettings().roll(), GuardExtra: s.loadProtect().Extra,
-		Global: g, Caps: s.caps(), StateDir: s.Paths.CaddyData,
+		AccessLog: s.Paths.AccessLog, Roll: roll, GuardExtra: s.loadProtect().Extra,
+		Global: g, Caps: caps, StateDir: s.Paths.CaddyData,
 		FirewallLists:  blocklists.Load(s.listDir(), s.firewallListIDs(g.Firewall)),
 		ProxyRanges:    s.proxyRanges(g),
 		GeoDB:          blocklists.GeoPath(s.geoDir(), blocklists.GeoCountry),
@@ -122,6 +125,7 @@ func (s *Server) handleLoggingGet(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"settings": s.loadLogSettings(), "path": s.Paths.AccessLog, "files": files, "totalBytes": total, "tags": accesslog.AllTags,
+		"dailyRoll": s.Sites.Options().Caps.DailyRoll,
 	})
 }
 

@@ -356,5 +356,32 @@
       "changed": "geändert",
       "deleted": "gelöscht"
     }
+  },
+  "privacy": {
+    "anonDays": "IPs kürzen nach (Tagen)",
+    "anonHelp": "Aus Adressen älterer Tage werden Netze (IPv4 /24, IPv6 /48). Das lässt sich nicht rückgängig machen; 0 = nie kürzen.",
+    "title": "Welche Besucherdaten werden wie lange gespeichert?",
+    "access": "Zugriffs-Log",
+    "accessWhat": "Zeit, IP-Adresse, Adresse der Seite, Browser-Kennung, Herkunftsseite je Anfrage",
+    "accessForever": "unbegrenzt (Rotation ist aus)",
+    "accessSize": "nach Größe: höchstens {files} Dateien zu {mb} MB, bei wenig Verkehr also sehr lange",
+    "accessDays": "{days} Tage, höchstens einen Tag länger",
+    "accessDaysOld": "{days} Tage nach dem Wechsel der Datei; gewechselt wird erst ab {mb} MB",
+    "hours": "Analytics (Stunden)",
+    "hoursWhat": "Summen und Top-Listen, darunter IP-Adressen",
+    "hoursKeep": "35 Tage",
+    "days": "Tages-Statistik",
+    "daysWhat": "Summen und Top-Listen je Tag, darunter IP-Adressen",
+    "daysKeep": "{days} Tage.",
+    "daysAnon": "IP-Adressen nur die ersten {days} Tage, danach Netze.",
+    "waf": "WAF-Log und WAF-Audit",
+    "wafWhat": "Auffällige Anfragen mit IP-Adresse; das Audit (falls an) auch mit Headern",
+    "wafKeep": "nach Größe (je einige Dateien zu 10–20 MB)",
+    "audit": "Audit Log",
+    "auditWhat": "Anmeldungen und Änderungen an caddyEvolved mit IP-Adresse – keine Website-Besucher",
+    "auditKeep": "unbegrenzt",
+    "note": "Dazu kommen aktive Sperren (Auto-Ban) mit IP-Adresse bis zu ihrem Ablauf. Backups enthalten den Stand vom Tag des Backups.",
+    "dailyRoll": "Caddy beginnt dafür täglich eine neue Datei.",
+    "noDailyRoll": "Diese Caddy-Version wechselt die Datei nur nach Größe; tägliche Dateien gibt es ab Caddy 2.11."
   }
 }

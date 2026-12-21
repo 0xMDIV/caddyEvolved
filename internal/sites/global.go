@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"slices"
 	"strings"
 
@@ -97,6 +98,7 @@ type Caps struct {
 	WebDAV       bool            `json:"webdav"`
 	Geo          bool            `json:"geo"` // maxmind_geolocation matcher
 	WAF          bool            `json:"waf"` // coraza
+	DailyRoll    bool            `json:"dailyRoll"` // log roll_interval, caddy ≥ 2.11
 	DNS          map[string]bool `json:"dns"` // provider names, e.g. "cloudflare"
 }
 
@@ -121,6 +123,19 @@ func CapsFromModules(mods map[string]bool) Caps {
 		}
 	}
 	return c
+}
+
+var reCaddyVersion = regexp.MustCompile(`^v?(\d+)\.(\d+)`)
+
+// HasDailyRoll reports whether this caddy version knows roll_interval.
+func HasDailyRoll(version string) bool {
+	m := reCaddyVersion.FindStringSubmatch(strings.TrimSpace(version))
+	if m == nil {
+		return false
+	}
+	major, _ := strconv.Atoi(m[1])
+	minor, _ := strconv.Atoi(m[2])
+	return major > 2 || major == 2 && minor >= 11
 }
 
 // CloudflareRanges are Cloudflare's built-in proxy ranges.

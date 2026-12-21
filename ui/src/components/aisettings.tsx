@@ -88,7 +88,7 @@ export function AISettingsCard() {
         Vorschlag und jede Entscheidung steht im nicht löschbaren KI-Protokoll. Der Schlüssel bleibt auf dem Server.
       </div>
       <div className="presets">
-        {(s.presets ?? []).map((p) => (
+        {(s.templates ?? []).map((p) => (
           <button
             key={p.id}
             className="preset"

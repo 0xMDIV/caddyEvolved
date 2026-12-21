@@ -43,7 +43,7 @@ func (s *Server) browserOnly(next http.HandlerFunc) http.HandlerFunc {
 
 func (s *Server) handleAISettingsGet(w http.ResponseWriter, r *http.Request) {
 	out := s.loadAIConfig().Public()
-	out["presets"] = ai.Presets
+	out["templates"] = ai.ProviderTemplates
 	out["defaultModel"] = ai.DefaultModel
 	writeJSON(w, http.StatusOK, out)
 }

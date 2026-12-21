@@ -356,5 +356,32 @@
       "changed": "changed",
       "deleted": "deleted"
     }
+  },
+  "privacy": {
+    "anonDays": "Shorten IPs after (days)",
+    "anonHelp": "Addresses of older days become networks (IPv4 /24, IPv6 /48). This cannot be undone; 0 = never shorten.",
+    "title": "Which visitor data is stored, and for how long?",
+    "access": "Access log",
+    "accessWhat": "Time, IP address, page address, browser identification and referring page of every request",
+    "accessForever": "without limit (rotation is off)",
+    "accessSize": "by size: at most {files} files of {mb} MB, so for a very long time with little traffic",
+    "accessDays": "{days} days, one day longer at most",
+    "accessDaysOld": "{days} days after the file was changed; it changes only at {mb} MB",
+    "hours": "Analytics (hours)",
+    "hoursWhat": "Totals and top lists, including IP addresses",
+    "hoursKeep": "35 days",
+    "days": "Daily statistics",
+    "daysWhat": "Totals and top lists per day, including IP addresses",
+    "daysKeep": "{days} days.",
+    "daysAnon": "IP addresses for the first {days} days only, then networks.",
+    "waf": "WAF log and WAF audit",
+    "wafWhat": "Suspicious requests with IP address; the audit (if on) with headers too",
+    "wafKeep": "by size (a few files of 10–20 MB each)",
+    "audit": "Audit Log",
+    "auditWhat": "Logins and changes in caddyEvolved with IP address – no website visitors",
+    "auditKeep": "without limit",
+    "note": "Active blocks (auto-ban) with IP address stay until they expire. Backups contain the state of the day they were made.",
+    "dailyRoll": "Caddy starts a new file every day for this.",
+    "noDailyRoll": "This Caddy version changes the file by size only; daily files need Caddy 2.11."
   }
 }

@@ -41,7 +41,11 @@ func (s *Server) caps() sites.Caps {
 			mods[n] = true
 		}
 	}
-	return sites.CapsFromModules(mods)
+	c := sites.CapsFromModules(mods)
+	if v, err := s.Caddy.Version(ctx); err == nil {
+		c.DailyRoll = sites.HasDailyRoll(v)
+	}
+	return c
 }
 
 // resyncSites re-renders everything after a change outside the site list,

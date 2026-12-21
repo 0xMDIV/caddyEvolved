@@ -213,6 +213,9 @@ type LogRoll struct {
 	KeepDays     int  `json:"keepDays"`
 	Uncompressed bool `json:"uncompressed"`
 	LocalTime    bool `json:"localTime"`
+	// Daily also starts a new file every day while KeepDays is set, so a
+	// quiet log cannot hold older entries (caddy ≥ 2.11, Caps.DailyRoll).
+	Daily bool `json:"-"`
 	// RedactParams are query parameters shortened in the log on top of
 	// accesslog.DefaultRedactParams.
 	RedactParams []string `json:"redactParams,omitempty"`
@@ -233,8 +236,14 @@ func renderLog(path string, r LogRoll) string {
 		if keep <= 0 {
 			keep = 5
 		}
+		if r.Daily && r.KeepDays > 0 {
+			keep += r.KeepDays // the daily files must not push out older days
+		}
 		fmt.Fprintf(&b, "\t\t\troll_size %dMiB\n\t\t\troll_keep %d\n", size, keep)
 		if r.KeepDays > 0 {
+			if r.Daily {
+				b.WriteString("\t\t\troll_interval 24h\n")
+			}
 			fmt.Fprintf(&b, "\t\t\troll_keep_for %dh\n", r.KeepDays*24)
 		}
 		if r.Uncompressed {

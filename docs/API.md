@@ -380,7 +380,7 @@ als `ai (chat <id>, session <id>)`. Offene Vorschläge verfallen nach 1 Stunde o
 
 | Route | Antwort |
 |---|---|
-| `GET /api/ai/settings` | `{kind, baseUrl, model, keyHint, configured, presets[], defaultModel}` – der Key nie im Klartext |
+| `GET /api/ai/settings` | `{kind, baseUrl, model, keyHint, configured, templates[], defaultModel}` – der Key nie im Klartext |
 | `PUT /api/ai/settings` `{kind:"anthropic"\|"openai", baseUrl, model, apiKey?}` | speichert `/etc/caddyevolved/ai.json` (0600); ohne `apiKey` bleibt der alte |
 | `POST /api/ai/test` | `{reply, ms}` – kurze Testanfrage an den Anbieter |
 | `GET /api/ai/models` | `{models[]}` vom Anbieter |

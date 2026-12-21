@@ -924,7 +924,7 @@ export interface ProxyProviderState {
 
 // ---------- KI ----------
 
-export interface AIPreset {
+export interface AITemplate {
   id: string;
   label: string;
   kind: "anthropic" | "openai";
@@ -957,7 +957,7 @@ export interface AISettings {
   model: string;
   keyHint: string;
   configured: boolean;
-  presets?: AIPreset[];
+  templates?: AITemplate[];
   defaultModel?: string;
 }
 export interface AIDisplayItem {

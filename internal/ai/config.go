@@ -27,8 +27,8 @@ type Config struct {
 	Model   string `json:"model"`
 }
 
-// Preset fills kind and URL for a known provider.
-type Preset struct {
+// ProviderTemplate fills kind and URL for a known provider.
+type ProviderTemplate struct {
 	ID      string `json:"id"`
 	Label   string `json:"label"`
 	Kind    string `json:"kind"`
@@ -36,8 +36,8 @@ type Preset struct {
 	Model   string `json:"model,omitempty"`
 }
 
-// Presets are offered in the settings card.
-var Presets = []Preset{
+// ProviderTemplates are offered in the settings card.
+var ProviderTemplates = []ProviderTemplate{
 	{ID: "claude", Label: "Claude (Anthropic)", Kind: KindAnthropic, BaseURL: "https://api.anthropic.com", Model: DefaultModel},
 	{ID: "openrouter", Label: "OpenRouter", Kind: KindOpenAI, BaseURL: "https://openrouter.ai/api/v1"},
 	{ID: "requesty", Label: "Requesty", Kind: KindOpenAI, BaseURL: "https://router.requesty.ai/v1"},

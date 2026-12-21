@@ -365,7 +365,7 @@ func (s *Server) statsSettings() map[string]any {
 		}
 	}
 	return map[string]any{
-		"enabled": true, "retentionDays": s.Stats.Retention(), "timezone": name, "firstDay": s.Stats.FirstDay(),
+		"enabled": true, "retentionDays": s.Stats.Retention(), "anonDays": s.Stats.AnonDays(), "timezone": name, "firstDay": s.Stats.FirstDay(),
 	}
 }
 
@@ -379,7 +379,8 @@ func (s *Server) handleStatsSettingsPut(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	var req struct {
-		RetentionDays int `json:"retentionDays"`
+		RetentionDays int  `json:"retentionDays"`
+		AnonDays      *int `json:"anonDays"` // missing = unchanged
 	}
 	if err := decode(r, &req); err != nil || req.RetentionDays < 1 || req.RetentionDays > 3650 {
 		writeErr(w, http.StatusBadRequest, "bad_retention", "retentionDays: 1 bis 3650")
@@ -388,6 +389,16 @@ func (s *Server) handleStatsSettingsPut(w http.ResponseWriter, r *http.Request) 
 	if err := s.Stats.SetRetention(req.RetentionDays); err != nil {
 		writeErr(w, http.StatusInternalServerError, "save_failed", err.Error())
 		return
+	}
+	if req.AnonDays != nil {
+		if *req.AnonDays < 0 || *req.AnonDays > 3650 {
+			writeErr(w, http.StatusBadRequest, "bad_retention", "anonDays: 0 (nie) bis 3650")
+			return
+		}
+		if err := s.Stats.SetAnonDays(*req.AnonDays); err != nil {
+			writeErr(w, http.StatusInternalServerError, "save_failed", err.Error())
+			return
+		}
 	}
 	writeJSON(w, http.StatusOK, s.statsSettings())
 }
