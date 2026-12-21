@@ -285,6 +285,11 @@ export interface Site {
   edgeOnly?: EdgeOnly | null;
   /** Client certificate required in the TLS handshake (Authenticated Origin Pulls). */
   clientAuth?: { mode: "cloudflare-global" | "custom"; ca?: string } | null;
+  /** App behind the site (preset app-<id>). */
+  app?: string;
+  /** The app asks for a login itself (security score). */
+  ownLogin?: boolean;
+  adminPaths?: { paths: string[]; allowLan?: boolean } | null;
   maintenance?: Maintenance | null;
   /** Leave the site out of the global error pages. */
   noErrorPages?: boolean;
@@ -610,6 +615,8 @@ export interface SitesResponse {
   importOk: boolean;
   sitesDir: string;
   dnsProviders: { id: string; name: string; ready: boolean }[] | null;
+  /** Security score by site id; sites that cannot be rated are missing. */
+  scores?: Record<string, { grade: string; points: number }>;
 }
 
 export interface Session {

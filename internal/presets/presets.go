@@ -68,8 +68,41 @@ type ConfigPreset struct {
 	// WAFProfile marks a preset as WAF profile for one app (vaultwarden,
 	// immich …); the site editor offers these in its WAF section.
 	WAFProfile string `json:"wafProfile,omitempty"`
+	// App marks a preset as template for one app (id app-<id>).
+	App *AppInfo `json:"app,omitempty"`
 	// Source is "builtin" or "custom" (set when loading).
 	Source string `json:"source"`
+}
+
+// AppInfo says how to recognize an app and what it needs.
+type AppInfo struct {
+	// Images are container image names without registry and tag.
+	Images []string `json:"images"`
+	// Ports the app listens on in the container; HTTPSPorts speak TLS.
+	Ports      []int `json:"ports"`
+	HTTPSPorts []int `json:"httpsPorts,omitempty"`
+	OwnLogin   bool  `json:"ownLogin,omitempty"`
+	WebSocket  bool  `json:"webSocket,omitempty"`
+	// Match are texts in the start page that identify the app.
+	Match []string `json:"match,omitempty"`
+}
+
+// AppID is the id sites carry in their app field, "" for other presets.
+func (p ConfigPreset) AppID() string {
+	if p.App == nil {
+		return ""
+	}
+	return strings.TrimPrefix(p.ID, "app-")
+}
+
+// ForApp finds the template of an app id.
+func ForApp(list []ConfigPreset, app string) (ConfigPreset, bool) {
+	for _, p := range list {
+		if app != "" && p.AppID() == app {
+			return p, true
+		}
+	}
+	return ConfigPreset{}, false
 }
 
 // PluginRef names a plugin by its catalog id (internal/plugins), or by

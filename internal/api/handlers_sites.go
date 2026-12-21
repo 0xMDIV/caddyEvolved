@@ -148,6 +148,7 @@ func (s *Server) handleSitesList(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"sites": list, "importOk": s.Sites.ImportOK(), "sitesDir": s.Sites.Dir(), "dnsProviders": dns,
+		"scores": s.siteGrades(list),
 	})
 }
 

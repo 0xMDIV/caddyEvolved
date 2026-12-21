@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "id": "app-nextcloud",
+  "name": "App: Nextcloud",
+  "description": "Files and calendar: standard headers, WAF profile for WebDAV and uploads, health check.",
+  "level": "safe",
+  "risks": "Nextcloud needs this server in trusted_proxies and the domain in trusted_domains. Files such as .env or *.sql cannot be synced while the file guard is on; the site settings can lift it for the sync paths.",
+  "includes": [
+    "waf-profile-nextcloud"
+  ],
+  "app": {
+    "images": [
+      "library/nextcloud",
+      "linuxserver/nextcloud",
+      "nextcloud/all-in-one"
+    ],
+    "ports": [
+      80,
+      8080
+    ],
+    "ownLogin": true,
+    "httpsPorts": [
+      443
+    ],
+    "match": [
+      "data-user=\"\"",
+      "nextcloud"
+    ]
+  },
+  "site": {
+    "app": "nextcloud",
+    "securityHeaders": "standard",
+    "compress": true,
+    "healthUri": "/status.php",
+    "healthInterval": "30s",
+    "healthTimeout": "5s"
+  }
+}

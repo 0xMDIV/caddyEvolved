@@ -351,6 +351,9 @@ func (s *Server) routes() *http.ServeMux {
 	m.HandleFunc("DELETE /api/sites/{id}", s.auth(s.handleSiteDelete))
 	m.HandleFunc("POST /api/sites/{id}/enabled", s.auth(s.handleSiteEnabled))
 	m.HandleFunc("POST /api/sites/{id}/maintenance", s.auth(s.handleSiteMaintenance))
+	m.HandleFunc("GET /api/sites/{id}/score", s.auth(s.handleSiteScore))
+	m.HandleFunc("POST /api/sites/{id}/score/{check}/preview", s.auth(s.handleScoreFix(false)))
+	m.HandleFunc("POST /api/sites/{id}/score/{check}/apply", s.auth(s.handleScoreFix(true)))
 	m.HandleFunc("POST /api/sites/{id}/test", s.auth(s.handleSiteTest))
 	m.HandleFunc("GET /api/sites/{id}/certificate", s.auth(s.handleSiteCertificate))
 

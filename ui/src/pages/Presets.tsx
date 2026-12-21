@@ -30,7 +30,7 @@ interface Preset {
   site?: unknown;
   global?: unknown;
 }
-interface Preview {
+export interface Preview {
   globalChanged: boolean;
   sites: string[];
   changes: { file: string; diff: string }[];

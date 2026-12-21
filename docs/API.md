@@ -340,6 +340,10 @@ Lesen übernommen.
 `POST /api/sites/{id}/maintenance` `{enabled, text?, until? | minutes?, noBypass?, auto?}` schaltet den Wartungsmodus; weggelassene Felder
 bleiben. Nach `until` endet er von selbst. Nur Browser (`Accept: text/html`) bekommen Seiten, andere Clients nur den Statuscode.
 
+`GET /api/sites/{id}/score` bewertet die Einrichtung einer Site (`grade` A–F, `points` 0–100, `checks`). Prüfpunkte mit `fix` lassen sich mit
+`POST /api/sites/{id}/score/{check}/preview` ansehen und mit `…/apply` beheben (rückgängig wie bei Presets). Metrik: `cev_site_security_score`.
+Neue Site-Felder: `adminPaths {paths, allowLan}` (404 für Verwaltungsseiten), `ownLogin`, `app`.
+
 `wildcards: [{domain, provider}]` in den globalen Optionen: ein `*.domain`-Zertifikat per DNS-Challenge, das ab Caddy 2.10
 alle Sites direkt unter der Domain nutzen (`caps.wildcard`). Vorschläge aus den Sites stehen in `wildcardSuggestions`.
 

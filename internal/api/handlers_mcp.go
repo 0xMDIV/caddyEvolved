@@ -460,6 +460,12 @@ var mcpTools = []mcpTool{
 			id, err := needID(a)
 			return http.MethodPost, "/api/sites/" + id + "/enabled", map[string]any{"enabled": a["enabled"]}, err
 		}},
+	{Name: "get_site_score", ReadOnly: true, Description: "Security score of a site (A–F, 0–100) with every check: what is fine, what is missing and why it matters. Checks with a fix name the preset or setting that repairs them.",
+		Schema: obj(map[string]any{"id": str("site id")}, "id"),
+		Request: func(a map[string]any) (string, string, any, error) {
+			id, err := needID(a)
+			return http.MethodGet, "/api/sites/" + id + "/score", nil, err
+		}},
 	{Name: "set_maintenance", Description: "Switch a site's maintenance page on or off. Visitors get a page with status 503; the LAN still reaches the site. Give minutes for a planned end (then it switches off by itself). Fields left out keep their value.",
 		Schema: obj(map[string]any{"id": str("site id"), "enabled": boolean(""), "text": str("text on the page; empty = standard text"), "minutes": integer("planned end in minutes from now; 0 = open end"),
 			"auto": boolean("show the page by itself while the backend is down")}, "id", "enabled"),

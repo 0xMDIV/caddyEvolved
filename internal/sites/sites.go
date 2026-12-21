@@ -92,6 +92,12 @@ type Site struct {
 	ClientAuth *ClientAuth `json:"clientAuth,omitempty"`
 	// CFAccess requires a valid Cloudflare Access JWT (D18); nil = off.
 	CFAccess *CFAccess `json:"cfAccess,omitempty"`
+	// App names the app behind the site (preset app-<id>); OwnLogin says the
+	// app asks for a login itself. Both only inform the security score.
+	App      string `json:"app,omitempty"`
+	OwnLogin bool   `json:"ownLogin,omitempty"`
+	// AdminPaths are admin pages nobody may open through the proxy.
+	AdminPaths *AdminPaths `json:"adminPaths,omitempty"`
 	// Maintenance shows a page instead of the site or while the backend is
 	// down (pages.go); nil = off.
 	Maintenance *Maintenance `json:"maintenance,omitempty"`

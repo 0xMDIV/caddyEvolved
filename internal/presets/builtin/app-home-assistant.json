@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "id": "app-home-assistant",
+  "name": "App: Home Assistant",
+  "description": "Smart home: standard headers, tested WAF profile and health check.",
+  "level": "safe",
+  "risks": "Home Assistant has to trust the proxy: add the address of this server to http → trusted_proxies in its configuration.yaml. The headers forbid the microphone in the browser; for voice control there, switch them off.",
+  "includes": [
+    "waf-profile-home-assistant"
+  ],
+  "app": {
+    "images": [
+      "home-assistant/home-assistant",
+      "homeassistant/home-assistant",
+      "linuxserver/homeassistant"
+    ],
+    "ports": [
+      8123
+    ],
+    "ownLogin": true,
+    "webSocket": true,
+    "match": [
+      "<title>Home Assistant</title>"
+    ]
+  },
+  "site": {
+    "app": "home-assistant",
+    "securityHeaders": "standard",
+    "compress": true,
+    "healthUri": "/manifest.json",
+    "healthInterval": "30s",
+    "healthTimeout": "5s"
+  }
+}

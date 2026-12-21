@@ -9,6 +9,7 @@ import { Badge, ConfirmButton, ErrorBox, PageHead, Spinner, Switch, useAction, u
 import { formatTarget, FormSection, parseTarget, SiteHelp, Target, TargetEditor, TlsPicker, ToggleRow } from "../components/siteform";
 import { PanelTab, SitePanel } from "../components/sitecheck";
 import { MaintenanceFields } from "../components/maintenance";
+import { GRADE_KIND } from "../components/score";
 import { DeletedSites, HistoryPanel } from "../components/history";
 import { IconCertificate, IconExternalLink, IconBarrierBlock, IconHistory, IconStethoscope } from "@tabler/icons-react";
 
@@ -131,6 +132,11 @@ export default function Sites() {
                     </td>
                     <td>
                       <div className="chips">
+                        {list.data?.scores?.[s.id] && (
+                          <button className="link-btn" title={t("score.badge", list.data.scores[s.id])} aria-label={t("score.badge", list.data.scores[s.id])} onClick={() => setPanel({ site: s, tab: "score" })}>
+                            <Badge kind={GRADE_KIND[list.data.scores[s.id].grade]}>{list.data.scores[s.id].grade}</Badge>
+                          </button>
+                        )}
                         <TlsBadge site={s} />
                         {s.maintenance?.enabled && <Badge kind="warn">{t("maintenance.title")}</Badge>}
                         {(() => {
@@ -195,7 +201,7 @@ export default function Sites() {
       </div>
       <DeletedSites key={sites.map((s) => s.id).join()} onRestored={list.reload} />
       {historyOf && <HistoryPanel site={historyOf} onClose={() => setHistoryOf(null)} onRestored={list.reload} />}
-      {panel && <SitePanel site={panel.site} tab={panel.tab} onTab={(tab) => setPanel({ ...panel, tab })} onClose={() => setPanel(null)} />}
+      {panel && <SitePanel site={panel.site} tab={panel.tab} onTab={(tab) => setPanel({ ...panel, tab })} onClose={() => setPanel(null)} onChanged={list.reload} />}
     </>
   );
 }
@@ -668,6 +674,27 @@ function SiteEditor({
                   <span className="hint">{t("site.guardOpen.hint")}</span>
                 </div>
               </details>
+            )}
+            {site.mode === "proxy" && <ToggleRow checked={!!site.ownLogin} onChange={(v) => set("ownLogin", v)} label={t("site.ownLogin.label")} hint={t("site.ownLogin.hint")} />}
+            {site.mode !== "raw" && site.mode !== "redirect" && (
+              <label className="field">
+                {t("site.adminPaths.label")}
+                <ListArea
+                  value={site.adminPaths?.paths ?? []}
+                  onChange={(v) => set("adminPaths", v?.length ? { ...site.adminPaths, paths: v } : null)}
+                  placeholder="/admin*"
+                  rows={2}
+                />
+                <span className="hint">{t("site.adminPaths.hint")}</span>
+              </label>
+            )}
+            {site.adminPaths && (
+              <ToggleRow
+                checked={!!site.adminPaths.allowLan}
+                onChange={(v) => set("adminPaths", { ...site.adminPaths!, allowLan: v })}
+                label={t("site.adminPaths.lan")}
+                hint={t("site.adminPaths.lanHint")}
+              />
             )}
             <label className="field">
               Access List

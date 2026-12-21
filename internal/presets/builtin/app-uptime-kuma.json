@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "id": "app-uptime-kuma",
+  "name": "App: Uptime Kuma",
+  "description": "Monitoring: standard headers, health check, metrics blocked.",
+  "level": "safe",
+  "app": {
+    "images": [
+      "louislam/uptime-kuma"
+    ],
+    "ports": [
+      3001
+    ],
+    "ownLogin": true,
+    "webSocket": true,
+    "match": [
+      "<title>Uptime Kuma</title>"
+    ]
+  },
+  "site": {
+    "app": "uptime-kuma",
+    "securityHeaders": "standard",
+    "compress": true,
+    "healthUri": "/api/entry-page",
+    "healthInterval": "30s",
+    "healthTimeout": "5s",
+    "adminPaths": {
+      "paths": [
+        "/metrics"
+      ]
+    }
+  }
+}

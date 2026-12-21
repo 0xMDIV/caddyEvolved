@@ -160,6 +160,16 @@
       "hint": "caddyEvolved beantwortet Punkt-Dateien und Dateien wie *.sql, *.log, *.key, *.bak auf jeder Site mit 404. Unter den hier eingetragenen Pfaden ist dieser Schutz aufgehoben – für Cloud-Sync, bei dem du solche Dateien selbst ablegst (Nextcloud: /remote.php/dav). Nur Pfade mit mindestens zwei Teilen, nie die ganze Site; deine eigenen Sperrmuster gelten weiter. Die App selbst muss dort eine Anmeldung verlangen.",
       "nextcloud": "Nextcloud-Pfade eintragen",
       "warn": "Schutz aufgehoben unter: "
+    },
+    "ownLogin": {
+      "label": "Die App hat einen eigenen Login",
+      "hint": "Zählt nur für die Sicherheitsbewertung."
+    },
+    "adminPaths": {
+      "label": "Gesperrte Verwaltungsseiten",
+      "hint": "Diese Pfade antworten mit 404, z. B. /admin*. Einer pro Zeile.",
+      "lan": "Aus dem LAN erlauben",
+      "lanHint": "Private Adressen kommen weiter auf diese Seiten."
     }
   },
   "presetText": {
@@ -451,5 +461,68 @@
     "label": "Schlichte Fehlerseiten für alle Sites",
     "hint": "Ersetzt leere Fehlermeldungen von Caddy (403, 404, 429, 502, 503, 504) in der Sprache des Besuchers. Fehlerseiten der Dienste selbst bleiben. Einzelne Sites lassen sich ausnehmen.",
     "siteHint": "Seiten von caddyEvolved, wenn Caddy selbst einen Fehler meldet."
+  },
+  "score": {
+    "tab": "Bewertung",
+    "badge": "Sicherheit: {grade} ({points} von 100)",
+    "intro": "Bewertet wird nur die Einrichtung in caddyEvolved, nicht die App selbst.",
+    "none": "Eine Site mit eigener Konfiguration lässt sich nicht bewerten.",
+    "fix": "Beheben …",
+    "applyFix": "Jetzt anwenden",
+    "fixed": "Behoben und Caddy neu geladen",
+    "build": "Dafür fehlt ein Plugin im Caddy-Binary.",
+    "points": "{points} von {max}",
+    "edit": "In den Site-Einstellungen ändern",
+    "tls": {
+      "title": "HTTPS",
+      "ok": "Verschlüsselt, Server gehärtet.",
+      "partial": "Verschlüsselt. Die Server-Härtung ist aus: Sie begrenzt Header und trennt Verbindungen, die den Server nur offen halten.",
+      "missing": "Nur HTTP: Passwörter und Inhalte gehen lesbar durchs Netz."
+    },
+    "headers": {
+      "title": "Security-Header",
+      "ok": "Gesetzt.",
+      "missing": "Der Browser bekommt keine Schutzregeln, etwa nur HTTPS zu benutzen oder Dateitypen nicht zu raten."
+    },
+    "waf": {
+      "title": "Web Application Firewall",
+      "ok": "Prüft und blockiert.",
+      "partial": "Protokolliert Angriffe nur. Zeigt das WAF-Protokoll keine Fehlalarme, kann sie blockieren.",
+      "missing": "Anfragen werden nicht auf Angriffsmuster geprüft (SQL-Injection, Befehle, Pfad-Tricks)."
+    },
+    "rate-limit": {
+      "title": "Rate Limit",
+      "ok": "Gesetzt.",
+      "missing": "Eine Adresse darf beliebig viele Anfragen stellen, etwa um Passwörter durchzuprobieren."
+    },
+    "origin": {
+      "title": "Nur über das CDN erreichbar",
+      "ok": "Direkte Aufrufe der Server-Adresse werden abgewiesen.",
+      "missing": "Wer die Server-Adresse kennt, kommt am CDN und seinem Schutz vorbei. Nur beheben, wenn die Domain wirklich über das CDN läuft."
+    },
+    "login": {
+      "title": "Anmeldung",
+      "ok": "Ohne Anmeldung oder Freigabe kommt niemand hinein.",
+      "missing": "Nicht bekannt, ob die App nach einer Anmeldung fragt. Entweder eine Access List zuweisen oder in den Site-Einstellungen angeben, dass die App einen eigenen Login hat."
+    },
+    "admin-paths": {
+      "title": "Verwaltungsseiten",
+      "ok": "Gesperrt.",
+      "missing": "Die Verwaltungsseiten dieser App sind aus dem Internet aufrufbar."
+    },
+    "health": {
+      "title": "Health-Check",
+      "ok": "Gesetzt.",
+      "missing": "Ein Ausfall fällt erst auf, wenn ein Besucher einen Fehler sieht."
+    },
+    "wildcard": {
+      "title": "Subdomain nicht öffentlich gelistet",
+      "ok": "Ein Wildcard deckt die Subdomain ab.",
+      "missing": "Das eigene Zertifikat macht die Subdomain in den öffentlichen Certificate-Transparency-Logs sichtbar."
+    },
+    "file-guard": {
+      "title": "Dateischutz teilweise aus",
+      "missing": "Unter den ausgenommenen Pfaden sind auch Dateien wie .env oder *.sql abrufbar."
+    }
   }
 }

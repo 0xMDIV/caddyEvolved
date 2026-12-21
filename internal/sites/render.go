@@ -37,6 +37,8 @@ func (s *Site) Normalize() {
 	if s.SecurityHeaders = strings.ToLower(strings.TrimSpace(s.SecurityHeaders)); s.SecurityHeaders == "off" {
 		s.SecurityHeaders = HeadersOff
 	}
+	s.App = strings.ToLower(strings.TrimSpace(s.App))
+	s.normalizeAdminPaths()
 	s.normalizeMaintenance()
 	s.normalizeUpstreams()
 	s.normalizeSecurity()
@@ -150,6 +152,10 @@ func (s Site) Validate() error {
 		problems = append(problems, "Access-List-ID ungültig")
 	}
 	problems = append(problems, s.Maintenance.validate()...)
+	problems = append(problems, s.AdminPaths.validate()...)
+	if s.App != "" && !reID.MatchString(s.App) {
+		problems = append(problems, "app: id wie vaultwarden")
+	}
 	if !balanced(s.Extra) || !balanced(s.Raw) {
 		problems = append(problems, "geschweifte Klammern in Zusatz/Raw sind nicht ausgeglichen")
 	}
@@ -327,6 +333,7 @@ func RenderWith(s Site, acl *AccessList, opt Options) string {
 	b.WriteString(renderEdgeOnly(s, opt))
 	b.WriteString(renderGuardOpen(opt.GuardExtra, s.GuardOpenPaths))
 	b.WriteString(renderCFAccess(s, opt))
+	b.WriteString(renderAdminPaths(s, opt))
 	b.WriteString(renderMaintenance(s, opt))
 	if s.Cache && opt.cacheOn() && (s.Mode == ModeProxy || s.Mode == ModeStatic) {
 		b.WriteString("\tcache\n")

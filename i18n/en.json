@@ -160,6 +160,16 @@
       "hint": "caddyEvolved normally answers 404 for dot files and files like *.sql, *.log, *.key, *.bak on every site. Below the paths listed here that protection is lifted – for cloud sync where you store such files yourself (Nextcloud: /remote.php/dav). Only paths with at least two parts, never the whole site; your own blocked patterns still apply. The app itself must require a login there.",
       "nextcloud": "Insert Nextcloud paths",
       "warn": "Protection lifted below: "
+    },
+    "ownLogin": {
+      "label": "The app has its own login",
+      "hint": "Only counts for the security score."
+    },
+    "adminPaths": {
+      "label": "Blocked admin pages",
+      "hint": "These paths answer with 404, e.g. /admin*. One per line.",
+      "lan": "Allow from the LAN",
+      "lanHint": "Private addresses can still open these pages."
     }
   },
   "presetText": {
@@ -451,5 +461,68 @@
     "label": "Plain error pages for all sites",
     "hint": "Replaces Caddy's empty error messages (403, 404, 429, 502, 503, 504) in the visitor's language. Error pages of the services themselves stay. Single sites can be left out.",
     "siteHint": "Pages by caddyEvolved when Caddy itself reports an error."
+  },
+  "score": {
+    "tab": "Score",
+    "badge": "Security: {grade} ({points} of 100)",
+    "intro": "This rates only the setup in caddyEvolved, not the app itself.",
+    "none": "A site with its own configuration cannot be rated.",
+    "fix": "Fix …",
+    "applyFix": "Apply now",
+    "fixed": "Fixed and Caddy reloaded",
+    "build": "A plugin is missing in the Caddy binary.",
+    "points": "{points} of {max}",
+    "edit": "Change in the site settings",
+    "tls": {
+      "title": "HTTPS",
+      "ok": "Encrypted, server hardened.",
+      "partial": "Encrypted. Server hardening is off: it limits headers and drops connections that only keep the server busy.",
+      "missing": "HTTP only: passwords and content travel readable."
+    },
+    "headers": {
+      "title": "Security headers",
+      "ok": "Set.",
+      "missing": "The browser gets no protection rules, such as using HTTPS only or not guessing file types."
+    },
+    "waf": {
+      "title": "Web application firewall",
+      "ok": "Inspects and blocks.",
+      "partial": "Only logs attacks. If the WAF log shows no false alarms, it can block.",
+      "missing": "Requests are not checked for attack patterns (SQL injection, commands, path tricks)."
+    },
+    "rate-limit": {
+      "title": "Rate limit",
+      "ok": "Set.",
+      "missing": "One address may send any number of requests, for example to try passwords."
+    },
+    "origin": {
+      "title": "Reachable only through the CDN",
+      "ok": "Direct calls to the server address are refused.",
+      "missing": "Whoever knows the server address gets past the CDN and its protection. Fix this only if the domain really runs through the CDN."
+    },
+    "login": {
+      "title": "Login",
+      "ok": "Nobody gets in without a login or permission.",
+      "missing": "It is not known whether the app asks for a login. Either assign an access list or state in the site settings that the app has its own login."
+    },
+    "admin-paths": {
+      "title": "Admin pages",
+      "ok": "Blocked.",
+      "missing": "The admin pages of this app can be opened from the internet."
+    },
+    "health": {
+      "title": "Health check",
+      "ok": "Set.",
+      "missing": "A failure is only noticed when a visitor sees an error."
+    },
+    "wildcard": {
+      "title": "Subdomain not listed publicly",
+      "ok": "A wildcard covers the subdomain.",
+      "missing": "Its own certificate makes the subdomain visible in the public Certificate Transparency logs."
+    },
+    "file-guard": {
+      "title": "File guard partly off",
+      "missing": "Below the exempted paths, files such as .env or *.sql can be fetched too."
+    }
   }
 }
