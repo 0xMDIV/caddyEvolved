@@ -6,6 +6,7 @@ import { LanguageSelect } from "../App";
 
 export default function Login({ version, onLogin }: { version: VersionInfo | null; onLogin: () => void }) {
   const [password, setPassword] = useState("");
+  const [code, setCode] = useState("");
   const [keep, setKeep] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -16,7 +17,7 @@ export default function Login({ version, onLogin }: { version: VersionInfo | nul
     setBusy(true);
     setError(null);
     try {
-      await api.post("/api/login", { password, keepMeLoggedIn: keep });
+      await api.post("/api/login", { password, keepMeLoggedIn: keep, ...(version?.totp ? { code: code.trim() } : {}) });
       onLogin();
     } catch (err) {
       setError(err);
@@ -43,11 +44,18 @@ export default function Login({ version, onLogin }: { version: VersionInfo | nul
           {t("login.password")}
           <input type="password" autoFocus autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
         </label>
+        {version?.totp && (
+          <label className="field">
+            {t("login.code")}
+            <input className="mono" autoComplete="one-time-code" autoCapitalize="none" spellCheck={false} value={code} onChange={(e) => setCode(e.target.value)} />
+            <span className="small muted">{t("login.codeHint")}</span>
+          </label>
+        )}
         <label className="check">
           <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} /> {t("login.keep")}
         </label>
         <ErrorBox error={error} />
-        <button className="btn primary" type="submit" disabled={busy || !password}>
+        <button className="btn primary" type="submit" disabled={busy || !password || (!!version?.totp && !code.trim())}>
           {busy && <Spinner />} {t("login.submit")}
         </button>
         <div className="row">

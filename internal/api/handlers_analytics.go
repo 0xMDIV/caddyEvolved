@@ -222,6 +222,7 @@ func (s *Server) StartBackground(ctx context.Context) {
 			Summary: "Sites neu geschrieben (Log, Schutzregeln)", Error: errText(err),
 		})
 	}
+	s.syncWebUISite(ctx)
 	go s.autoBackupLoop(ctx)
 	s.startStats(ctx)
 	onEntry := []func(accesslog.Entry){s.metrics.observe, s.lokiObserve, s.defenseObserve}

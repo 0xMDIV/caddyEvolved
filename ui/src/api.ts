@@ -95,6 +95,8 @@ export interface VersionInfo {
   commit?: string;
   api: number;
   setup: boolean;
+  /** Two-factor login is on: the login asks for a code. */
+  totp?: boolean;
   serverTime: string;
   languages?: string[];
   defaultLanguage?: string;

@@ -141,13 +141,24 @@ func clientIP(r *http.Request) string {
 	if err != nil {
 		host = r.RemoteAddr
 	}
-	if isLoopback(host) {
+	if isLoopback(host) || sameMachine(r, host) {
 		if fwd := r.Header.Get("X-Forwarded-For"); fwd != "" {
 			first, _, _ := strings.Cut(fwd, ",")
 			return strings.TrimSpace(first)
 		}
 	}
 	return host
+}
+
+// sameMachine: the peer uses the very address it connected to, as our own
+// caddy does when the UI listens on one fixed address.
+func sameMachine(r *http.Request, peer string) bool {
+	local, ok := r.Context().Value(http.LocalAddrContextKey).(net.Addr)
+	if !ok {
+		return false
+	}
+	host, _, err := net.SplitHostPort(local.String())
+	return err == nil && host == peer
 }
 
 func isLoopback(host string) bool {

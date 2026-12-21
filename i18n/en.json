@@ -16,7 +16,9 @@
     "noPassword": "No UI password set yet. Run {cmd} on the server.",
     "password": "Password",
     "keep": "Stay signed in (30 days)",
-    "submit": "Sign in"
+    "submit": "Sign in",
+    "code": "Code from the authenticator app",
+    "codeHint": "No phone? Enter a recovery code."
   },
   "nav": {
     "label": "Main navigation",
@@ -276,5 +278,45 @@
     "targets": "Keep rules away from single fields",
     "targetsHint": "Rule IDs, and fields such as ARGS:name or REQUEST_HEADERS:x-header.",
     "addTarget": "+ Field exception"
+  },
+  "twoFactor": {
+    "title": "Two-factor login",
+    "help": "Signing in asks for a code from an authenticator app (TOTP) on top of the password. API tokens are not affected.",
+    "setup": "Set up",
+    "enterSecret": "Add this key as a new account in the authenticator app (time-based, 6 digits), then confirm the code it shows:",
+    "openApp": "Open in the authenticator app on this device",
+    "confirm": "Confirm and turn on",
+    "disable": "Turn off",
+    "recoveryTitle": "Recovery codes – store them safely now!",
+    "recoveryHelp": "Each code replaces the app's code once. They are shown only this one time.",
+    "recoverySaved": "Saved, hide",
+    "recoveryLeft": "{count, plural, one {# recovery code left} other {# recovery codes left}}"
+  },
+  "webui": {
+    "title": "WebUI access",
+    "saved": "Saved",
+    "restart": "Takes effect after restarting caddyEvolved:",
+    "bindTitle": "Address",
+    "bind": "Listens on (port {port})",
+    "bindAll": "{addr} – all addresses",
+    "bindLocal": "{addr} – this server only",
+    "bindLockout": "The WebUI will then only be reachable on the server itself (or through an SSH tunnel). Publish it under a host name below first.",
+    "bindContainer": "In a container the published port (docker -p) decides where the WebUI is reachable.",
+    "publishTitle": "Own host name through Caddy",
+    "publishHelp": "Creates a site that is reachable from private networks only. A publicly trusted certificate for a LAN-only name needs the DNS challenge.",
+    "host": "Host name",
+    "certificate": "Certificate",
+    "tlsAuto": "public (ACME)",
+    "tlsInternal": "Caddy's internal CA",
+    "publish": "Publish (LAN only)",
+    "certTitle": "WebUI certificate",
+    "certSelf": "Self-signed.",
+    "certCustom": "Your own certificate – not renewed automatically.",
+    "certFor": "Valid for {names}, until {until}.",
+    "certUpload": "Install your own certificate",
+    "certPem": "Certificate with chain (PEM)",
+    "keyPem": "Private key (PEM)",
+    "certInstall": "Install",
+    "certReset": "Back to self-signed"
   }
 }

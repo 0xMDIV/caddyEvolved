@@ -76,3 +76,24 @@ func TestWebUICustomCert(t *testing.T) {
 		t.Errorf("zurück auf selbstsigniert: %d %v", code, out)
 	}
 }
+
+// The published site must reach the daemon wherever it listens: loopback
+// serves plain HTTP, a fixed address does not answer on 127.0.0.1.
+func TestWebUIUpstreamFollowsBind(t *testing.T) {
+	for _, c := range []struct {
+		bind string
+		addr string
+		tls  bool
+	}{
+		{"0.0.0.0", "127.0.0.1:8484", true},
+		{"::", "127.0.0.1:8484", true},
+		{"127.0.0.1", "127.0.0.1:8484", false},
+		{"192.168.10.28", "192.168.10.28:8484", true},
+	} {
+		s := &Server{Bind: c.bind, Port: 8484}
+		addr, tls := s.webUIUpstream()
+		if addr != c.addr || tls != c.tls {
+			t.Errorf("%s: %s tls=%v, erwartet %s tls=%v", c.bind, addr, tls, c.addr, c.tls)
+		}
+	}
+}

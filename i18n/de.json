@@ -16,7 +16,9 @@
     "noPassword": "Noch kein UI-Passwort gesetzt. Auf dem Server {cmd} ausführen.",
     "password": "Passwort",
     "keep": "Angemeldet bleiben (30 Tage)",
-    "submit": "Anmelden"
+    "submit": "Anmelden",
+    "code": "Code aus der Authenticator-App",
+    "codeHint": "Ohne Handy: einen Wiederherstellungs-Code eingeben."
   },
   "nav": {
     "label": "Hauptnavigation",
@@ -276,5 +278,45 @@
     "targets": "Regeln von einzelnen Feldern fernhalten",
     "targetsHint": "Regel-IDs und Felder wie ARGS:name oder REQUEST_HEADERS:x-header.",
     "addTarget": "+ Feld-Ausnahme"
+  },
+  "twoFactor": {
+    "title": "Zwei-Faktor-Anmeldung",
+    "help": "Die Anmeldung verlangt zusätzlich zum Passwort einen Code aus einer Authenticator-App (TOTP). API-Tokens sind davon nicht betroffen.",
+    "setup": "Einrichten",
+    "enterSecret": "Diesen Schlüssel in der Authenticator-App als neues Konto eintragen (zeitbasiert, 6 Stellen), dann den angezeigten Code bestätigen:",
+    "openApp": "Auf diesem Gerät in der Authenticator-App öffnen",
+    "confirm": "Bestätigen und einschalten",
+    "disable": "Ausschalten",
+    "recoveryTitle": "Wiederherstellungs-Codes – jetzt sicher aufbewahren!",
+    "recoveryHelp": "Jeder Code ersetzt einmal den Code aus der App. Sie werden nur dieses eine Mal angezeigt.",
+    "recoverySaved": "Gespeichert, ausblenden",
+    "recoveryLeft": "{count, plural, one {Noch # Wiederherstellungs-Code} other {Noch # Wiederherstellungs-Codes}}"
+  },
+  "webui": {
+    "title": "WebUI-Zugang",
+    "saved": "Gespeichert",
+    "restart": "Wirksam nach einem Neustart von caddyEvolved:",
+    "bindTitle": "Adresse",
+    "bind": "Lauscht auf (Port {port})",
+    "bindAll": "{addr} – alle Adressen",
+    "bindLocal": "{addr} – nur dieser Server",
+    "bindLockout": "Danach ist die WebUI nur noch auf dem Server selbst (oder per SSH-Tunnel) erreichbar. Vorher unten unter einem Hostnamen veröffentlichen.",
+    "bindContainer": "Im Container bestimmt die Port-Freigabe (docker -p), wo die WebUI erreichbar ist.",
+    "publishTitle": "Eigener Hostname über Caddy",
+    "publishHelp": "Legt eine Site an, die nur aus privaten Netzen erreichbar ist. Ein öffentlich gültiges Zertifikat braucht für einen reinen LAN-Namen die DNS-Challenge.",
+    "host": "Hostname",
+    "certificate": "Certificate",
+    "tlsAuto": "öffentlich (ACME)",
+    "tlsInternal": "interne CA von Caddy",
+    "publish": "Veröffentlichen (nur LAN)",
+    "certTitle": "Zertifikat der WebUI",
+    "certSelf": "Selbstsigniert.",
+    "certCustom": "Eigenes Zertifikat – wird nicht automatisch erneuert.",
+    "certFor": "Gilt für {names}, bis {until}.",
+    "certUpload": "Eigenes Zertifikat einspielen",
+    "certPem": "Certificate mit Kette (PEM)",
+    "keyPem": "Privater Schlüssel (PEM)",
+    "certInstall": "Einspielen",
+    "certReset": "Zurück auf selbstsigniert"
   }
 }

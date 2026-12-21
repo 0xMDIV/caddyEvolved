@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/pem"
@@ -16,6 +17,7 @@ import (
 
 	"caddyevolved/internal/config"
 	"caddyevolved/internal/events"
+	"caddyevolved/internal/platform"
 	"caddyevolved/internal/sites"
 )
 
@@ -60,6 +62,35 @@ func uiBindChoices() []string {
 	return out
 }
 
+// webUIUpstream is where caddy reaches this daemon as it listens now:
+// ListenAndServe speaks TLS only on a routable address.
+func (s *Server) webUIUpstream() (addr string, withTLS bool) {
+	host := s.Bind
+	switch host {
+	case "", "0.0.0.0", "::", "[::]", "localhost":
+		host = "127.0.0.1"
+	}
+	return net.JoinHostPort(host, fmt.Sprint(s.Port)), !s.Insecure && routable(s.Bind)
+}
+
+// syncWebUISite points the published site at the current address after the
+// bind address changed.
+func (s *Server) syncWebUISite(ctx context.Context) {
+	site, err := s.Sites.Get(webUISiteID)
+	if err != nil {
+		return
+	}
+	addr, withTLS := s.webUIUpstream()
+	if slices.Equal(site.Upstreams, []string{addr}) && site.UpstreamTLS == withTLS {
+		return
+	}
+	site.Upstreams, site.UpstreamTLS, site.UpstreamInsecure = []string{addr}, withTLS, withTLS
+	var reloaded bool
+	_, err = s.Sites.Upsert(ctx, site, false, s.siteCommit(&reloaded))
+	s.Events.Record(events.Event{Kind: events.KindConfig, Step: "webui", OK: err == nil, Error: errText(err),
+		Summary: "WebUI-Site auf " + addr + " umgestellt"})
+}
+
 func (s *Server) handleWebUIGet(w http.ResponseWriter, r *http.Request) {
 	st, _ := config.LoadState(s.Paths.StateFile)
 	bind := st.UIBind
@@ -71,6 +102,7 @@ func (s *Server) handleWebUIGet(w http.ResponseWriter, r *http.Request) {
 	out := map[string]any{
 		"bind": bind, "running": s.Bind, "port": s.Port, "choices": uiBindChoices(),
 		"customCert": s.hasCustomCert(), "certNames": subject, "certExpires": until, "tls": !s.Insecure,
+		"container": platform.InContainer(),
 	}
 	if site, err := s.Sites.Get(webUISiteID); err == nil {
 		out["published"] = map[string]any{"host": strings.Join(site.Domains, ", "), "tls": site.TLS, "enabled": site.Enabled}
@@ -88,6 +120,10 @@ func (s *Server) handleWebUIBind(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := decode(r, &in); err != nil {
 		writeErr(w, http.StatusBadRequest, "bad_request", errText(err))
+		return
+	}
+	if platform.InContainer() {
+		writeErr(w, http.StatusConflict, "container", "Im Container bestimmt die Port-Freigabe (docker -p), wo die WebUI erreichbar ist")
 		return
 	}
 	if !slices.Contains(uiBindChoices(), in.Bind) {
@@ -193,8 +229,9 @@ func (s *Server) handleWebUIPublish(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	addr, withTLS := s.webUIUpstream()
 	site := sites.Site{ID: webUISiteID, Domains: []string{in.Host}, Mode: sites.ModeProxy,
-		Upstreams: []string{net.JoinHostPort("127.0.0.1", fmt.Sprint(s.Port))}, UpstreamTLS: !s.Insecure, UpstreamInsecure: !s.Insecure,
+		Upstreams: []string{addr}, UpstreamTLS: withTLS, UpstreamInsecure: withTLS,
 		AccessList: lanOnlyACL, TLS: in.TLS, Enabled: true}
 	_, getErr := s.Sites.Get(webUISiteID)
 	if _, err := s.Sites.Upsert(ctx, site, getErr != nil, s.siteCommit(&reloaded)); err != nil {

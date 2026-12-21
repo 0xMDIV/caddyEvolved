@@ -7,6 +7,7 @@ import { CloudflareCard } from "../components/cloudflaresettings";
 import { StatsCard } from "../components/statssettings";
 import { LanguageCard } from "../components/languagesettings";
 import { CaddyUpdateCard, UpdateCard } from "../components/update";
+import { TwoFactorCard, WebUICard } from "../components/loginsecurity";
 import { AlertsCard } from "../components/alerts";
 import { ObservabilityCard } from "../components/observability";
 
@@ -108,6 +109,8 @@ export default function Settings({ onLogout }: { onLogout: () => void }) {
         <AISettingsCard />
         <CloudflareCard />
         <StatsCard />
+        <TwoFactorCard />
+        <WebUICard />
         <LanguageCard />
       </div>
     </>
