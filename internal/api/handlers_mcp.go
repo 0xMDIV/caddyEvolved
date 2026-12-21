@@ -144,6 +144,9 @@ func (s *Server) handleMCP(w http.ResponseWriter, r *http.Request) {
 			if sess.Scope == "read" && !t.ReadOnly {
 				continue // a read token sees only what it may call
 			}
+			if !areaAllowed(sess.Areas, toolArea(t)) {
+				continue
+			}
 			list = append(list, t.describe())
 		}
 		s.mcpReply(w, http.StatusOK, req.ID, complete(map[string]any{"tools": list}), nil)
@@ -237,6 +240,10 @@ func (s *Server) internalCall(ctx context.Context, r *http.Request, method, path
 		req.Header.Set("Cookie", c)
 		// The user's click on "Ausführen" passed the CSRF gate already.
 		req.Header.Set(HeaderGate, "1")
+	}
+	// Behind caddy the visitor's address is in this header only.
+	if f := r.Header.Values("X-Forwarded-For"); len(f) > 0 {
+		req.Header["X-Forwarded-For"] = f
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-CaddyEvolved-Via", via)

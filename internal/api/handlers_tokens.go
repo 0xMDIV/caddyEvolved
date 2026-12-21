@@ -25,7 +25,7 @@ func (s *Server) handleTokenList(w http.ResponseWriter, r *http.Request) {
 	if !tokenAdmin(w, r) {
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"tokens": s.Auth.ListTokens()})
+	writeJSON(w, http.StatusOK, map[string]any{"tokens": s.Auth.ListTokens(), "areas": auth.Areas})
 }
 
 func (s *Server) handleTokenCreate(w http.ResponseWriter, r *http.Request) {
@@ -36,6 +36,9 @@ func (s *Server) handleTokenCreate(w http.ResponseWriter, r *http.Request) {
 		Name    string `json:"name"`
 		Scope   string `json:"scope"`
 		TTLDays int    `json:"ttlDays"`
+		// Areas and IPs narrow the token; empty means no limit.
+		Areas []string `json:"areas"`
+		IPs   []string `json:"ips"`
 	}
 	if err := decode(r, &req); err != nil {
 		writeErr(w, http.StatusBadRequest, "bad_request", errText(err))
@@ -44,7 +47,7 @@ func (s *Server) handleTokenCreate(w http.ResponseWriter, r *http.Request) {
 	if req.Scope == "" {
 		req.Scope = auth.ScopeRead
 	}
-	plain, t, err := s.Auth.CreateToken(req.Name, req.Scope, time.Duration(req.TTLDays)*24*time.Hour)
+	plain, t, err := s.Auth.CreateToken(auth.TokenSpec{Name: req.Name, Scope: req.Scope, TTL: time.Duration(req.TTLDays) * 24 * time.Hour, Areas: req.Areas, IPs: req.IPs})
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, "bad_token", errText(err))
 		return

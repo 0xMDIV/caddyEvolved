@@ -239,9 +239,13 @@ Token-Verwaltung (die geht nur mit Login-Session).
 
 | Route | Antwort |
 |---|---|
-| `GET /api/tokens` | `{tokens:[{id, name, scope, prefix, created, lastUsed, expires}]}` |
-| `POST /api/tokens` `{name, scope: read\|write, ttlDays: 0 = unbegrenzt}` | 201 `{token: "cev_…" (einmalig), info}` |
+| `GET /api/tokens` | `{tokens:[{id, name, scope, prefix, created, lastUsed, lastIp, expires, areas, ips}], areas}` |
+| `POST /api/tokens` `{name, scope: read\|write, ttlDays: 0 = unbegrenzt, areas: [], ips: []}` | 201 `{token: "cev_…" (einmalig), info}` |
 | `DELETE /api/tokens/{id}` | `{ok}` |
+
+`areas` beschränkt ein Token auf Bereiche (`status sites firewall analytics metrics build system`, leer = alle);
+außerhalb antwortet der Server 403 `token_area`, und `tools/list` (MCP) zeigt nur passende Werkzeuge. `ips` beschränkt die
+Adressen (`lan`, `home`, `192.168.10.*`, CIDR …); hinter Caddy muss **jede** Adresse aus `X-Forwarded-For` passen.
 
 Im Audit Log erscheinen Token-Aufrufe als `actor: "token <name>"`, über MCP als `"token <name> (mcp)"`.
 

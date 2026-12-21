@@ -318,5 +318,20 @@
     "keyPem": "Private key (PEM)",
     "certInstall": "Install",
     "certReset": "Back to self-signed"
+  },
+  "tokens": {
+    "limits": "Limit it (areas, addresses)",
+    "areas": "Only these areas (none ticked = all):",
+    "ips": "Only from these addresses (empty = anywhere)",
+    "onlyFrom": "only from {list}",
+    "area": {
+      "status": "Status",
+      "sites": "Sites & access lists",
+      "firewall": "Firewall",
+      "analytics": "Analytics & logs",
+      "metrics": "Prometheus metrics",
+      "build": "Plugins & build",
+      "system": "System & global options"
+    }
   }
 }

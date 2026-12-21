@@ -1,6 +1,11 @@
 import { FormEvent, useState } from "react";
 import { api, ApiError, ApiTokenInfo, fmtTime, TokenCreated, TokenScope } from "../api";
+import { useT } from "../i18n";
+import { IPNotationHelp, IPPreview } from "./ipspec";
 import { Badge, ConfirmButton, CopyBlock, ErrorBox, Spinner, useAction, useLoad } from "./ui";
+
+/** Areas a token can be limited to (server: internal/auth/tokens.go). */
+const AREAS = ["status", "sites", "firewall", "analytics", "metrics", "build", "system"];
 
 const TTL_OPTIONS = [
   { days: 0, label: "nie" },
@@ -46,6 +51,10 @@ export function CreateTokenForm({
   const [name, setName] = useState(defaultName);
   const [scope, setScope] = useState<TokenScope>(defaultScope);
   const [ttl, setTtl] = useState(0);
+  const [areas, setAreas] = useState<string[]>([]);
+  const [ipText, setIpText] = useState("");
+  const { t: tx } = useT();
+  const ips = ipText.split(/[\s,;]+/).filter(Boolean);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<unknown>(null);
 
@@ -54,7 +63,7 @@ export function CreateTokenForm({
     setBusy(true);
     setErr(null);
     try {
-      const t = await api.post<TokenCreated>("/api/tokens", { name: name.trim(), scope, ttlDays: ttl });
+      const t = await api.post<TokenCreated>("/api/tokens", { name: name.trim(), scope, ttlDays: ttl, areas, ips });
       onCreated(t);
       setName(defaultName);
     } catch (e) {
@@ -89,7 +98,31 @@ export function CreateTokenForm({
           </select>
         </label>
       </div>
-      {scope === "write" && (
+      <details>
+        <summary>
+          {tx("tokens.limits")}
+          {(areas.length > 0 || ips.length > 0) && <span className="muted"> – {[...areas.map((a) => tx("tokens.area." + a)), ...ips].join(", ")}</span>}
+        </summary>
+        <div className="stack" style={{ marginTop: 8, gap: 10 }}>
+          <div className="stack" style={{ gap: 4 }}>
+            <span className="small">{tx("tokens.areas")}</span>
+            <div className="row" style={{ flexWrap: "wrap", gap: 12 }}>
+              {AREAS.map((a) => (
+                <label key={a} className="check">
+                  <input type="checkbox" checked={areas.includes(a)} onChange={(e) => setAreas(e.target.checked ? [...areas, a] : areas.filter((x) => x !== a))} /> {tx("tokens.area." + a)}
+                </label>
+              ))}
+            </div>
+          </div>
+          <label className="field">
+            {tx("tokens.ips")}
+            <input className="mono" value={ipText} placeholder="lan, home, 192.168.10.*" onChange={(e) => setIpText(e.target.value)} />
+            <IPNotationHelp />
+          </label>
+          <IPPreview entries={ips} />
+        </div>
+      </details>
+      {scope === "write" && (areas.length === 0 || areas.includes("sites") || areas.includes("system")) && (
         <div className="alert warn small">Ein Schreib-Token darf Sites, Access Lists und die Caddy-Binary ändern. Nur vergeben, wenn nötig.</div>
       )}
       <TokenError error={err} />
@@ -112,6 +145,7 @@ export function TokenCard() {
   const tokens = useLoad(() => api.get<{ tokens: ApiTokenInfo[] | null }>("/api/tokens"));
   const [created, setCreated] = useState<TokenCreated | null>(null);
   const { busy, run } = useAction();
+  const { t: tx } = useT();
 
   async function revoke(id: string) {
     const r = await run(`revoke-${id}`, () => api.del(`/api/tokens/${encodeURIComponent(id)}`), "Token widerrufen");
@@ -155,13 +189,19 @@ export function TokenCard() {
                 const expired = !!t.expires && new Date(t.expires).getTime() < Date.now();
                 return (
                   <tr key={t.id}>
-                    <td>{t.name}</td>
+                    <td>
+                      {t.name}
+                      {t.ips && <div className="small muted">{tx("tokens.onlyFrom", { list: t.ips.join(", ") })}</div>}
+                    </td>
                     <td>
                       <ScopeBadge scope={t.scope} />
+                      {t.areas && <div className="small muted">{t.areas.map((a) => tx("tokens.area." + a)).join(", ")}</div>}
                     </td>
                     <td className="mono small">{t.prefix}…</td>
                     <td className="small">{fmtTime(t.created)}</td>
-                    <td className="small">{t.lastUsed ? fmtTime(t.lastUsed) : "nie"}</td>
+                    <td className="small">{t.lastUsed ? fmtTime(t.lastUsed) : "nie"}
+                      {t.lastIp && <div className="mono muted">{t.lastIp}</div>}
+                    </td>
                     <td className="small">{t.expires ? expired ? <Badge kind="err">abgelaufen</Badge> : fmtTime(t.expires) : "nie"}</td>
                     <td style={{ textAlign: "right" }}>
                       <ConfirmButton onConfirm={() => revoke(t.id)} disabled={busy === `revoke-${t.id}`} confirmText="Widerrufen?">

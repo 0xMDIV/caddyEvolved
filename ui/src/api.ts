@@ -767,6 +767,11 @@ export interface ApiTokenInfo {
   prefix: string;
   created: string;
   lastUsed?: string;
+  lastIp?: string;
+  /** Areas of the API it is limited to; missing = all. */
+  areas?: string[];
+  /** Addresses it may be used from (IP notation); missing = any. */
+  ips?: string[];
   expires?: string;
 }
 

@@ -318,5 +318,20 @@
     "keyPem": "Privater Schlüssel (PEM)",
     "certInstall": "Einspielen",
     "certReset": "Zurück auf selbstsigniert"
+  },
+  "tokens": {
+    "limits": "Einschränken (Bereiche, Adressen)",
+    "areas": "Nur diese Bereiche (nichts angehakt = alle):",
+    "ips": "Nur von diesen Adressen (leer = überall)",
+    "onlyFrom": "nur von {list}",
+    "area": {
+      "status": "Status",
+      "sites": "Sites & Access Lists",
+      "firewall": "Firewall",
+      "analytics": "Analytics & Logs",
+      "metrics": "Prometheus-Metriken",
+      "build": "Plugins & Build",
+      "system": "System & globale Optionen"
+    }
   }
 }

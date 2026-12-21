@@ -98,6 +98,8 @@ type Server struct {
 	update     updateState
 	latestMods moduleLatestCache
 
+	tokenRefused sync.Map // token id -> last record of a forbidden address
+
 	mux *http.ServeMux
 	srv *http.Server
 }
