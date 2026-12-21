@@ -8,6 +8,7 @@ import { StatsCard } from "../components/statssettings";
 import { LanguageCard } from "../components/languagesettings";
 import { CaddyUpdateCard, UpdateCard } from "../components/update";
 import { TwoFactorCard, WebUICard } from "../components/loginsecurity";
+import { GlobalHistoryCard } from "../components/history";
 import { AlertsCard } from "../components/alerts";
 import { ObservabilityCard } from "../components/observability";
 
@@ -112,6 +113,7 @@ export default function Settings({ onLogout }: { onLogout: () => void }) {
         <TwoFactorCard />
         <WebUICard />
         <LanguageCard />
+        <GlobalHistoryCard />
       </div>
     </>
   );

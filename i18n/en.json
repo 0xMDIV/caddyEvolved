@@ -333,5 +333,28 @@
       "build": "Plugins & build",
       "system": "System & global options"
     }
+  },
+  "history": {
+    "title": "History",
+    "empty": "No saved versions yet. From the next change on, every one is listed here.",
+    "current": "current",
+    "show": "View change",
+    "settings": "Settings",
+    "noChange": "No differences.",
+    "restore": "Go back…",
+    "restoreHint": "This is what would change compared to now:",
+    "restoreNow": "Go back to this version",
+    "restored": "Version restored",
+    "keep": "The last {count} versions are kept.",
+    "globalTitle": "History of the global options and firewall rules",
+    "globalHelp": "Going back affects all global options together, including the firewall rules. The preview shows what changes first.",
+    "deletedSites": "{count, plural, one {# deleted site} other {# deleted sites}}",
+    "bringBack": "Bring back",
+    "action": {
+      "before": "starting point",
+      "created": "created",
+      "changed": "changed",
+      "deleted": "deleted"
+    }
   }
 }

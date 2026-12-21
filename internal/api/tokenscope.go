@@ -31,6 +31,7 @@ var areaPaths = []struct{ prefix, area string }{
 	{"/api/access-lists", auth.AreaSites},
 	{"/api/certificates", auth.AreaSites},
 	{"/api/import", auth.AreaSites},
+	{"/api/history", auth.AreaSites},
 
 	{"/api/firewall", auth.AreaFirewall},
 	{"/api/protect", auth.AreaFirewall},

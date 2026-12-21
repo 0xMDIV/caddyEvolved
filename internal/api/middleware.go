@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"caddyevolved/internal/auth"
+	"caddyevolved/internal/history"
 )
 
 // sessionCookie is the only credential the browser keeps.
@@ -90,7 +91,7 @@ func (s *Server) auth(next http.HandlerFunc) http.HandlerFunc {
 		if !tokenAreaOK(w, r, sess) {
 			return
 		}
-		r = r.WithContext(context.WithValue(r.Context(), sessionCtxKey, sess))
+		r = r.WithContext(history.WithActor(context.WithValue(r.Context(), sessionCtxKey, sess), actorOf(r, sess)))
 		if !sess.Bearer {
 			// Whoever works in the WebUI must not lock themselves out.
 			s.NeverBan.SeenWebUI(clientIP(r))

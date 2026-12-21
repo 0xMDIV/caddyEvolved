@@ -399,3 +399,16 @@ vorigen. Es gibt keine Route zum Ändern oder Löschen.
 |---|---|
 | `GET /api/ai/audit?offset&limit&chat` | `{entries[], total, ok, brokenAt, sizeBytes}` neueste zuerst; `ok:false` mit der Nummer des ersten Eintrags, der nicht zur Kette passt |
 | `GET /api/ai/audit/export` | alle Dateien als JSONL-Download |
+
+## Änderungsverlauf
+
+Jede gespeicherte Version einer Site und der globalen Optionen (je 100) liegt unter `<state>/history/*.jsonl` (0600).
+
+| Endpunkt | Antwort |
+|---|---|
+| `GET /api/sites/{id}/history`, `GET /api/global/history` | `{versions:[{id, at, actor, action: before\|created\|changed\|deleted, current}], keep}` |
+| `GET …/history/{version}?against=prev\|now` | `{changes:[{file, diff}]}` – was die Version geändert hat bzw. was ein Zurücksetzen jetzt ändern würde |
+| `POST …/history/{version}/restore` | speichert die Version erneut (Prüfung + Reload wie jede Änderung) |
+| `GET /api/history/deleted` | gelöschte Sites, die sich über `restore` zurückholen lassen |
+
+MCP: `get_history`, `restore_version`.

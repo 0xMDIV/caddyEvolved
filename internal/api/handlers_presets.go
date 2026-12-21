@@ -300,6 +300,9 @@ func (s *Server) commitPresetConfig(ctx context.Context, g *sites.Global, replac
 		return false, err
 	}
 	s.Events.Record(events.Event{Kind: events.KindConfig, Step: "preset", OK: true, Summary: summary})
+	if g != nil {
+		s.recordGlobalChange(ctx, prev, *g)
+	}
 	return reloaded, nil
 }
 

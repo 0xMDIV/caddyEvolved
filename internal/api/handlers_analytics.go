@@ -167,6 +167,18 @@ func (s *Server) audit(w http.ResponseWriter, r *http.Request, sess Session, nex
 	rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
 	start := time.Now()
 	next(rec, r)
+	s.Events.Record(events.Event{
+		Kind: events.KindAudit, Step: r.Method + " " + r.URL.Path, OK: rec.status < 400,
+		Summary: fmt.Sprintf("%s %s → %d", r.Method, r.URL.Path, rec.status),
+		Meta: map[string]any{
+			"method": r.Method, "path": r.URL.Path, "status": rec.status,
+			"remote": clientIP(r), "actor": actorOf(r, sess), "ms": time.Since(start).Milliseconds(),
+		},
+	})
+}
+
+// actorOf names who acts, for the audit log and the change history.
+func actorOf(r *http.Request, sess Session) string {
 	actor := "session " + shortID(sess.ID)
 	switch {
 	case sess.Agent:
@@ -182,14 +194,7 @@ func (s *Server) audit(w http.ResponseWriter, r *http.Request, sess Session, nex
 		// An AI proposal the user of this session approved.
 		actor = "ai (chat " + r.Header.Get("X-CaddyEvolved-Chat") + ", " + actor + ")"
 	}
-	s.Events.Record(events.Event{
-		Kind: events.KindAudit, Step: r.Method + " " + r.URL.Path, OK: rec.status < 400,
-		Summary: fmt.Sprintf("%s %s → %d", r.Method, r.URL.Path, rec.status),
-		Meta: map[string]any{
-			"method": r.Method, "path": r.URL.Path, "status": rec.status,
-			"remote": clientIP(r), "actor": actor, "ms": time.Since(start).Milliseconds(),
-		},
-	})
+	return actor
 }
 
 func shortID(id string) string {

@@ -388,6 +388,13 @@ func argString(args map[string]any, key string) string {
 	return ""
 }
 
+func historyPath(args map[string]any) string {
+	if id := argString(args, "id"); id != "" {
+		return "/api/sites/" + url.PathEscape(id) + "/history"
+	}
+	return "/api/global/history"
+}
+
 func needID(args map[string]any) (string, error) {
 	id := argString(args, "id")
 	if id == "" {
@@ -458,6 +465,26 @@ var mcpTools = []mcpTool{
 		Request: func(a map[string]any) (string, string, any, error) {
 			id, err := needID(a)
 			return http.MethodDelete, "/api/sites/" + id, nil, err
+		}},
+	{Name: "get_history", ReadOnly: true, Description: "Saved versions of a site (id) or, without id, of the global options: when, by whom, newest first. With version: the diff of what that version changed.",
+		Schema: obj(map[string]any{"id": str("site id; empty = global options"), "version": str("version id from the list")}),
+		Request: func(a map[string]any) (string, string, any, error) {
+			path := historyPath(a)
+			if v := argString(a, "version"); v != "" {
+				path += "/" + url.PathEscape(v)
+			}
+			return http.MethodGet, path, nil, nil
+		}},
+	{Name: "restore_version", Description: "Put a site (id) or, without id, the global options back to a saved version from get_history. Ask the user first.",
+		Schema: obj(map[string]any{"id": str("site id; empty = global options"), "version": str("version id")}, "version"),
+		RiskFor: func(a map[string]any) string {
+			if argString(a, "id") == "" {
+				return RiskNever // includes the firewall and trusted proxies
+			}
+			return RiskWrite
+		},
+		Request: func(a map[string]any) (string, string, any, error) {
+			return http.MethodPost, historyPath(a) + "/" + url.PathEscape(argString(a, "version")) + "/restore", nil, nil
 		}},
 	{Name: "list_access_lists", ReadOnly: true, Description: "Access lists (IP allow/deny, countries, basic-auth users) and which sites use them.",
 		Request: get("/api/access-lists")},

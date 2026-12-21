@@ -333,5 +333,28 @@
       "build": "Plugins & Build",
       "system": "System & globale Optionen"
     }
+  },
+  "history": {
+    "title": "Verlauf",
+    "empty": "Noch keine gespeicherten Versionen. Ab der nächsten Änderung steht hier jede.",
+    "current": "aktuell",
+    "show": "Änderung ansehen",
+    "settings": "Einstellungen",
+    "noChange": "Keine Unterschiede.",
+    "restore": "Zurücksetzen…",
+    "restoreHint": "Das würde sich gegenüber jetzt ändern:",
+    "restoreNow": "Auf diese Version zurück",
+    "restored": "Version wiederhergestellt",
+    "keep": "Die letzten {count} Versionen bleiben erhalten.",
+    "globalTitle": "Verlauf der globalen Optionen und Firewall-Regeln",
+    "globalHelp": "Zurücksetzen betrifft alle globalen Optionen zusammen, auch die Firewall-Regeln. Die Vorschau zeigt vorher, was sich ändert.",
+    "deletedSites": "{count, plural, one {# gelöschte Site} other {# gelöschte Sites}}",
+    "bringBack": "Wiederherstellen",
+    "action": {
+      "before": "Ausgangsstand",
+      "created": "angelegt",
+      "changed": "geändert",
+      "deleted": "gelöscht"
+    }
   }
 }

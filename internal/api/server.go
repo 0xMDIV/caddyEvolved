@@ -31,6 +31,7 @@ import (
 	"caddyevolved/internal/daystats"
 	"caddyevolved/internal/events"
 	"caddyevolved/internal/geo"
+	"caddyevolved/internal/history"
 	"caddyevolved/internal/neverban"
 	"caddyevolved/internal/sites"
 	"caddyevolved/internal/supervisor"
@@ -64,6 +65,8 @@ type Server struct {
 	AIAudit *aiaudit.Log
 	// AIChats keeps the conversations of the AI chat.
 	AIChats *ai.Store
+	// History keeps every version of the sites and global options.
+	History *history.Store
 	// Backends is the backend watch of the proxy sites.
 	Backends *backendWatch
 	// alarm forwards notable state changes (backend down …) to the
@@ -145,6 +148,10 @@ func New(s *Server) *Server {
 	if s.Sites == nil {
 		s.Sites = sites.New(s.Paths.SitesFile, s.Paths.SitesDir, s.Paths.Caddyfile)
 	}
+	if s.History == nil {
+		s.History = history.Open(filepath.Join(s.Paths.StateDir, "history"))
+	}
+	s.Sites.OnChange(s.recordSiteChanges)
 	if s.Builder == nil {
 		b, err := builder.New(builder.Config{
 			Dir: s.Paths.StateDir, CaddyBin: s.Paths.CaddyBin,
@@ -345,6 +352,13 @@ func (s *Server) routes() *http.ServeMux {
 	m.HandleFunc("POST /api/sites/{id}/enabled", s.auth(s.handleSiteEnabled))
 	m.HandleFunc("POST /api/sites/{id}/test", s.auth(s.handleSiteTest))
 	m.HandleFunc("GET /api/sites/{id}/certificate", s.auth(s.handleSiteCertificate))
+
+	m.HandleFunc("GET /api/history/deleted", s.auth(s.handleHistoryDeleted))
+	for _, base := range []string{"/api/sites/{id}/history", "/api/global/history"} {
+		m.HandleFunc("GET "+base, s.auth(s.handleHistoryList))
+		m.HandleFunc("GET "+base+"/{version}", s.auth(s.handleHistoryGet))
+		m.HandleFunc("POST "+base+"/{version}/restore", s.auth(s.handleHistoryRestore))
+	}
 
 	m.HandleFunc("GET /api/caddyfile", s.auth(s.handleCaddyfileGet))
 	m.HandleFunc("PUT /api/caddyfile", s.auth(s.handleCaddyfileSave))
