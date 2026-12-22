@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "id": "waf-profile-plex",
+  "name": "WAF profile: Plex",
+  "description": "Allows PUT and DELETE and keeps rules 932370 and 942430 away from X-Plex-Client-Profile-Extra, whose codec lists look like commands.",
+  "level": "safe",
+  "risks": "Replaces the methods, content types and exceptions of the site's WAF with the profile's; your own rule exclusions stay. Switches the WAF on.",
+  "wafProfile": "plex",
+  "site": {
+    "waf": {
+      "enabled": true,
+      "profile": "plex",
+      "methods": [
+        "GET",
+        "HEAD",
+        "POST",
+        "OPTIONS",
+        "PUT",
+        "DELETE"
+      ],
+      "targetExcludes": [
+        {
+          "ids": [
+            932370,
+            942430
+          ],
+          "targets": [
+            "REQUEST_HEADERS:x-plex-client-profile-extra",
+            "ARGS:X-Plex-Client-Profile-Extra"
+          ]
+        }
+      ]
+    }
+  }
+}

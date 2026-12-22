@@ -64,6 +64,9 @@ func vaultwardenE2E(t *testing.T, bin string) {
 	port := freePort(t)
 	opt := goldenOptions()
 	opt.Global.Firewall.BlockCountries = nil
+	// With the user-agent blocks on, the Bitwarden apps must still pass.
+	opt.Global.Firewall.BlockScannerAgents = true
+	opt.Global.Firewall.BlockAICrawlerAgents = true
 	opt.Caps.Geo = false
 	opt.AccessLog = filepath.Join(dir, "access.log")
 	opt.FirewallPath = filepath.Join(dir, "firewall.caddy")
@@ -129,8 +132,8 @@ func vaultwardenE2E(t *testing.T, bin string) {
 	}
 	login := url.Values{
 		"grant_type": {"password"}, "username": {"user@example.com"},
-		"password":  {"Zm9vYmFyYmF6cXV4K2hhc2gvbWFzdGVyPT0rL2FiYw=="}, // master password hash, base64
-		"scope":     {"api offline_access"}, "client_id": {"mobile"}, "deviceType": {"0"},
+		"password": {"Zm9vYmFyYmF6cXV4K2hhc2gvbWFzdGVyPT0rL2FiYw=="}, // master password hash, base64
+		"scope":    {"api offline_access"}, "client_id": {"mobile"}, "deviceType": {"0"},
 		"deviceIdentifier": {"6b1c1a2e-7f5c-4c9a-9a1e-0f2b7c3d4e5f"}, "deviceName": {"Pixel 8"},
 	}.Encode()
 	// Every field is client-side encrypted: "2.<iv>|<ciphertext>|<mac>" in base64.
@@ -186,6 +189,19 @@ func vaultwardenE2E(t *testing.T, bin string) {
 		t.Errorf("WebSocket /notifications/hub: %q, erwartet 101", strings.TrimSpace(status))
 	}
 
+	for ua, want := range map[string]int{"sqlmap/1.8#stable (https://sqlmap.org)": 403, "Mozilla/5.0 (compatible; GPTBot/1.2)": 403} {
+		req, _ := http.NewRequest("GET", base+"/api/config", nil)
+		req.Host = "vault.example.com"
+		req.Header.Set("User-Agent", ua)
+		resp, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != want {
+			t.Errorf("User-Agent %q: %d, erwartet %d", ua, resp.StatusCode, want)
+		}
+	}
 	refused := []struct{ method, path, why string }{
 		{"PROPFIND", "/", "Methode nicht erlaubt"},
 		{"GET", "/api/config?id=1'%20OR%20'1'='1", "SQL-Injection"},

@@ -5,6 +5,7 @@ import { TokenCard } from "../components/tokens";
 import { AISettingsCard } from "../components/aisettings";
 import { CloudflareCard } from "../components/cloudflaresettings";
 import { StatsCard } from "../components/statssettings";
+import { LanguageCard } from "../components/languagesettings";
 import { CaddyUpdateCard, UpdateCard } from "../components/update";
 
 export default function Settings({ onLogout }: { onLogout: () => void }) {
@@ -103,6 +104,7 @@ export default function Settings({ onLogout }: { onLogout: () => void }) {
         <AISettingsCard />
         <CloudflareCard />
         <StatsCard />
+        <LanguageCard />
       </div>
     </>
   );

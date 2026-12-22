@@ -534,3 +534,24 @@ table.compact th, table.compact td { padding: 6px 8px; }
   .ai-fab { right: 14px; bottom: 14px; }
 }
 .toast-host { bottom: 84px; } /* above the AI chat button */
+
+.err-text {
+  color: var(--danger);
+}
+
+pre.diff {
+  font-size: 12px;
+  max-height: 420px;
+  overflow: auto;
+}
+.diff-add {
+  color: var(--ok, #16a34a);
+  background: rgba(22, 163, 74, 0.08);
+}
+.diff-del {
+  color: var(--danger);
+  background: rgba(220, 38, 38, 0.08);
+}
+.diff-hunk {
+  color: var(--muted, #6b7280);
+}

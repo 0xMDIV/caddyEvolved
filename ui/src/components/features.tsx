@@ -14,6 +14,61 @@ import {
   WAF_GROUPS,
 } from "../api";
 import { Switch } from "./ui";
+import { hasKey, useT } from "../i18n";
+
+interface WafProfilePreset {
+  id: string;
+  name: string;
+  description: string;
+  source: string;
+  wafProfile?: string;
+  site?: { waf?: Partial<SiteWaf> };
+}
+
+/** applyWafProfile merges a profile's WAF patch (RFC 7396: null removes). */
+export function applyWafProfile(v: SiteWaf, patch: Partial<SiteWaf>): SiteWaf {
+  const out: Record<string, unknown> = { ...v };
+  for (const [k, val] of Object.entries(patch)) {
+    if (val === null) delete out[k];
+    else out[k] = val;
+  }
+  return out as unknown as SiteWaf;
+}
+
+/** WafProfilePicker offers the WAF profiles shipped as presets. */
+function WafProfilePicker({ v, onChange }: { v: SiteWaf; onChange: (v: SiteWaf) => void }) {
+  const { t } = useT();
+  const [list, setList] = useState<WafProfilePreset[]>([]);
+  useEffect(() => {
+    api
+      .get<{ presets: WafProfilePreset[] }>("/api/presets")
+      .then((r) => setList((r.presets ?? []).filter((p) => p.wafProfile)))
+      .catch(() => setList([]));
+  }, []);
+  const txt = (p: WafProfilePreset, f: "name" | "description") => (p.source === "builtin" && hasKey(`presetText.${p.id}.${f}`) ? t(`presetText.${p.id}.${f}`) : p[f]);
+  const current = list.find((p) => p.wafProfile === v.profile);
+  if (list.length === 0) return null;
+  return (
+    <label className="field full">
+      {t("wafProfile.label")}
+      <select
+        value={v.profile ?? ""}
+        onChange={(e) => {
+          const p = list.find((x) => x.wafProfile === e.target.value);
+          onChange(p?.site?.waf ? applyWafProfile(v, { ...p.site.waf, enabled: v.enabled }) : { ...v, profile: undefined });
+        }}
+      >
+        <option value="">{t("wafProfile.generic")}</option>
+        {list.map((p) => (
+          <option key={p.id} value={p.wafProfile}>
+            {txt(p, "name")}
+          </option>
+        ))}
+      </select>
+      <span className="hint">{current ? txt(current, "description") : t("wafProfile.hint")}</span>
+    </label>
+  );
+}
 
 /** Plugin ids whose site-level sections the UI offers. */
 export const FEATURE_PLUGINS = { waf: "coraza", defender: "caddy-defender", rateLimit: "caddy-ratelimit" } as const;
@@ -65,11 +120,14 @@ export function ListArea({
   onChange,
   placeholder,
   rows = 2,
+  lines = false,
 }: {
   value?: string[];
   onChange: (v: string[]) => void;
   placeholder?: string;
   rows?: number;
+  /** One entry per line; spaces stay inside an entry. */
+  lines?: boolean;
 }) {
   const [text, setText] = useState((value ?? []).join("\n"));
   return (
@@ -81,7 +139,7 @@ export function ListArea({
       spellCheck={false}
       onChange={(e) => {
         setText(e.target.value);
-        onChange(splitList(e.target.value));
+        onChange(lines ? e.target.value.split("\n").map((l) => l.trim()).filter(Boolean) : splitList(e.target.value));
       }}
     />
   );
@@ -150,6 +208,7 @@ export function WafFields({ value, onChange }: { value?: SiteWaf; onChange: (v: 
 
 /** Every Coraza/CRS option the site can set. */
 function WafTuning({ v, onChange }: { v: SiteWaf; onChange: (v: SiteWaf) => void }) {
+  const { t } = useT();
   const set = <K extends keyof SiteWaf>(k: K, val: SiteWaf[K]) => onChange({ ...v, [k]: val });
   const methods = v.methods && v.methods.length > 0 ? v.methods : CRS_METHODS;
   const toggleMethod = (m: string, on: boolean) => {
@@ -160,8 +219,10 @@ function WafTuning({ v, onChange }: { v: SiteWaf; onChange: (v: SiteWaf) => void
   const off = new Set(v.groupsOff ?? []);
   const toggleGroup = (k: string, on: boolean) => set("groupsOff", WAF_GROUPS.map((g) => g.key).filter((g) => (g === k ? !on : off.has(g))));
   const pe = v.pathExcludes ?? [];
+  const te = v.targetExcludes ?? [];
   return (
     <>
+      <WafProfilePicker v={v} onChange={onChange} />
       <Section title="Strenge & Schwellwerte">
         <label className="field">
           Paranoia-Level (blockieren)
@@ -281,6 +342,27 @@ function WafTuning({ v, onChange }: { v: SiteWaf; onChange: (v: SiteWaf) => void
           <button type="button" className="btn sm" style={{ alignSelf: "flex-start" }} onClick={() => set("pathExcludes", [...pe, { path: "", ids: [] }])}>
             + Pfad-Ausnahme
           </button>
+        </div>
+        <label className="field">
+          {t("wafProfile.noBody")}
+          <ListArea value={v.noBodyPaths} onChange={(x) => set("noBodyPaths", x)} placeholder={"/api/assets\n/remote.php/dav"} />
+          <span className="hint">{t("wafProfile.noBodyHint")}</span>
+        </label>
+        <div className="field">
+          {t("wafProfile.targets")}
+          {te.map((x, i) => (
+            <div key={i} className="inline-fields">
+              <IdInput value={x.ids} onChange={(ids) => set("targetExcludes", te.map((y, j) => (j === i ? { ...y, ids } : y)))} placeholder="932370" />
+              <ListArea value={x.targets} onChange={(targets) => set("targetExcludes", te.map((y, j) => (j === i ? { ...y, targets } : y)))} rows={1} placeholder="REQUEST_HEADERS:x-plex-client-profile-extra" />
+              <button type="button" className="btn sm" onClick={() => set("targetExcludes", te.filter((_, j) => j !== i))}>
+                ✕
+              </button>
+            </div>
+          ))}
+          <button type="button" className="btn sm" style={{ alignSelf: "flex-start" }} onClick={() => set("targetExcludes", [...te, { ids: [], targets: [] }])}>
+            {t("wafProfile.addTarget")}
+          </button>
+          <span className="hint">{t("wafProfile.targetsHint")}</span>
         </div>
       </Section>
 

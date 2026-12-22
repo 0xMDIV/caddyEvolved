@@ -22,12 +22,13 @@ import (
 	"caddyevolved/internal/auth"
 	"caddyevolved/internal/autoban"
 	"caddyevolved/internal/builder"
-	"caddyevolved/internal/daystats"
 	"caddyevolved/internal/caddyctl"
 	"caddyevolved/internal/cmdx"
 	"caddyevolved/internal/config"
+	"caddyevolved/internal/daystats"
 	"caddyevolved/internal/events"
 	"caddyevolved/internal/geo"
+	"caddyevolved/internal/neverban"
 	"caddyevolved/internal/sites"
 	"caddyevolved/internal/supervisor"
 	"caddyevolved/internal/sysstat"
@@ -52,7 +53,10 @@ type Server struct {
 	Bans *autoban.Store
 	// Stats keeps per-day statistics beyond the log rotation (90d–360d).
 	Stats *daystats.Store
-	Geo  *geo.Resolver
+	// NeverBan protects the server, home, LAN and sessions from every block;
+	// nil (tests) protects nothing beyond the private ranges.
+	NeverBan *neverban.Guard
+	Geo      *geo.Resolver
 	// AIAudit is the append-only protocol of the AI chat.
 	AIAudit *aiaudit.Log
 	// AIChats keeps the conversations of the AI chat.
@@ -230,6 +234,14 @@ func (s *Server) routes() *http.ServeMux {
 	m.HandleFunc("GET /api/firewall/log", s.auth(s.handleFirewallLog))
 	m.HandleFunc("GET /api/firewall/overview", s.auth(s.handleBlockedOverview))
 	m.HandleFunc("POST /api/firewall/bans/clear", s.auth(s.handleAutobanClear))
+	m.HandleFunc("GET /api/firewall/neverban", s.auth(s.handleNeverBan))
+	m.HandleFunc("GET /api/firewall/waf-audit", s.auth(s.handleWAFAudit))
+	m.HandleFunc("GET /api/presets", s.auth(s.handlePresetsList))
+	m.HandleFunc("POST /api/presets/{id}/preview", s.auth(s.handlePresetPreview))
+	m.HandleFunc("POST /api/presets/{id}/apply", s.auth(s.handlePresetApply))
+	m.HandleFunc("GET /api/presets/applied", s.auth(s.handlePresetsApplied))
+	m.HandleFunc("POST /api/presets/applied/{id}/undo", s.auth(s.handlePresetUndo))
+	m.HandleFunc("GET /api/ipspec/resolve", s.auth(s.handleIPSpecResolve))
 
 	m.HandleFunc("POST /api/service/{action}", s.auth(s.handleService))
 
@@ -277,6 +289,8 @@ func (s *Server) routes() *http.ServeMux {
 	m.HandleFunc("GET /api/analytics", s.auth(s.handleAnalytics))
 	m.HandleFunc("GET /api/analytics/recent", s.auth(s.handleAnalyticsRecent))
 	m.HandleFunc("GET /api/stats/settings", s.auth(s.handleStatsSettings))
+	m.HandleFunc("GET /api/ui/prefs", s.auth(s.handleUIPrefs))
+	m.HandleFunc("PUT /api/ui/prefs", s.auth(s.handleUIPrefsPut))
 	m.HandleFunc("PUT /api/stats/settings", s.auth(s.handleStatsSettingsPut))
 	m.HandleFunc("GET /api/audit", s.auth(s.handleAudit))
 	m.HandleFunc("GET /api/ai/audit", s.auth(s.handleAIAudit))

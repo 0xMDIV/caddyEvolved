@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "id": "block-ai-crawler-user-agents",
+  "name": "Block AI and SEO crawlers by user agent",
+  "description": "Refuses GPTBot, ClaudeBot, CCBot, Bytespider, AhrefsBot and similar crawlers on every site with the firewall. Switches the firewall on.",
+  "level": "safe",
+  "risks": "Public sites no longer appear in these companies' data (AI answers, SEO tools). Switching the firewall on also activates rules already stored there.",
+  "recommended": true,
+  "global": {
+    "firewall": {
+      "enabled": true,
+      "blockAiCrawlerAgents": true
+    }
+  }
+}

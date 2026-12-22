@@ -4,7 +4,10 @@ import { navigate } from "../router";
 import { CountryPicker, COUNTRY_PRESETS } from "./countries";
 import { ListArea } from "./features";
 import { Blocklists } from "./blocklists";
-import { Badge, Switch, useAction } from "./ui";
+import { Badge, Switch, useAction, useToast } from "./ui";
+import { IPNotationHelp, IPPreview } from "./ipspec";
+import { NeverBanCard } from "./neverban";
+import { useT } from "../i18n";
 
 // Data-center networks: real visitors rarely come from there, scanners do.
 const ASN_PRESETS: { asn: number; name: string }[] = [
@@ -36,6 +39,8 @@ export function FirewallRules({ data, onSaved }: { data: FirewallResponse; onSav
   const [asnText, setAsnText] = useState(() => (data.firewall.blockAsn ?? []).filter((a) => !ASN_PRESETS.some((p) => p.asn === a)).join(" "));
   const [key, setKey] = useState(0); // remounts the list fields after "add my IP"
   const { busy, run } = useAction();
+  const toast = useToast();
+  const { t } = useT();
   useEffect(() => setF(data.firewall), [data.firewall]);
 
   const set = <K extends keyof Firewall>(k: K, v: Firewall[K]) => setF((x) => ({ ...x, [k]: v }));
@@ -50,7 +55,11 @@ export function FirewallRules({ data, onSaved }: { data: FirewallResponse; onSav
       allowCountries: mode === "allow" ? countries : [],
       blockCountries: mode === "block" ? countries : [],
     };
-    run("save", () => api.put("/api/firewall", body), "Firewall gespeichert und übernommen").then((r) => r && onSaved());
+    run("save", () => api.put<{ warnings?: string[] }>("/api/firewall", body), "Firewall gespeichert und übernommen").then((r) => {
+      if (!r) return;
+      if (r.warnings?.length) toast("info", t("firewall.warnings", { list: r.warnings.join("; ") }));
+      onSaved();
+    });
   };
   const refresh = () => run("refresh", () => api.post("/api/firewall/refresh"), "Listen aktualisiert").then((r) => r && onSaved());
   const addMine = () => {
@@ -86,7 +95,9 @@ export function FirewallRules({ data, onSaved }: { data: FirewallResponse; onSav
         <div className="card stack" style={{ gap: 8 }}>
           <h2 style={{ margin: 0, fontSize: 15 }}>Freigaben (Whitelist)</h2>
           <span className="hint">Diese IPs und Bereiche umgehen Firewall, WAF, Bot-Abwehr, Rate Limit und CrowdSec. Access Lists und der Dateischutz gelten weiter.</span>
-          <ListArea key={`a${key}`} value={f.allow} onChange={(v) => set("allow", v)} rows={4} placeholder={"203.0.113.7\n198.51.100.0/24"} />
+          <ListArea key={`a${key}`} value={f.allow} onChange={(v) => set("allow", v)} rows={4} placeholder={"203.0.113.7\n198.51.100.0/24\nlan"} />
+          <IPNotationHelp />
+          <IPPreview entries={f.allow} />
           {data.yourIp && (
             <button className="btn sm" style={{ alignSelf: "flex-start" }} onClick={addMine} disabled={(f.allow ?? []).includes(data.yourIp)}>
               + Meine IP ({data.yourIp})
@@ -96,8 +107,41 @@ export function FirewallRules({ data, onSaved }: { data: FirewallResponse; onSav
         <div className="card stack" style={{ gap: 8 }}>
           <h2 style={{ margin: 0, fontSize: 15 }}>Gesperrt (Blacklist)</h2>
           <span className="hint">Einzelne IPs oder Bereiche (CIDR). Schneller geht es unter „Blockiert“ per Klick.</span>
-          <ListArea key={`b${key}`} value={f.block} onChange={(v) => set("block", v)} rows={4} placeholder={"192.0.2.10\n198.51.100.0/24"} />
+          <ListArea key={`b${key}`} value={f.block} onChange={(v) => set("block", v)} rows={4} placeholder={"192.0.2.10\n198.51.100.0/24\n203.0.113.*"} />
+          <IPPreview entries={f.block} blockList />
         </div>
+      </div>
+
+      <NeverBanCard data={data} f={f} onChange={(v) => set("neverBan", v)} />
+
+      <div className="card stack" style={{ gap: 8 }}>
+        <h2 style={{ margin: 0, fontSize: 15 }}>{t("agents.title")}</h2>
+        <span className="hint">{t("agents.help")}</span>
+        {(
+          [
+            ["blockScannerAgents", "extraScannerAgents", "scanner"],
+            ["blockAiCrawlerAgents", "extraAiCrawlerAgents", "aiCrawler"],
+          ] as const
+        ).map(([on, extra, list]) => (
+          <div key={on} className="stack" style={{ gap: 4 }}>
+            <label className="toggle-row">
+              <Switch checked={!!f[on]} onChange={(v) => set(on, v)} label={t(`agents.${list}.label`)} />
+              <span>
+                <span className="toggle-label">{t(`agents.${list}.label`)}</span>
+                <span className="hint">{t(`agents.${list}.hint`)}</span>
+              </span>
+            </label>
+            {f[on] && (
+              <>
+                <details className="small">
+                  <summary>{t("agents.builtin", { count: data.agentLists?.[list].length ?? 0 })}</summary>
+                  <code style={{ whiteSpace: "normal" }}>{(data.agentLists?.[list] ?? []).join(", ")}</code>
+                </details>
+                <ListArea lines value={f[extra]} onChange={(v) => set(extra, v)} rows={2} placeholder={t("agents.extraPlaceholder")} />
+              </>
+            )}
+          </div>
+        ))}
       </div>
 
       <div className="card stack" style={{ gap: 10 }}>

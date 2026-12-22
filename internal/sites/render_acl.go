@@ -16,12 +16,12 @@ func renderACL(a AccessList, opt Options) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "\t\t# Access List: %s\n", a.Name)
 	if len(a.Deny) > 0 {
-		fmt.Fprintf(&b, "\t\t@cf_acl_deny client_ip %s\n", strings.Join(a.Deny, " "))
+		fmt.Fprintf(&b, "\t\t@cf_acl_deny client_ip %s\n", strings.Join(opt.caddyRanges(a.Deny), " "))
 		b.WriteString("\t\tlog_append @cf_acl_deny cev_block acl-ip\n")
 		b.WriteString("\t\trespond @cf_acl_deny \"Zugriff verweigert\" 403\n")
 	}
 	if len(a.Allow) > 0 {
-		fmt.Fprintf(&b, "\t\t@cf_acl_notallowed not client_ip %s\n", strings.Join(a.Allow, " "))
+		fmt.Fprintf(&b, "\t\t@cf_acl_notallowed not client_ip %s\n", strings.Join(opt.caddyRanges(a.Allow), " "))
 		b.WriteString("\t\tlog_append @cf_acl_notallowed cev_block acl-ip\n")
 		b.WriteString("\t\trespond @cf_acl_notallowed \"Zugriff verweigert\" 403\n")
 	}

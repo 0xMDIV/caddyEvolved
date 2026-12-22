@@ -299,17 +299,32 @@ type Engine struct {
 	Actor    string // who sits at the keyboard, for the protocol
 	Model    string
 	System   string // what the AI should know about caddyEvolved
+	// Language is the UI language of the user ("en", "de", …); answers
+	// follow it. Empty means English.
+	Language string
+	// Glossary are terms that stay English in every language.
+	Glossary []string
 }
 
-const rules = `Antworte auf Deutsch, knapp und konkret.
-Lesende Werkzeuge laufen sofort. Jedes ändernde Werkzeug wird NICHT ausgeführt, sondern dem Nutzer als Vorschlag gezeigt; erst seine Freigabe führt es aus. Sage vor jedem ändernden Aufruf in einem Satz, was du tun willst und warum.
-Ein abgelehnter Vorschlag ist eine Entscheidung des Nutzers: versuche ihn nicht auf anderem Weg.
-Halte nach Änderungen mit write_ai_log fest, was du getan hast und warum.`
+const rules = `Read-only tools run at once. Every changing tool is NOT executed but shown to the user as a proposal; only the user's approval runs it. Before each changing call, say in one sentence what you want to do and why.
+A declined proposal is the user's decision: do not try to reach it another way.
+After changes, record with write_ai_log what you did and why.`
+
+// languageNames are the names the model is told to answer in.
+var languageNames = map[string]string{"en": "English", "de": "German", "fr": "French", "es": "Spanish", "it": "Italian", "nl": "Dutch", "pl": "Polish", "pt": "Portuguese"}
 
 func (e *Engine) system(page string) string {
-	s := strings.TrimSpace(e.System + "\n\n" + rules)
+	lang := languageNames[e.Language]
+	if lang == "" {
+		lang = "English"
+	}
+	answer := "Answer in " + lang + ", briefly and concretely."
+	if lang != "English" && len(e.Glossary) > 0 {
+		answer += " Keep these technical terms in English: " + strings.Join(e.Glossary, ", ") + "."
+	}
+	s := strings.TrimSpace(e.System + "\n\n" + answer + "\n" + rules)
 	if page != "" {
-		s += "\n\nDer Nutzer ist gerade auf der Seite: " + page
+		s += "\n\nThe user is currently on the page: " + page
 	}
 	return s
 }

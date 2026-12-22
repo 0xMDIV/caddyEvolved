@@ -210,6 +210,7 @@ func (s *Server) StartBackground(ctx context.Context) {
 		}
 		s.ensureAccessLog()
 	}
+	s.startNeverBan(ctx)
 	s.Sites.SetOptions(s.siteOptions())
 	if s.Sites.NeedsSync() {
 		var reloaded bool
@@ -235,6 +236,7 @@ func (s *Server) StartBackground(ctx context.Context) {
 		}
 	}
 	go s.firewallLoop(ctx)
+	go s.wafAuditLoop(ctx)
 	go s.Sys.Run(ctx, 5*time.Second)
 	s.Analytics.Follow(ctx, s.Paths.AccessLog)
 }

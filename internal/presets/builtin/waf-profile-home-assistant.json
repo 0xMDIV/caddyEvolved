@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "id": "waf-profile-home-assistant",
+  "name": "WAF profile: Home Assistant",
+  "description": "Allows the methods of the Home Assistant apps and its REST API (PUT, DELETE, PATCH).",
+  "level": "safe",
+  "risks": "Replaces the methods, content types and exceptions of the site's WAF with the profile's; your own rule exclusions stay. Switches the WAF on.",
+  "wafProfile": "home-assistant",
+  "site": {
+    "waf": {
+      "enabled": true,
+      "profile": "home-assistant",
+      "methods": [
+        "GET",
+        "HEAD",
+        "POST",
+        "OPTIONS",
+        "PUT",
+        "DELETE",
+        "PATCH"
+      ]
+    }
+  }
+}

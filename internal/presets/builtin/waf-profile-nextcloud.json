@@ -1,0 +1,73 @@
+{
+  "version": 1,
+  "id": "waf-profile-nextcloud",
+  "name": "WAF profile: Nextcloud",
+  "description": "Allows WebDAV (PROPFIND, MKCOL, MOVE …) and file uploads of any type and size: below /remote.php/dav the body, content type and file extension are not checked.",
+  "level": "safe",
+  "risks": "Replaces the methods, content types and exceptions of the site's WAF with the profile's; your own rule exclusions stay. Switches the WAF on.",
+  "wafProfile": "nextcloud",
+  "site": {
+    "waf": {
+      "enabled": true,
+      "profile": "nextcloud",
+      "methods": [
+        "GET",
+        "HEAD",
+        "POST",
+        "OPTIONS",
+        "PUT",
+        "DELETE",
+        "PATCH",
+        "PROPFIND",
+        "PROPPATCH",
+        "MKCOL",
+        "COPY",
+        "MOVE",
+        "LOCK",
+        "UNLOCK",
+        "REPORT",
+        "SEARCH"
+      ],
+      "contentTypes": [
+        "application/octet-stream",
+        "text/plain"
+      ],
+      "noBodyPaths": [
+        "/remote.php/dav",
+        "/remote.php/webdav",
+        "/public.php/dav",
+        "/public.php/webdav"
+      ],
+      "pathExcludes": [
+        {
+          "path": "/remote.php/dav",
+          "ids": [
+            920420,
+            920440
+          ]
+        },
+        {
+          "path": "/remote.php/webdav",
+          "ids": [
+            920420,
+            920440
+          ]
+        },
+        {
+          "path": "/public.php/dav",
+          "ids": [
+            920420,
+            920440
+          ]
+        },
+        {
+          "path": "/public.php/webdav",
+          "ids": [
+            920420,
+            920440
+          ]
+        }
+      ]
+    }
+  }
+}

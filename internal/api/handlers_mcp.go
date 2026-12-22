@@ -551,6 +551,33 @@ var mcpTools = []mcpTool{
 		Request: func(a map[string]any) (string, string, any, error) {
 			return http.MethodGet, withQuery("/api/firewall/log", a, "range", "limit"), nil, nil
 		}},
+	{Name: "list_presets", ReadOnly: true, Description: "Recommended configurations (presets): id, level safe/medium/strict, what they change, risks, the plugins they need and whether the running caddy has them.",
+		Schema: obj(map[string]any{}),
+		Request: func(a map[string]any) (string, string, any, error) {
+			return http.MethodGet, "/api/presets", nil, nil
+		}},
+	{Name: "preview_preset", ReadOnly: true, Description: "Show what applying a preset would change: a unified diff per generated file, changed sites, missing plugins (build needed). Changes nothing.",
+		Schema: obj(map[string]any{"id": str("preset id"), "sites": strList("limit the site part to these site ids; omit for every site")}, "id"),
+		Request: func(a map[string]any) (string, string, any, error) {
+			id, err := needID(a)
+			return http.MethodPost, "/api/presets/" + id + "/preview", map[string]any{"sites": a["sites"]}, err
+		}},
+	{Name: "apply_preset", Description: "Apply a preset in one transaction (caddy validates and reloads; on rejection nothing changes). Returns an application id for undo_preset. Run preview_preset first.",
+		Schema: obj(map[string]any{"id": str("preset id"), "sites": strList("limit the site part to these site ids; omit for every site")}, "id"),
+		Request: func(a map[string]any) (string, string, any, error) {
+			id, err := needID(a)
+			return http.MethodPost, "/api/presets/" + id + "/apply", map[string]any{"sites": a["sites"]}, err
+		}},
+	{Name: "undo_preset", Description: "Undo a preset application (id from apply_preset or GET /api/presets/applied). Refuses when the settings were edited since, unless force is true.",
+		Schema: obj(map[string]any{"id": str("application id"), "force": boolean("restore even if edited since")}, "id"),
+		Request: func(a map[string]any) (string, string, any, error) {
+			id, err := needID(a)
+			path := "/api/presets/applied/" + id + "/undo"
+			if f, _ := a["force"].(bool); f {
+				path += "?force=1"
+			}
+			return http.MethodPost, path, nil, err
+		}},
 	{Name: "get_blocked_overview", ReadOnly: true, Description: "Refusals per day and reason, top /24 or /48 networks, operators (ASN) and countries, and the active auto-bans with country, from the day statistics. " + idHelp,
 		Schema: obj(map[string]any{"range": enum("period", "24h", "7d", "30d", "90d", "180d", "360d")}),
 		Request: func(a map[string]any) (string, string, any, error) {

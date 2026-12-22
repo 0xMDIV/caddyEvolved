@@ -17,6 +17,7 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY cmd ./cmd
 COPY internal ./internal
+COPY i18n ./i18n
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=$TARGETARCH go build -trimpath \
       -ldflags "-s -w -X caddyevolved/internal/buildinfo.Version=${VERSION#v} -X caddyevolved/internal/buildinfo.Commit=${COMMIT}" \
       -o /out/caddyevolved ./cmd/caddyevolved

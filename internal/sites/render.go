@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"caddyevolved/internal/accesslog"
+	"caddyevolved/internal/ipspec"
 	"caddyevolved/internal/plugins"
 )
 
@@ -29,6 +30,9 @@ func (s *Site) Normalize() {
 	s.DNSProvider = strings.TrimSpace(s.DNSProvider)
 	s.AccessList = strings.TrimSpace(s.AccessList)
 	s.Tailnet = strings.ToLower(strings.TrimSpace(s.Tailnet))
+	if s.SecurityHeaders = strings.ToLower(strings.TrimSpace(s.SecurityHeaders)); s.SecurityHeaders == "off" {
+		s.SecurityHeaders = HeadersOff
+	}
 	s.normalizeUpstreams()
 	s.normalizeSecurity()
 	s.Extra = normText(s.Extra)
@@ -64,6 +68,14 @@ func (s Site) Validate() error {
 		if d == "" || !reDomain.MatchString(d) {
 			problems = append(problems, fmt.Sprintf("Domain %q ungültig (ohne http://, z. B. app.example.com oder :8080)", d))
 		}
+	}
+	if s.MaxBodyMB < 0 || s.MaxBodyMB > 102400 {
+		problems = append(problems, "Body-Limit: 0 (keins) bis 102400 MB")
+	}
+	switch s.SecurityHeaders {
+	case HeadersOff, HeadersStandard, HeadersStrict:
+	default:
+		problems = append(problems, fmt.Sprintf("securityHeaders %q: off, standard oder strict", s.SecurityHeaders))
 	}
 	switch s.TLS {
 	case TLSAuto, TLSInternal, TLSOff:
@@ -158,10 +170,16 @@ type Options struct {
 	GeoDB, ASNDB string
 	FirewallPath string
 	// WAFLog receives Coraza's rule matches, so the UI can name the rule
-	// behind a block; empty leaves them in caddy's own log.
-	WAFLog string
+	// behind a block; empty leaves them in caddy's own log. WAFAuditLog is
+	// Coraza's audit log, written when Global.WAFAudit is on.
+	WAFLog      string
+	WAFAuditLog string
 	// AutoBanned are the addresses and /64 networks the auto-ban holds.
 	AutoBanned []string
+	// NeverBan are the never-ban networks written into the firewall file
+	// (exempt from every block); IPEnv resolves aliases like lan and home.
+	NeverBan []string
+	IPEnv    ipspec.Env
 }
 
 // LogRoll configures caddy's file rotation. Field names follow the zero
@@ -255,6 +273,11 @@ func RenderWith(s Site, acl *AccessList, opt Options) string {
 			b.WriteString("\tencode zstd gzip\n")
 		}
 	}
+	b.WriteString(renderSecurityHeaders(s))
+	if s.MaxBodyMB > 0 && s.Mode != ModeRedirect && s.Mode != ModeRaw {
+		// Larger bodies end with 413 before the backend sees them.
+		fmt.Fprintf(&b, "\trequest_body {\n\t\tmax_size %dMiB\n\t}\n", s.MaxBodyMB)
+	}
 	if opt.AccessLog != "" && !s.NoLog {
 		// One file for all sites: caddy pools writers by filename, and the
 		// analytics follower then reads a single log.
@@ -277,7 +300,7 @@ func RenderWith(s Site, acl *AccessList, opt Options) string {
 		}
 		if sec := renderSecurity(s, opt); sec != "" && s.trusted(opt) {
 			// Trusted addresses skip the filters, not the site's access list.
-			fmt.Fprintf(&b, "\t\t@cev_fw_untrusted not client_ip %s\n", strings.Join(opt.Global.Firewall.Allow, " "))
+			fmt.Fprintf(&b, "\t\t@cev_fw_untrusted not client_ip %s\n", strings.Join(opt.caddyRanges(opt.Global.Firewall.Allow), " "))
 			b.WriteString("\t\troute @cev_fw_untrusted {\n")
 			b.WriteString(indent(strings.TrimRight(sec, "\n")))
 			b.WriteString("\t\t}\n")

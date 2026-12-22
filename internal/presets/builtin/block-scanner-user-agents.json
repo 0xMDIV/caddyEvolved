@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "id": "block-scanner-user-agents",
+  "name": "Block scan tools by user agent",
+  "description": "Refuses requests from attack and scan tools that name themselves in the User-Agent (sqlmap, nikto, nuclei, …) on every site with the firewall. Switches the firewall on.",
+  "level": "safe",
+  "risks": "Hardly any: no browser or app uses these names. Switching the firewall on also activates rules already stored there.",
+  "recommended": true,
+  "global": {
+    "firewall": {
+      "enabled": true,
+      "blockScannerAgents": true
+    }
+  }
+}

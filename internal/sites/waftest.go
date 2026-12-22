@@ -41,7 +41,7 @@ func WAFSelfTest(list []Site, port func(i int) int) (string, []WAFProbe) {
 		p := port(n)
 		n++
 		fmt.Fprintf(&b, "\nhttp://:%d {\n\tbind 127.0.0.1\n\troute {\n", p)
-		renderWAF(&b, tmp.WAF)
+		renderWAF(&b, tmp.WAF, Options{})
 		b.WriteString("\t\trespond \"cev-selftest-ok\" 200\n\t}\n}\n")
 		methods := tmp.WAF.Methods
 		if len(methods) == 0 {

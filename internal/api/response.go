@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"os"
 	"strings"
+
+	"caddyevolved/i18n"
 )
 
 // maxBody caps request bodies; a Caddyfile is a few kilobytes, an exploit is
@@ -19,7 +21,12 @@ const maxBody = 2 << 20
 type errorBody struct {
 	Error string `json:"error"`
 	// Code is a stable string for the UI to branch on, not the HTTP status.
-	Code string `json:"code,omitempty"`
+	// For translated errors it is the catalog key below "errors."
+	// (i18n/en.json), e.g. "validate.envMissing"; Params fill it in and
+	// Message is the English text for MCP and scripts.
+	Code    string         `json:"code,omitempty"`
+	Params  map[string]any `json:"params,omitempty"`
+	Message string         `json:"message,omitempty"`
 	// Details carries per-field problems for wizard validation.
 	Details []string `json:"details,omitempty"`
 }
@@ -39,6 +46,13 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 
 func writeErr(w http.ResponseWriter, status int, code, msg string, details ...string) {
 	writeJSON(w, status, errorBody{Error: msg, Code: code, Details: details})
+}
+
+// writeErrT answers with a translatable error: key is below "errors." in
+// the catalogs; the UI translates it, everyone else reads the English text.
+func writeErrT(w http.ResponseWriter, status int, key string, params map[string]any) {
+	msg := i18n.T(i18n.Source, "errors."+key, params)
+	writeJSON(w, status, errorBody{Error: msg, Code: key, Params: params, Message: msg})
 }
 
 // fail maps an error to a status code without leaking internals to the UI.

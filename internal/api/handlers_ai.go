@@ -184,6 +184,7 @@ func (s *Server) engine(w http.ResponseWriter, r *http.Request, chat string) (*a
 	return &ai.Engine{
 		Provider: p, Exec: &aiExecutor{s: s, r: r, chat: chat}, Audit: s.AIAudit,
 		Actor: "session " + shortID(sess.ID) + " (" + clientIP(r) + ")", Model: cfg.Model, System: mcpInstructions,
+		Language: s.requestLanguage(r), Glossary: glossaryTerms(),
 	}, true
 }
 

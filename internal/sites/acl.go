@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"caddyevolved/internal/ipspec"
 )
 
 // AccessList restricts who reaches a site: IP ranges, countries (with the
@@ -47,8 +49,8 @@ var (
 func (a *AccessList) Normalize() {
 	a.ID = strings.TrimSpace(strings.ToLower(a.ID))
 	a.Name = strings.TrimSpace(a.Name)
-	a.Allow = cleanList(a.Allow)
-	a.Deny = cleanList(a.Deny)
+	a.Allow = ipList(a.Allow)
+	a.Deny = ipList(a.Deny)
 	a.AllowCountries = upper(cleanList(a.AllowCountries))
 	a.DenyCountries = upper(cleanList(a.DenyCountries))
 	a.GeoDB = strings.TrimSpace(a.GeoDB)
@@ -71,11 +73,8 @@ func (a AccessList) Validate() error {
 	if a.Name == "" || strings.ContainsAny(a.Name, "\n\r{}") {
 		problems = append(problems, "Name fehlt oder enthält Zeilenumbrüche/Klammern")
 	}
-	for _, r := range append(append([]string{}, a.Allow...), a.Deny...) {
-		if !validRange(r) {
-			problems = append(problems, fmt.Sprintf("%q ist keine IP, kein CIDR und nicht private_ranges", r))
-		}
-	}
+	problems = append(problems, ipProblems("Erlaubt", a.Allow, allowAliases...)...)
+	problems = append(problems, ipProblems("Gesperrt", a.Deny, ipspec.LAN, ipspec.Private, ipspec.Server)...)
 	for _, c := range append(append([]string{}, a.AllowCountries...), a.DenyCountries...) {
 		if !reCountry.MatchString(c) {
 			problems = append(problems, fmt.Sprintf("Ländercode %q ungültig (zwei Buchstaben, z. B. DE)", c))

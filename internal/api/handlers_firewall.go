@@ -21,6 +21,8 @@ import (
 	"caddyevolved/internal/analytics"
 	"caddyevolved/internal/autoban"
 	"caddyevolved/internal/blocklists"
+	"caddyevolved/internal/ipspec"
+	"caddyevolved/internal/neverban"
 
 	"caddyevolved/internal/sites"
 )
@@ -34,7 +36,8 @@ func (s *Server) listDir() string { return filepath.Join(s.Paths.StateDir, "fire
 // geoDir must be readable by caddy, which opens the databases itself.
 func (s *Server) geoDir() string { return filepath.Join(s.Paths.CaddyData, "geoip") }
 
-func (s *Server) wafLog() string { return filepath.Join(s.Paths.LogDir, "waf.log") }
+func (s *Server) wafLog() string      { return filepath.Join(s.Paths.LogDir, "waf.log") }
+func (s *Server) wafAuditLog() string { return filepath.Join(s.Paths.LogDir, "waf-audit.log") }
 
 type geoInfo struct {
 	Path    string    `json:"path"`
@@ -86,6 +89,9 @@ func (s *Server) handleFirewallGet(w http.ResponseWriter, r *http.Request) {
 		"file":           s.Sites.FirewallFile(),
 		"yourIp":         clientIP(r),
 		"bans":           s.Bans.List(),
+		"agentLists":     map[string][]string{"scanner": sites.ScannerAgents, "aiCrawler": sites.AICrawlerAgents},
+		"neverBan":       s.NeverBan.Entries(),
+		"prevented":      s.NeverBan.PreventedList(),
 	}
 	banIPs := []string{}
 	for _, b := range out["bans"].([]autoban.Ban) {
@@ -131,7 +137,65 @@ func (s *Server) handleFirewallSave(w http.ResponseWriter, r *http.Request) {
 			blocklists.Remove(s.listDir(), c.ID)
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"firewall": g.Firewall, "reloaded": reloaded})
+	writeJSON(w, http.StatusOK, map[string]any{"firewall": g.Firewall, "reloaded": reloaded, "warnings": s.firewallWarnings(g.Firewall)})
+}
+
+// firewallWarnings names entries that do not do what they look like:
+// blocks on protected addresses and very wide allow entries.
+func (s *Server) firewallWarnings(f sites.Firewall) []string {
+	out := []string{}
+	for _, b := range f.Block {
+		if why, ok := s.NeverBan.Check(b); ok {
+			out = append(out, fmt.Sprintf("Sperre %s greift nicht für geschützte Adressen (Never-Ban: %s)", b, why))
+		}
+	}
+	for _, a := range f.Allow {
+		if w := ipspec.Warning(a); w != "" {
+			out = append(out, "Freigabe: "+w)
+		}
+	}
+	return out
+}
+
+// handleNeverBan lists the protected networks, why, and prevented bans.
+func (s *Server) handleNeverBan(w http.ResponseWriter, r *http.Request) {
+	entries := s.NeverBan.Entries()
+	if entries == nil {
+		entries = []neverban.Entry{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"entries": entries, "prevented": s.NeverBan.PreventedList(), "env": s.NeverBan.Env()})
+}
+
+// handleIPSpecResolve shows what entries in IP notation stand for right now
+// (?entry=lan&entry=192.168.10.*).
+func (s *Server) handleIPSpecResolve(w http.ResponseWriter, r *http.Request) {
+	in := struct{ Entries []string }{r.URL.Query()["entry"]}
+	type res struct {
+		Input      string   `json:"input"`
+		Normalized string   `json:"normalized,omitempty"`
+		Nets       []string `json:"nets"`
+		Warning    string   `json:"warning,omitempty"`
+		Error      string   `json:"error,omitempty"`
+		Protected  string   `json:"protected,omitempty"`
+	}
+	env := s.NeverBan.Env()
+	out := []res{}
+	for _, e := range in.Entries[:min(len(in.Entries), 500)] {
+		x := res{Input: e, Nets: []string{}}
+		n, err := ipspec.Normalize(e)
+		if err != nil {
+			x.Error = err.Error()
+		} else {
+			x.Normalized = n
+			x.Nets = ipspec.Ranges([]string{n}, env)
+			x.Warning = ipspec.Warning(n)
+			if !ipspec.IsAlias(n) {
+				x.Protected, _ = s.NeverBan.Check(n)
+			}
+		}
+		out = append(out, x)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"entries": out})
 }
 
 // handleFirewallListTest downloads a list without saving it, so the
@@ -192,6 +256,10 @@ func (s *Server) handleFirewallQuick(w http.ResponseWriter, r *http.Request) {
 	}
 	switch in.Action {
 	case "block":
+		if why, refused := s.NeverBan.Refuse(in.IP, "firewall", "manual"); refused {
+			writeErrT(w, http.StatusConflict, "neverBan", map[string]any{"ip": in.IP, "why": why})
+			return
+		}
 		f.Allow = without(f.Allow)
 		f.Block = append(without(f.Block), in.IP)
 		f.Enabled = true
@@ -375,6 +443,22 @@ type WAFRule struct {
 	Msg      string `json:"msg"`
 	Severity string `json:"severity,omitempty"`
 	Data     string `json:"data,omitempty"`
+	// Field and Value say where the rule matched, e.g. ARGS:id and the
+	// value of that parameter, when Coraza names them.
+	Field string `json:"field,omitempty"`
+	Value string `json:"value,omitempty"`
+}
+
+// reMatched reads Coraza's "Matched Data: X found within FIELD: VALUE".
+var reMatched = regexp.MustCompile(`^Matched Data: (.*?) found within ([A-Z_]+(?::[^:]+)?): (.*)$`)
+
+// matchedField splits the data of a rule match into field and value.
+func matchedField(data string) (field, value string) {
+	data = strings.ReplaceAll(data, `\"`, `"`)
+	if m := reMatched.FindStringSubmatch(data); m != nil {
+		return m[2], m[3]
+	}
+	return "", ""
 }
 
 // WAFEvent groups the matches of one request.
@@ -465,6 +549,8 @@ func wafEvents(path string, limit int) []WAFEvent {
 		}
 		e.Host, e.URI, e.IP = firstNonEmptyStr(e.Host, fields["hostname"]), firstNonEmptyStr(e.URI, fields["uri"]), firstNonEmptyStr(e.IP, fields["client"])
 		rule := WAFRule{ID: id, Severity: fields["severity"], Data: cutStr(fields["data"], 200)}
+		rule.Field, rule.Value = matchedField(fields["data"])
+		rule.Value = cutStr(rule.Value, 200)
 		if len(msgs) > 0 {
 			rule.Msg = msgs[len(msgs)-1]
 		}

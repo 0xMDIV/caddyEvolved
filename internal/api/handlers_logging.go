@@ -94,6 +94,7 @@ func (ls logSettings) validate() error {
 // plugin are left out instead of breaking the config.
 func (s *Server) siteOptions() sites.Options {
 	g := s.loadGlobal()
+	s.NeverBan.SetManual(g.Firewall.NeverBan)
 	return sites.Options{
 		AccessLog: s.Paths.AccessLog, Roll: s.loadLogSettings().roll(), GuardExtra: s.loadProtect().Extra,
 		Global: g, Caps: s.caps(), StateDir: s.Paths.CaddyData,
@@ -102,7 +103,10 @@ func (s *Server) siteOptions() sites.Options {
 		GeoDB:         blocklists.GeoPath(s.geoDir(), blocklists.GeoCountry),
 		ASNDB:         blocklists.GeoPath(s.geoDir(), blocklists.GeoASN),
 		WAFLog:        s.wafLog(),
+		WAFAuditLog:   s.wafAuditLog(),
 		AutoBanned:    s.autobanActive(g),
+		NeverBan:      s.NeverBan.StableRanges(),
+		IPEnv:         s.NeverBan.Env(),
 	}
 }
 

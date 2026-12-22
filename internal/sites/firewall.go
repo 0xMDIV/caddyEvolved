@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"caddyevolved/internal/blocklists"
+	"caddyevolved/internal/ipspec"
 )
 
 // Firewall are host-wide rules every site applies before anything else:
@@ -18,8 +19,14 @@ import (
 type Firewall struct {
 	Enabled bool `json:"enabled"`
 	// Allow are trusted addresses (whitelist), Block refused ones (blacklist).
+	// Notation: internal/ipspec (addresses, CIDR, 192.168.10.*, aliases
+	// like lan or home in Allow).
 	Allow []string `json:"allow,omitempty"`
 	Block []string `json:"block,omitempty"`
+	// NeverBan are the operator's own never-ban entries, on top of the
+	// automatic ones (server, home, lan, gateway, SSH and WebUI sessions):
+	// no block of any kind applies to them, the WAF still does.
+	NeverBan []string `json:"neverBan,omitempty"`
 	// Lists are the active blocklists: catalog ids (blocklists.Catalog) or
 	// ids of CustomLists.
 	Lists []string `json:"lists,omitempty"`
@@ -33,6 +40,13 @@ type Firewall struct {
 	BlockASN []int `json:"blockAsn,omitempty"`
 	// Drop closes the connection instead of answering 403.
 	Drop bool `json:"drop"`
+	// BlockScannerAgents / BlockAICrawlerAgents refuse requests whose
+	// User-Agent names an attack tool or an AI/SEO crawler (lists in
+	// useragents.go); Extra* add own names to either list.
+	BlockScannerAgents   bool     `json:"blockScannerAgents,omitempty"`
+	BlockAICrawlerAgents bool     `json:"blockAiCrawlerAgents,omitempty"`
+	ExtraScannerAgents   []string `json:"extraScannerAgents,omitempty"`
+	ExtraAICrawlerAgents []string `json:"extraAiCrawlerAgents,omitempty"`
 	// AutoBan blocks addresses by what they do, see AutoBan.
 	AutoBan AutoBan `json:"autoBan"`
 }
@@ -119,8 +133,9 @@ func (a AutoBan) validate() []string {
 
 // Normalize trims, upper-cases and sorts, so the rendered file stays stable.
 func (f *Firewall) Normalize() {
-	f.Allow = cleanList(f.Allow)
-	f.Block = cleanList(f.Block)
+	f.Allow = ipList(f.Allow)
+	f.Block = ipList(f.Block)
+	f.NeverBan = ipList(f.NeverBan)
 	f.Lists = cleanList(f.Lists)
 	f.BlockCountries = upper(cleanList(f.BlockCountries))
 	f.AllowCountries = upper(cleanList(f.AllowCountries))
@@ -141,6 +156,8 @@ func (f *Firewall) Normalize() {
 		_, ok := f.ListByID(id)
 		return !ok && strings.HasPrefix(id, blocklists.CustomPrefix)
 	})
+	f.ExtraScannerAgents = cleanLines(f.ExtraScannerAgents)
+	f.ExtraAICrawlerAgents = cleanLines(f.ExtraAICrawlerAgents)
 	f.AutoBan.Traps = cleanList(f.AutoBan.Traps)
 	slices.Sort(f.AutoBan.Traps)
 	f.AutoBan.Traps = slices.Compact(f.AutoBan.Traps)
@@ -148,16 +165,9 @@ func (f *Firewall) Normalize() {
 
 func (f Firewall) validate() []string {
 	var problems []string
-	for _, r := range f.Allow {
-		if !validRange(r) {
-			problems = append(problems, fmt.Sprintf("Firewall-Freigabe %q: IP-Adresse oder Bereich wie 192.168.0.0/16", r))
-		}
-	}
-	for _, r := range f.Block {
-		if r == "private_ranges" || !validRange(r) {
-			problems = append(problems, fmt.Sprintf("Firewall-Sperre %q: IP-Adresse oder Bereich wie 203.0.113.0/24", r))
-		}
-	}
+	problems = append(problems, ipProblems("Firewall-Freigabe", f.Allow, allowAliases...)...)
+	problems = append(problems, ipProblems("Firewall-Sperre", f.Block)...)
+	problems = append(problems, ipProblems("Never-Ban", f.NeverBan, ipspec.LAN, ipspec.Private, ipspec.Home, ipspec.Server, ipspec.SSHSessions)...)
 	for _, id := range f.Lists {
 		if _, ok := f.ListByID(id); !ok {
 			problems = append(problems, fmt.Sprintf("Firewall: unbekannte Sperrliste %q", id))
@@ -191,6 +201,8 @@ func (f Firewall) validate() []string {
 			problems = append(problems, fmt.Sprintf("Firewall: ASN %d ungültig", a))
 		}
 	}
+	problems = append(problems, validateAgents("Scanner-User-Agent", f.ExtraScannerAgents)...)
+	problems = append(problems, validateAgents("KI-Crawler-User-Agent", f.ExtraAICrawlerAgents)...)
 	return append(problems, f.AutoBan.validate()...)
 }
 
@@ -240,8 +252,13 @@ func RenderFirewall(o Options) string {
 			fmt.Fprintf(&b, "\t\trespond %s \"Zugriff verweigert\" 403\n", matcher)
 		}
 	}
+	// Exempt from every block: the allowlist and the never-ban networks.
 	exempt := func(withPrivate bool) {
-		ranges := append([]string{}, f.Allow...)
+		var ranges []string
+		if len(f.Allow) > 0 {
+			ranges = o.caddyRanges(f.Allow)
+		}
+		ranges = append(ranges, o.NeverBan...)
 		if withPrivate {
 			ranges = append([]string{"private_ranges"}, ranges...)
 		}
@@ -272,6 +289,19 @@ func RenderFirewall(o Options) string {
 		}
 	}
 
+	agents := func(name, reason string, list []string) {
+		fmt.Fprintf(&b, "\t\t@%s {\n\t\t\theader_regexp User-Agent `%s`\n", name, agentRegexp(list))
+		exempt(false)
+		b.WriteString("\t\t}\n")
+		deny("@"+name, reason)
+	}
+	if f.BlockScannerAgents {
+		agents("cev_fw_scanner_ua", "scanner-user-agent", append(slices.Clone(ScannerAgents), f.ExtraScannerAgents...))
+	}
+	if f.BlockAICrawlerAgents {
+		agents("cev_fw_ai_ua", "ai-crawler-user-agent", append(slices.Clone(AICrawlerAgents), f.ExtraAICrawlerAgents...))
+	}
+
 	// Lists overlap a lot (FireHOL contains Spamhaus, …): each entry once.
 	var blocked []string
 	seenIP := map[string]bool{}
@@ -283,7 +313,7 @@ func RenderFirewall(o Options) string {
 			}
 		}
 	}
-	add(f.Block)
+	add(o.caddyRanges(f.Block))
 	for _, id := range f.Lists {
 		add(o.FirewallLists[id])
 	}

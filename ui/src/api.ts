@@ -1,15 +1,18 @@
 // Thin client for the caddyEvolved API (docs/API.md).
 // Every mutation carries X-CaddyEvolved: 1 — the server's CSRF gate.
+import { currentLanguage, hasKey, tr } from "./i18n";
 
 export class ApiError extends Error {
   status: number;
   code: string;
   details: string[];
-  constructor(status: number, message: string, code = "", details: string[] = []) {
+  params?: Record<string, string | number>;
+  constructor(status: number, message: string, code = "", details: string[] = [], params?: Record<string, string | number>) {
     super(message);
     this.status = status;
     this.code = code;
     this.details = details;
+    this.params = params;
   }
 }
 
@@ -26,7 +29,7 @@ export function onUnauthenticated(fn: Listener): () => void {
 }
 
 async function request<T>(method: string, path: string, body?: unknown, raw?: { data: BodyInit; headers?: Record<string, string> }): Promise<T> {
-  const headers: Record<string, string> = { Accept: "application/json", ...(raw?.headers ?? {}) };
+  const headers: Record<string, string> = { Accept: "application/json", "X-CaddyEvolved-Lang": currentLanguage(), ...(raw?.headers ?? {}) };
   if (method !== "GET") headers["X-CaddyEvolved"] = "1";
   if (body !== undefined && !raw) headers["Content-Type"] = "application/json";
   if (raw) headers["Content-Type"] = "application/octet-stream";
@@ -54,7 +57,7 @@ async function request<T>(method: string, path: string, body?: unknown, raw?: { 
     unauthListeners.forEach((fn) => fn());
   }
   if (!resp.ok) {
-    throw new ApiError(resp.status, data?.error || resp.statusText, data?.code || "", data?.details || []);
+    throw new ApiError(resp.status, data?.error || resp.statusText, data?.code || "", data?.details || [], data?.params);
   }
   // A swapped caddy binary changes which plugin pages exist.
   if (method === "POST" && /^\/api\/builds\/(rollback|[^/]+\/activate)$/.test(path)) {
@@ -77,6 +80,8 @@ export const api = {
 };
 
 export function errMsg(e: unknown): string {
+  // Translatable errors carry their catalog key in code (below "errors.").
+  if (e instanceof ApiError && e.code && hasKey("errors." + e.code)) return tr("errors." + e.code, e.params);
   if (e instanceof ApiError) return e.message;
   if (e instanceof Error) return e.message;
   return String(e);
@@ -91,6 +96,8 @@ export interface VersionInfo {
   api: number;
   setup: boolean;
   serverTime: string;
+  languages?: string[];
+  defaultLanguage?: string;
 }
 
 export interface EnvVar {
@@ -264,6 +271,8 @@ export interface Site {
   tls: SiteTLS;
   dnsProvider: string;
   compress: boolean;
+  securityHeaders?: "" | "standard" | "strict";
+  maxBodyMb?: number;
   redirectTo: string;
   root: string;
   extra: string;
@@ -310,6 +319,12 @@ export interface SiteWaf {
   exclude?: number[];
   skipPaths?: string[];
   pathExcludes?: { path: string; ids: number[] }[];
+  /** Path prefixes whose request body is not inspected (large uploads). */
+  noBodyPaths?: string[];
+  /** Rules kept away from single fields (ARGS:x, REQUEST_HEADERS:y). */
+  targetExcludes?: { ids: number[]; targets: string[] }[];
+  /** App profile the settings came from (label). */
+  profile?: string;
   custom?: string;
 }
 export interface SiteDefender {
@@ -367,6 +382,11 @@ export interface Firewall {
   enabled: boolean;
   allow?: string[];
   block?: string[];
+  neverBan?: string[];
+  blockScannerAgents?: boolean;
+  blockAiCrawlerAgents?: boolean;
+  extraScannerAgents?: string[];
+  extraAiCrawlerAgents?: string[];
   lists?: string[];
   customLists?: CustomList[];
   blockCountries?: string[];
@@ -426,6 +446,9 @@ export interface FirewallResponse {
   yourIp?: string;
   bans?: Ban[];
   ipGeo?: Record<string, { country?: string; asn?: number; asnOrg?: string }>;
+  neverBan?: { net: string; why: string; spec?: string }[];
+  agentLists?: { scanner: string[]; aiCrawler: string[] };
+  prevented?: { ts: string; ip: string; why: string; source: string; reason?: string }[];
 }
 export interface BlockedRequest {
   ts: string;
@@ -444,7 +467,7 @@ export interface WafEvent {
   uri: string;
   ip: string;
   blocked: boolean;
-  rules: { id: number; msg: string; severity?: string; data?: string }[];
+  rules: { id: number; msg: string; severity?: string; data?: string; field?: string; value?: string }[];
 }
 export interface FirewallLogResponse {
   blocked: BlockedRequest[];
@@ -815,6 +838,16 @@ export interface GlobalOptions {
   tailscale: { enabled: boolean; ephemeral: boolean };
   cache: { enabled: boolean; ttl?: string };
   firewall?: Firewall;
+  hardening?: Hardening;
+}
+export interface Hardening {
+  enabled: boolean;
+  maxHeaderKb?: number;
+  readHeader?: string;
+  idle?: string;
+  readBody?: string;
+  strictSniHost?: boolean;
+  noHttp3?: boolean;
 }
 
 export interface Caps {

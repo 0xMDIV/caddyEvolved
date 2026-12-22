@@ -1,0 +1,258 @@
+{
+  "common": {
+    "save": "Save",
+    "cancel": "Cancel",
+    "close": "Close",
+    "refresh": "Refresh",
+    "loading": "Loading…",
+    "noData": "no data",
+    "language": "Language",
+    "version": "Version {version}",
+    "on": "on",
+    "off": "off"
+  },
+  "login": {
+    "subtitle": "Sign in to the Caddy management.",
+    "noPassword": "No UI password set yet. Run {cmd} on the server.",
+    "password": "Password",
+    "keep": "Stay signed in (30 days)",
+    "submit": "Sign in"
+  },
+  "nav": {
+    "label": "Main navigation",
+    "dashboard": "Dashboard",
+    "analytics": "Analytics",
+    "system": "System",
+    "toolbox": "Toolbox",
+    "sites": "Sites",
+    "import": "Import",
+    "firewall": "Firewall",
+    "accessLists": "Access Lists",
+    "certificates": "Certificates",
+    "build": "Plugins & Build",
+    "caddyfile": "Caddyfile",
+    "logs": "Logs",
+    "audit": "Audit Log",
+    "aiChat": "AI chat",
+    "mcp": "AI / MCP",
+    "backup": "Backup",
+    "settings": "Settings",
+    "plugins": "Plugins",
+    "notFound": "Page not found.",
+    "toDashboard": "Go to the Dashboard",
+    "updateTo": "Update to {version}",
+    "pluginUpdates": "{count, plural, one {# plugin update} other {# plugin updates}}",
+    "presets": "Recommended configs"
+  },
+  "theme": {
+    "label": "Theme",
+    "system": "System",
+    "light": "Light",
+    "dark": "Dark"
+  },
+  "settings": {
+    "language": {
+      "title": "Language",
+      "help": "Language of the WebUI. Technical terms (Site, Firewall, WAF …) stay English. The server default applies to new browsers and to notifications.",
+      "user": "My language",
+      "serverDefault": "Server default",
+      "saved": "Language saved"
+    }
+  },
+  "errors": {
+    "validate": {
+      "envMissing": "Variable {var} is not set for caddyEvolved ({file})."
+    },
+    "badRange": "Unknown time range.",
+    "noStats": "Day statistics are not active.",
+    "unknownLanguage": "Unknown language.",
+    "neverBan": "{ip} is protected ({why}) and is never blocked."
+  },
+  "ipspec": {
+    "help": "Allowed: 1.2.3.4, 10.0.0.0/8, 192.168.10.* and the aliases lan, private, home, server, any (in allow lists).",
+    "empty": "nothing right now",
+    "protected": "never blocked: {why}"
+  },
+  "neverBan": {
+    "title": "Never ban",
+    "help": "These addresses are never blocked – not by the firewall, the auto-ban, blocklists, country or network rules. The WAF still checks them.",
+    "automatic": "Detected automatically:",
+    "nothingDetected": "nothing detected yet",
+    "own": "Own entries",
+    "prevented": "Prevented bans",
+    "preventedLine": "not blocked by {source} – protected: {why}",
+    "why": {
+      "server": "server",
+      "home": "home connection",
+      "lan": "local network",
+      "gateway": "gateway",
+      "ssh-session": "SSH session",
+      "webui-session": "WebUI session",
+      "manual": "own entry"
+    }
+  },
+  "firewall": {
+    "warnings": "Note: {list}"
+  },
+  "presets": {
+    "title": "Recommended configurations",
+    "sub": "Ready-made settings (presets). Nothing changes until you apply one; every application can be undone.",
+    "level": {
+      "safe": "safe",
+      "medium": "medium",
+      "strict": "strict"
+    },
+    "recommended": "recommended",
+    "custom": "own preset",
+    "risks": "What can break",
+    "includes": "Includes: {list}",
+    "requires": "Needs outside caddyEvolved: {list}",
+    "plugins": "Plugins:",
+    "pluginPresent": "in the build",
+    "pluginMissing": "not in the build",
+    "thirdParty": "third party, not part of caddyEvolved",
+    "buildNeeded": "Missing plugins are built from their original repositories – you start the build yourself; until then the preset's options for them stay inactive.",
+    "toBuild": "Go to Plugins & Build",
+    "unavailable": "This version cannot apply it: {problem}",
+    "allSites": "all sites",
+    "onlySite": "only {site}",
+    "preview": "Preview",
+    "apply": "Apply",
+    "nothingToChange": "Already applied – nothing would change.",
+    "changesGlobal": "Global options.",
+    "changesSites": "Sites: {list}",
+    "appliedToast": "{name} applied",
+    "undoneToast": "Undone",
+    "none": "No presets yet. Own presets go into {dir}.",
+    "history": "Applied",
+    "when": "When",
+    "what": "Changed",
+    "undo": "Undo",
+    "undoForce": "Undo anyway",
+    "forceHint": "Also when the settings were edited since",
+    "forceConfirm": "Overwrite changes made since then?",
+    "undoneAt": "undone {when}"
+  },
+  "site": {
+    "headers": {
+      "label": "Security headers",
+      "off": "off (as the app sends them)",
+      "standard": "standard",
+      "strict": "strict",
+      "hint": {
+        "off": "Caddy adds no headers – the app decides.",
+        "standard": "HSTS (2 years), nosniff, referrer policy, no camera/microphone/location, noindex; removes Server and X-Powered-By. The app's own values win where it sets them.",
+        "strict": "Also no-referrer, same-origin frame/opener/resource policies and HSTS preload. Can break apps that are embedded elsewhere (Plex, Immich, Grafana). HSTS is hard to undo: browsers remember it for 2 years."
+      }
+    },
+    "maxBody": {
+      "label": "Max. request body (MB)",
+      "hint": "0 = no limit (default). Larger uploads end with 413 before the app sees them. The WAF has its own limit (12.5 MB unless set in its options); its 'no files' limit is not enforced by Coraza."
+    }
+  },
+  "presetText": {
+    "strict-security-headers": {
+      "name": "Strict security headers",
+      "description": "Sets the strict level of security headers on the chosen sites: HSTS with preload, no-referrer, same-origin frame, opener and resource policies, nosniff, noindex; hides Server and X-Powered-By.",
+      "risks": "Apps embedded in other sites (Plex, Immich, Grafana dashboards) can stop working in frames. HSTS preload is hard to undo – browsers keep it for two years."
+    },
+    "block-scanner-user-agents": {
+      "name": "Block scan tools by user agent",
+      "description": "Refuses requests from attack and scan tools that name themselves in the User-Agent (sqlmap, nikto, nuclei, …) on every site with the firewall. Switches the firewall on.",
+      "risks": "Hardly any: no browser or app uses these names. Switching the firewall on also activates rules already stored there."
+    },
+    "block-ai-crawler-user-agents": {
+      "name": "Block AI and SEO crawlers by user agent",
+      "description": "Refuses GPTBot, ClaudeBot, CCBot, Bytespider, AhrefsBot and similar crawlers on every site with the firewall. Switches the firewall on.",
+      "risks": "Public sites no longer appear in these companies' data (AI answers, SEO tools). Switching the firewall on also activates rules already stored there."
+    },
+    "baseline-hardening": {
+      "name": "Baseline hardening",
+      "description": "Safe defaults for every setup: standard security headers on the chosen sites, server limits against slow and oversized requests, and refusal of known scan tools by user agent.",
+      "risks": "Very little. HSTS makes browsers insist on HTTPS for two years. Switching the firewall on also activates rules already stored there."
+    },
+    "full-hardening": {
+      "name": "Full hardening (advanced)",
+      "description": "Everything at once: baseline hardening, strict security headers and refusal of AI and SEO crawlers. A reference for experienced users.",
+      "risks": "Strict headers can break apps embedded in other sites; AI crawlers lose access; HSTS preload is hard to undo. Read the preview."
+    },
+    "waf-profile-vaultwarden": {
+      "name": "WAF profile: Vaultwarden / Bitwarden",
+      "description": "Allows the methods of the Bitwarden apps (PUT, DELETE, PATCH), switches off rule 942290 for /api and /identity (encrypted vault data looks like a NoSQL attack) and 920120 for /api (encrypted attachment names contain = and |), and raises the WAF body limit to 500 MB, the Bitwarden maximum for attachments and Sends.",
+      "risks": "Replaces the methods, content types and exceptions of the site's WAF with the profile's; your own rule exclusions stay. Switches the WAF on."
+    },
+    "waf-profile-immich": {
+      "name": "WAF profile: Immich",
+      "description": "Allows the methods of the Immich apps and photo and video uploads of any size: the body of /api/assets is not inspected (URL and headers still are).",
+      "risks": "Replaces the methods, content types and exceptions of the site's WAF with the profile's; your own rule exclusions stay. Switches the WAF on."
+    },
+    "waf-profile-plex": {
+      "name": "WAF profile: Plex",
+      "description": "Allows PUT and DELETE and keeps rules 932370 and 942430 away from X-Plex-Client-Profile-Extra, whose codec lists look like commands.",
+      "risks": "Replaces the methods, content types and exceptions of the site's WAF with the profile's; your own rule exclusions stay. Switches the WAF on."
+    },
+    "waf-profile-home-assistant": {
+      "name": "WAF profile: Home Assistant",
+      "description": "Allows the methods of the Home Assistant apps and its REST API (PUT, DELETE, PATCH).",
+      "risks": "Replaces the methods, content types and exceptions of the site's WAF with the profile's; your own rule exclusions stay. Switches the WAF on."
+    },
+    "waf-profile-nextcloud": {
+      "name": "WAF profile: Nextcloud",
+      "description": "Allows WebDAV (PROPFIND, MKCOL, MOVE …) and file uploads of any type and size: below /remote.php/dav the body, content type and file extension are not checked.",
+      "risks": "Replaces the methods, content types and exceptions of the site's WAF with the profile's; your own rule exclusions stay. Switches the WAF on."
+    },
+    "waf-profile-dns-over-https": {
+      "name": "WAF profile: DNS over HTTPS",
+      "description": "Allows binary DNS queries (application/dns-message) by GET and POST; the binary body of /dns-query is not inspected.",
+      "risks": "Replaces the methods, content types and exceptions of the site's WAF with the profile's; your own rule exclusions stay. Switches the WAF on."
+    }
+  },
+  "hardening": {
+    "title": "Server hardening",
+    "help": "Limits for every site: connections that send their headers slowly are closed, oversized headers refused, idle connections end sooner. Normal visitors notice nothing. Off by default.",
+    "readHeader": "Read headers within",
+    "idle": "Idle connections close after",
+    "maxHeader": "Max. header size (KB)",
+    "readBody": "Read the request body within",
+    "noLimit": "no limit",
+    "readBodyHint": "Leave empty unless you know your largest upload: this limits the whole upload, and photos or vault attachments over a slow line need minutes.",
+    "strictSni": "Host must match the TLS server name (strict_sni_host)",
+    "noHttp3": "Only HTTP/1.1 and HTTP/2 (HTTP/3 off)",
+    "noHttp3Hint": "Only useful when every site is reached through a CDN or your own edge – they talk HTTP/1.1 or 2 to the origin."
+  },
+  "agents": {
+    "title": "Block by user agent",
+    "help": "Refuses requests whose User-Agent names an attack tool or an AI/SEO crawler – on every site with the firewall. Adds to the bot filter (IP ranges); tools that disguise themselves are not caught. Off by default.",
+    "scanner": {
+      "label": "Attack and scan tools",
+      "hint": "sqlmap, nikto, nuclei, ffuf, gobuster, masscan, wpscan … Safe: no browser or app calls itself like that. Reason in the log: scanner-user-agent."
+    },
+    "aiCrawler": {
+      "label": "AI and SEO crawlers",
+      "hint": "GPTBot, ClaudeBot, CCBot, Bytespider, Amazonbot, PetalBot, AhrefsBot … Safe for private services; public sites disappear from these companies' data. Reason: ai-crawler-user-agent."
+    },
+    "builtin": "{count} names built in",
+    "extraPlaceholder": "own names, one per line (matched anywhere in the User-Agent, case-insensitive)"
+  },
+  "waf": {
+    "field": "in",
+    "value": "value"
+  },
+  "wafAudit": {
+    "title": "WAF audit log",
+    "help": "Writes a full JSON record of every refused or suspicious request (rule, request parts, matched value) to {file}; rotated at 20 MB, 3 old files kept. Holds request data – switch on for troubleshooting.",
+    "on": "WAF audit log on",
+    "off": "WAF audit log off",
+    "records": "{count, plural, one {newest record} other {newest # records}}"
+  },
+  "wafProfile": {
+    "label": "App profile",
+    "generic": "Generic (no profile)",
+    "hint": "A profile sets methods, content types and exceptions that an app needs. Your own rule exclusions stay; the form shows every change before you save.",
+    "noBody": "Do not inspect the body below these paths",
+    "noBodyHint": "For large uploads (photos, WebDAV). URL and headers are still checked; no WAF body limit there.",
+    "targets": "Keep rules away from single fields",
+    "targetsHint": "Rule IDs, and fields such as ARGS:name or REQUEST_HEADERS:x-header.",
+    "addTarget": "+ Field exception"
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "id": "baseline-hardening",
+  "name": "Baseline hardening",
+  "description": "Safe defaults for every setup: standard security headers on the chosen sites, server limits against slow and oversized requests, and refusal of known scan tools by user agent.",
+  "level": "safe",
+  "risks": "Very little. HSTS makes browsers insist on HTTPS for two years. Switching the firewall on also activates rules already stored there.",
+  "recommended": true,
+  "includes": [
+    "block-scanner-user-agents"
+  ],
+  "global": {
+    "hardening": {
+      "enabled": true
+    }
+  },
+  "site": {
+    "securityHeaders": "standard"
+  }
+}
