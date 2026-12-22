@@ -1,6 +1,7 @@
 package autoban
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -142,5 +143,21 @@ func TestIPv6Net(t *testing.T) {
 	s.Observe(entry("2001:db8:1:2:bbbb::1", "falle", 404, *now))
 	if got := s.Active(); len(got) != 1 || got[0] != "2001:db8:1:2::/64" {
 		t.Fatalf("active = %v", got)
+	}
+}
+
+func TestOpenMigratesOldReasons(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "autoban.json")
+	os.WriteFile(path, []byte(`{"bans":[{"ip":"203.0.113.7","reason":"falle","since":"2026-10-11T12:00:00Z","times":1},{"ip":"203.0.113.8","reason":"404","since":"2026-10-11T12:00:00Z","times":1},{"ip":"203.0.113.9","reason":"verstoesse","since":"2026-10-11T12:00:00Z","times":1},{"ip":"203.0.113.10","reason":"geschuetzt","since":"2026-10-11T12:00:00Z","times":1}]}`), 0o600)
+	s := Open(path)
+	got := map[string]string{}
+	for _, b := range s.List() {
+		got[b.IP] = b.Reason
+	}
+	want := map[string]string{"203.0.113.7": "trap", "203.0.113.8": "too-many-not-found", "203.0.113.9": "repeated-violations", "203.0.113.10": "protected-path"}
+	for ip, r := range want {
+		if got[ip] != r {
+			t.Errorf("%s: %q, wollen %q", ip, got[ip], r)
+		}
 	}
 }

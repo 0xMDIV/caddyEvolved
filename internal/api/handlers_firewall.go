@@ -3,6 +3,7 @@ package api
 import (
 	"bufio"
 	"bytes"
+	"caddyevolved/internal/accesslog"
 	"context"
 	"encoding/json"
 	"errors"
@@ -313,23 +314,56 @@ func (s *Server) firewallLoop(ctx context.Context) {
 
 // ---- refused requests ---------------------------------------------------------
 
-// handleFirewallLog lists the latest refused requests and WAF matches.
+// firewallLogRanges are the periods the firewall log offers.
+var firewallLogRanges = map[string]time.Duration{
+	"24h": 24 * time.Hour, "7d": 7 * 24 * time.Hour, "30d": 30 * 24 * time.Hour,
+	"90d": 90 * 24 * time.Hour, "180d": 180 * 24 * time.Hour, "360d": 360 * 24 * time.Hour,
+}
+
+// handleFirewallLog lists refused requests of a period (range, default 24h;
+// limit, default 200) from the access log, with sums by reason, IP, country
+// and network from the same source Analytics uses for that period.
 func (s *Server) handleFirewallLog(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	rngKey := q.Get("range")
+	if rngKey == "" {
+		rngKey = "24h"
+	}
+	rng, ok := firewallLogRanges[rngKey]
+	if !ok {
+		writeErr(w, http.StatusBadRequest, "bad_range", "range: 24h, 7d, 30d, 90d, 180d oder 360d")
+		return
+	}
+	limit := parseIntDefault(q.Get("limit"), 200, 1, 2000)
 	waf := wafEvents(s.wafLog(), 100)
-	out := map[string]any{"blocked": []analytics.Request{}, "waf": waf}
+	out := map[string]any{"range": rngKey, "limit": limit, "blocked": []accesslog.Entry{}, "waf": waf}
 	var ips []string
 	for _, e := range waf {
 		ips = append(ips, e.IP)
 	}
-	if s.Analytics != nil {
-		blocked := s.Analytics.RecentBlocked(200)
-		out["blocked"] = blocked
-		rep := s.Analytics.Query(24*time.Hour, nil)
-		out["reasons"] = rep.Top["blocks"]
-		out["ips"] = rep.Top["blockedIps"]
-		for _, b := range blocked {
-			ips = append(ips, b.IP)
+	res := accesslog.Query(s.Paths.AccessLog, accesslog.Filter{Tag: accesslog.TagBlocked, From: time.Now().Add(-rng)}, limit, 0)
+	out["blocked"] = res.Entries
+	out["matched"] = res.Matched
+	out["partial"] = res.Partial
+	for _, b := range res.Entries {
+		ips = append(ips, b.IP)
+	}
+	var top map[string][]analytics.Entry
+	if days, long := longRanges[rngKey]; long && s.Stats != nil {
+		top = s.dayReport(days, nil).Top
+	} else if s.Analytics != nil {
+		top = s.Analytics.Query(rng, nil).Top
+		if s.Stats != nil {
+			// Countries and networks only exist in the day statistics.
+			d := s.dayReport(int(rng/(24*time.Hour))+1, nil).Top
+			top["blockedCountries"], top["blockedNets"] = d["blockedCountries"], d["blockedNets"]
 		}
+	}
+	if top != nil {
+		out["reasons"] = top["blocks"]
+		out["ips"] = top["blockedIps"]
+		out["countries"] = top["blockedCountries"]
+		out["nets"] = top["blockedNets"]
 	}
 	out["ipGeo"] = s.geoFor(ips)
 	writeJSON(w, http.StatusOK, out)
@@ -447,4 +481,80 @@ func cutStr(s string, n int) string {
 		return s[:n] + "…"
 	}
 	return s
+}
+
+// blockedBan is an active auto-ban with its country for the overview.
+type blockedBan struct {
+	autoban.Ban
+	Country string `json:"country,omitempty"`
+	ASN     uint   `json:"asn,omitempty"`
+	ASNOrg  string `json:"asnOrg,omitempty"`
+}
+
+// handleBlockedOverview sums refusals per day and reason, the networks and
+// operators (ASN) they came from, and lists the active auto-bans.
+func (s *Server) handleBlockedOverview(w http.ResponseWriter, r *http.Request) {
+	rngKey := r.URL.Query().Get("range")
+	if rngKey == "" {
+		rngKey = "30d"
+	}
+	rng, ok := firewallLogRanges[rngKey]
+	if !ok {
+		writeErr(w, http.StatusBadRequest, "bad_range", "range: 24h, 7d, 30d, 90d, 180d oder 360d")
+		return
+	}
+	if s.Stats == nil {
+		writeErr(w, http.StatusServiceUnavailable, "no_stats", "Tages-Statistik nicht aktiv")
+		return
+	}
+	days := max(int(rng/(24*time.Hour)), 1)
+	loc := s.Stats.Location()
+	now := time.Now().In(loc)
+	res := s.Stats.Query(now.AddDate(0, 0, -(days-1)), now, nil)
+	type day struct {
+		Date    string           `json:"date"`
+		NoData  bool             `json:"noData,omitempty"`
+		Blocked int64            `json:"blocked"`
+		Blocks  map[string]int64 `json:"blocks"`
+	}
+	out := map[string]any{"range": rngKey, "timezone": loc.String()}
+	var series []day
+	for _, d := range res.Days {
+		series = append(series, day{Date: d.Date, NoData: d.NoData, Blocked: d.Blocked, Blocks: d.Blocks})
+	}
+	out["days"] = series
+	tot := res.Totals
+	out["reasons"] = analytics.TopN(tot.Blocks, 20)
+	out["nets"] = analytics.TopN(tot.Top["blockedNets"], 20)
+	out["countries"] = analytics.TopN(tot.Top["blockedCountries"], 20)
+	out["total"] = tot.Blocked
+	asn := map[string]int64{}
+	if s.Geo != nil {
+		for ip, n := range tot.Top["blockedIps"] {
+			if i := s.Geo.Lookup(ip); i.ASN != 0 {
+				asn[fmt.Sprintf("AS%d %s", i.ASN, i.ASNOrg)] += n
+			}
+		}
+	}
+	out["asns"] = analytics.TopN(asn, 20)
+	bans := []blockedBan{}
+	if s.Bans != nil {
+		active := map[string]bool{}
+		for _, a := range s.Bans.Active() {
+			active[a] = true
+		}
+		for _, b := range s.Bans.List() {
+			if !active[b.IP] {
+				continue
+			}
+			bb := blockedBan{Ban: b}
+			if s.Geo != nil {
+				i := s.Geo.Lookup(strings.TrimSuffix(b.IP, "/64"))
+				bb.Country, bb.ASN, bb.ASNOrg = i.Country, i.ASN, i.ASNOrg
+			}
+			bans = append(bans, bb)
+		}
+	}
+	out["bans"] = bans
+	writeJSON(w, http.StatusOK, out)
 }

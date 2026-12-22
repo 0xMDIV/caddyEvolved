@@ -450,8 +450,8 @@ var mcpTools = []mcpTool{
 		}},
 	{Name: "list_certificates", ReadOnly: true, Description: "TLS certificates caddy holds, with issuer, expiry and the sites they serve.",
 		Request: get("/api/certificates")},
-	{Name: "get_analytics", ReadOnly: true, Description: "Traffic statistics: totals, time series, top paths/IPs/agents/status codes, blocked requests.",
-		Schema: obj(map[string]any{"range": enum("time range", "15m", "1h", "6h", "24h", "7d", "30d"), "site": str("site id (optional)")}),
+	{Name: "get_analytics", ReadOnly: true, Description: "Traffic statistics: totals, time series, top paths/IPs/agents/status codes, blocked requests. " + idHelp,
+		Schema: obj(map[string]any{"range": enum("time range; 90d, 180d and 360d come from the day statistics with step 24h", "15m", "1h", "6h", "24h", "7d", "30d", "90d", "180d", "360d"), "site": str("site id (optional)")}),
 		Request: func(a map[string]any) (string, string, any, error) {
 			return http.MethodGet, withQuery("/api/analytics", a, "range", "site"), nil, nil
 		},
@@ -546,8 +546,16 @@ var mcpTools = []mcpTool{
 		}},
 	{Name: "get_firewall", ReadOnly: true, Description: "Firewall rules (allow/deny IPs, countries, ASNs, blocklists, auto-ban) and the current auto-bans.",
 		Request: get("/api/firewall")},
-	{Name: "get_firewall_log", ReadOnly: true, Description: "Recently blocked requests, WAF matches and the most blocked IPs of the last 24 hours.",
-		Request: get("/api/firewall/log")},
+	{Name: "get_firewall_log", ReadOnly: true, Description: "Blocked requests of a period (newest first, up to limit), WAF matches, and sums by reason, IP, country and /24 or /48 network. Sums for 24h–30d match get_analytics for the same range; 90d–360d come from the day statistics. " + idHelp,
+		Schema: obj(map[string]any{"range": enum("period", "24h", "7d", "30d", "90d", "180d", "360d"), "limit": integer("entries, default 200, max 2000")}),
+		Request: func(a map[string]any) (string, string, any, error) {
+			return http.MethodGet, withQuery("/api/firewall/log", a, "range", "limit"), nil, nil
+		}},
+	{Name: "get_blocked_overview", ReadOnly: true, Description: "Refusals per day and reason, top /24 or /48 networks, operators (ASN) and countries, and the active auto-bans with country, from the day statistics. " + idHelp,
+		Schema: obj(map[string]any{"range": enum("period", "24h", "7d", "30d", "90d", "180d", "360d")}),
+		Request: func(a map[string]any) (string, string, any, error) {
+			return http.MethodGet, withQuery("/api/firewall/overview", a, "range"), nil, nil
+		}},
 	{Name: "firewall_ip", Description: "Block or allow one IP or CIDR on every site, or lift a block or auto-ban.",
 		Schema: obj(map[string]any{"ip": str("IP or CIDR"), "action": enum("", "block", "allow", "unblock", "unban")}, "ip", "action"),
 		Request: func(a map[string]any) (string, string, any, error) {
@@ -566,10 +574,10 @@ var mcpTools = []mcpTool{
 			}
 			return http.MethodPut, "/api/firewall", a, nil
 		}},
-	{Name: "query_access_log", ReadOnly: true, Description: "Search the access log (rotated files included), newest first.",
+	{Name: "query_access_log", ReadOnly: true, Description: "Search the access log (rotated files included), newest first. " + idHelp,
 		Schema: obj(map[string]any{
 			"ip": str("client IP or prefix"), "host": str("site domain"), "status": str("e.g. 404 or 5xx"), "path": str("path contains"),
-			"q": str("free text"), "tag": str("e.g. scanner, crawler, blocked"), "since": str("e.g. 1h, 24h"), "limit": integer("default 50"),
+			"q": str("free text"), "tag": str("one of: torrent, ai-crawler, bot, scanner, blocked, error"), "since": str("e.g. 1h, 24h"), "limit": integer("default 50"),
 		}),
 		Request: func(a map[string]any) (string, string, any, error) {
 			if _, ok := a["limit"]; !ok {
@@ -588,3 +596,8 @@ var mcpTools = []mcpTool{
 			return http.MethodPut, "/api/global", a, nil
 		}},
 }
+
+// idHelp lists the tag and block-reason ids the log and statistics use.
+const idHelp = "Tags: torrent, ai-crawler, bot, scanner, blocked, error. " +
+	"Block reasons: firewall-ip, firewall-country, firewall-asn, acl-ip, acl-country, protected-path, trap, autoban, ratelimit, waf (untagged 403, usually Coraza), plus custom log_append cev_block values. " +
+	"Auto-ban reasons: trap, protected-path, repeated-violations, too-many-not-found. Older German names (geblockt, geschuetzt, falle …) are accepted in filters."

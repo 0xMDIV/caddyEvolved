@@ -22,6 +22,7 @@ import (
 	"caddyevolved/internal/auth"
 	"caddyevolved/internal/autoban"
 	"caddyevolved/internal/builder"
+	"caddyevolved/internal/daystats"
 	"caddyevolved/internal/caddyctl"
 	"caddyevolved/internal/cmdx"
 	"caddyevolved/internal/config"
@@ -49,6 +50,8 @@ type Server struct {
 	Analytics *analytics.Store
 	// Bans is the auto-ban; nil (tests) disables it.
 	Bans *autoban.Store
+	// Stats keeps per-day statistics beyond the log rotation (90d–360d).
+	Stats *daystats.Store
 	Geo  *geo.Resolver
 	// AIAudit is the append-only protocol of the AI chat.
 	AIAudit *aiaudit.Log
@@ -87,7 +90,10 @@ func New(s *Server) *Server {
 		s.Port = 8484
 	}
 	if s.Caddy == nil {
-		s.Caddy = caddyctl.New(s.Paths.CaddyBin, s.Runner)
+		s.Caddy = caddyctl.NewWithEnv(s.Paths.CaddyBin, s.Runner, s.Paths.EnvFile)
+	}
+	if s.Caddy.EnvFile == "" {
+		s.Caddy.EnvFile = s.Paths.EnvFile
 	}
 	if s.Sup == nil {
 		s.Sup = supervisor.New(s.Paths.CaddyBin, s.Paths.Caddyfile, s.Paths.EnvFile, s.Paths.LogFile, s.Paths.PIDFile)
@@ -102,6 +108,7 @@ func New(s *Server) *Server {
 		b, err := builder.New(builder.Config{
 			Dir: s.Paths.StateDir, CaddyBin: s.Paths.CaddyBin,
 			Caddyfile: s.Paths.Caddyfile, EnvFile: s.Paths.EnvFile,
+			WAFTest: s.wafSelfTest,
 		})
 		if err != nil {
 			// Builds are unavailable, everything else still works; the
@@ -221,6 +228,7 @@ func (s *Server) routes() *http.ServeMux {
 	m.HandleFunc("POST /api/firewall/refresh", s.auth(s.handleFirewallRefresh))
 	m.HandleFunc("POST /api/firewall/lists/test", s.auth(s.handleFirewallListTest))
 	m.HandleFunc("GET /api/firewall/log", s.auth(s.handleFirewallLog))
+	m.HandleFunc("GET /api/firewall/overview", s.auth(s.handleBlockedOverview))
 	m.HandleFunc("POST /api/firewall/bans/clear", s.auth(s.handleAutobanClear))
 
 	m.HandleFunc("POST /api/service/{action}", s.auth(s.handleService))
@@ -268,6 +276,8 @@ func (s *Server) routes() *http.ServeMux {
 
 	m.HandleFunc("GET /api/analytics", s.auth(s.handleAnalytics))
 	m.HandleFunc("GET /api/analytics/recent", s.auth(s.handleAnalyticsRecent))
+	m.HandleFunc("GET /api/stats/settings", s.auth(s.handleStatsSettings))
+	m.HandleFunc("PUT /api/stats/settings", s.auth(s.handleStatsSettingsPut))
 	m.HandleFunc("GET /api/audit", s.auth(s.handleAudit))
 	m.HandleFunc("GET /api/ai/audit", s.auth(s.handleAIAudit))
 	m.HandleFunc("GET /api/ai/audit/export", s.auth(s.handleAIAuditExport))
@@ -325,4 +335,18 @@ func (s *Server) needBuilder(next http.HandlerFunc) http.HandlerFunc {
 		}
 		next(w, r)
 	}
+}
+
+// wafSelfTest feeds the build self-test with the configured sites.
+func (s *Server) wafSelfTest(port func(int) int) (string, []builder.WAFProbe, error) {
+	list, err := s.Sites.List()
+	if err != nil {
+		return "", nil, err
+	}
+	cfg, probes := sites.WAFSelfTest(list, port)
+	out := make([]builder.WAFProbe, len(probes))
+	for i, p := range probes {
+		out[i] = builder.WAFProbe{Site: p.Site, Method: p.Method, Host: p.Host, Port: p.Port}
+	}
+	return cfg, out, nil
 }

@@ -149,7 +149,7 @@ func cmdValidate(ctx context.Context, args []string, stdout, stderr io.Writer) e
 	if err != nil {
 		return err
 	}
-	out, verr := caddyctl.New(bin, l.runner).Validate(ctx, target, *adapter)
+	out, verr := caddyctl.NewWithEnv(bin, l.runner, l.paths.EnvFile).Validate(ctx, target, *adapter)
 	if *jsonOut {
 		return encode(stdout, map[string]any{
 			"file": target, "binary": bin, "adapter": *adapter,

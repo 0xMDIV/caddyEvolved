@@ -58,7 +58,7 @@ func (l *layout) hasSystemd(ctx context.Context) bool {
 }
 
 func (l *layout) caddy() *caddyctl.Client {
-	return caddyctl.New(l.paths.CaddyBin, l.runner)
+	return caddyctl.NewWithEnv(l.paths.CaddyBin, l.runner, l.paths.EnvFile)
 }
 
 func (l *layout) manager() *supervisor.Manager {

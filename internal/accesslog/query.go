@@ -88,7 +88,7 @@ func (f Filter) match(e Entry) bool {
 	if f.Agent != "" && !strings.Contains(strings.ToLower(e.Agent), strings.ToLower(f.Agent)) {
 		return false
 	}
-	if f.Tag != "" && !contains(e.Tags, f.Tag) {
+	if f.Tag != "" && !contains(e.Tags, NormalizeID(f.Tag)) {
 		return false
 	}
 	if f.MinMs > 0 && e.Duration < f.MinMs {

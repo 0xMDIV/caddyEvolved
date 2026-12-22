@@ -39,7 +39,7 @@ func renderACL(a AccessList, opt Options) string {
 			fmt.Fprintf(&b, "\t\t\t\t\tdeny_countries %s\n", strings.Join(a.DenyCountries, " "))
 		}
 		b.WriteString("\t\t\t\t}\n\t\t\t}\n\t\t}\n")
-		b.WriteString("\t\tlog_append @cf_acl_geo cev_block acl-land\n")
+		b.WriteString("\t\tlog_append @cf_acl_geo cev_block acl-country\n")
 		b.WriteString("\t\trespond @cf_acl_geo \"Zugriff aus diesem Land nicht erlaubt\" 403\n")
 	}
 	if len(a.Users) > 0 {

@@ -19,7 +19,9 @@ func (p *Plan) renderCaddyfile() (string, error) {
 
 	b.WriteString("# Caddyfile – verwaltet von caddyEvolved\n")
 	b.WriteString("# Prüfen: caddy validate --config <Pfad> --adapter caddyfile\n")
-	b.WriteString("# Reload: systemctl reload caddy\n\n")
+	// No blank line before the global block: caddy fmt removes it and caddy
+	// then warns on every start that the Caddyfile is not formatted.
+	b.WriteString("# Reload: systemctl reload caddy\n")
 
 	b.WriteString("{\n")
 	fmt.Fprintf(&b, "\tadmin localhost:%d\n", a.AdminPort)

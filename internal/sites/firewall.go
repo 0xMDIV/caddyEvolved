@@ -264,7 +264,7 @@ func RenderFirewall(o Options) string {
 		for i := 0; i < len(f.AutoBan.Traps); i += 40 {
 			fmt.Fprintf(&b, "\t\t\tpath %s\n", strings.Join(f.AutoBan.Traps[i:min(i+40, len(f.AutoBan.Traps))], " "))
 		}
-		b.WriteString("\t\t}\n\t\tlog_append @cev_fw_trap cev_block falle\n")
+		b.WriteString("\t\t}\n\t\tlog_append @cev_fw_trap cev_block trap\n")
 		if f.Drop {
 			b.WriteString("\t\tabort @cev_fw_trap\n")
 		} else {
@@ -304,7 +304,7 @@ func RenderFirewall(o Options) string {
 			fmt.Fprintf(&b, "\t\t\t\tdeny_countries %s\n", strings.Join(f.BlockCountries, " "))
 		}
 		b.WriteString("\t\t\t}\n\t\t}\n")
-		deny("@cev_fw_geo", "firewall-land")
+		deny("@cev_fw_geo", "firewall-country")
 	}
 	if f.UsesASN() && o.Caps.Geo && o.ASNDB != "" {
 		asns := make([]string, 0, len(f.BlockASN))
@@ -317,7 +317,9 @@ func RenderFirewall(o Options) string {
 			filepath.ToSlash(o.ASNDB), strings.Join(asns, " "))
 		deny("@cev_fw_asn", "firewall-asn")
 	}
-	return b.String()
+	// Written from column 0: the file is imported inside route blocks, where
+	// indentation means nothing, and caddy fmt then leaves it unchanged.
+	return dedent(b.String(), "\t\t")
 }
 
 // writeIPLines splits long lists; caddy merges repeated client_ip lines.
@@ -325,4 +327,13 @@ func writeIPLines(b *strings.Builder, prefix string, ranges []string) {
 	for i := 0; i < len(ranges); i += 40 {
 		fmt.Fprintf(b, "%s %s\n", prefix, strings.Join(ranges[i:min(i+40, len(ranges))], " "))
 	}
+}
+
+// dedent removes prefix from the start of every line.
+func dedent(s, prefix string) string {
+	lines := strings.Split(s, "\n")
+	for i, l := range lines {
+		lines[i] = strings.TrimPrefix(l, prefix)
+	}
+	return strings.Join(lines, "\n")
 }

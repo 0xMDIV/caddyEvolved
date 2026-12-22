@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -84,5 +85,17 @@ func TestDeleteRefusesActive(t *testing.T) {
 	m.builds["b1"] = b
 	if err := m.Delete("b1"); err == nil {
 		t.Fatal("aktiver Build gelöscht")
+	}
+}
+
+func TestActivateRefusesFailedWAFSelfTest(t *testing.T) {
+	m, err := New(Config{Dir: t.TempDir(), CaddyBin: filepath.Join(t.TempDir(), "caddy")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.builds["b1"] = &Build{ID: "b1", Status: StatusSucceeded, ValidateOK: true, WAFTest: "failed", WAFTestError: "vault: GET / → 403 (Regel 911100)"}
+	_, err = m.Activate(t.Context(), "b1", Hooks{})
+	if err == nil || !strings.Contains(err.Error(), "911100") {
+		t.Fatalf("Aktivierung trotz fehlgeschlagenem WAF-Selbsttest: %v", err)
 	}
 }

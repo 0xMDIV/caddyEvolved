@@ -9,6 +9,8 @@ Wants=caddy.service
 # und eine Type=notify-Unit ohne READY=1 killt systemd bei TimeoutStartSec.
 Type=simple
 ExecStart={{ .DaemonBin }} serve
+# Dieselben Zugangsdaten wie caddy.service, damit {env.*} beim Validieren/Reload gesetzt ist.
+EnvironmentFile=-{{ .EnvFile }}
 Restart=on-failure
 RestartSec=5
 WorkingDirectory=/

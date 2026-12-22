@@ -54,7 +54,7 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 		Runner:    l.runner,
 		Auth:      store,
 		Events:    ev,
-		Caddy:     caddyctl.New(l.paths.CaddyBin, l.runner),
+		Caddy:     caddyctl.NewWithEnv(l.paths.CaddyBin, l.runner, l.paths.EnvFile),
 		Analytics: analytics.New(l.paths.AnalyticsFile),
 		Bans:      autoban.Open(filepath.Join(l.paths.StateDir, "firewall", "autoban.json")),
 		Bind:      bindAddr,

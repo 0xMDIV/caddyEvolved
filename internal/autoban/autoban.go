@@ -27,10 +27,10 @@ const MaxBans = 20000
 
 // Reasons a ban names.
 const (
-	ReasonTrap     = "falle"
-	ReasonGuarded  = "geschuetzt"
-	ReasonStrikes  = "verstoesse"
-	ReasonNotFound = "404"
+	ReasonTrap     = accesslog.BlockTrap
+	ReasonGuarded  = accesslog.BlockProtectedPath
+	ReasonStrikes  = "repeated-violations"
+	ReasonNotFound = "too-many-not-found"
 )
 
 // Ban is one blocked address or IPv6 /64.
@@ -82,6 +82,7 @@ func Open(path string) *Store {
 		var f file
 		if json.Unmarshal(data, &f) == nil {
 			for _, b := range f.Bans {
+				b.Reason = accesslog.NormalizeID(b.Reason) // names before 0.23
 				s.bans[b.IP] = b
 			}
 			if f.History != nil {
@@ -165,6 +166,7 @@ func (s *Store) Observe(e accesslog.Entry) {
 		return
 	}
 	now := s.now()
+	e.Block = accesslog.NormalizeID(e.Block)
 	maxAge := time.Duration(max(s.rules.StrikeMinutes, s.rules.NotFoundMinutes, 10)) * time.Minute
 	if now.Sub(e.TS) > maxAge {
 		return
@@ -174,14 +176,14 @@ func (s *Store) Observe(e accesslog.Entry) {
 		return
 	}
 	if b, banned := s.bans[key]; banned {
-		if e.Block == "autoban" {
+		if e.Block == accesslog.BlockAutoBan {
 			b.Hits++
 		}
 		return
 	}
 	detail := e.Method + " " + e.Host + e.URI
 	switch {
-	case e.Block == "autoban" || strings.HasPrefix(e.Block, "firewall"):
+	case e.Block == accesslog.BlockAutoBan || strings.HasPrefix(e.Block, "firewall"):
 		return // refused by an existing rule already
 	case e.Block == ReasonTrap:
 		s.ban(key, ReasonTrap, detail, e.Host)
@@ -196,7 +198,7 @@ func (s *Store) Observe(e accesslog.Entry) {
 		s.windows[key] = w
 	}
 	w.last = e.TS
-	strike := e.Block == "ratelimit" || (e.Block == "" && (e.Status == 403 || e.Status == 429))
+	strike := e.Block == accesslog.BlockRateLimit || (e.Block == "" && (e.Status == 403 || e.Status == 429))
 	if strike && s.rules.Strikes > 0 {
 		w.strikes = within(append(w.strikes, e.TS), e.TS, s.rules.StrikeMinutes)
 		if len(w.strikes) >= s.rules.Strikes {

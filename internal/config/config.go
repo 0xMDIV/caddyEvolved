@@ -40,6 +40,8 @@ type Paths struct {
 	AccessLog string
 	// AnalyticsFile is the aggregated traffic snapshot.
 	AnalyticsFile string
+	// StatsDir holds the per-day statistics that outlive log rotation.
+	StatsDir string
 }
 
 // NewPaths builds the layout. An empty root means absolute FHS paths.
@@ -68,6 +70,7 @@ func NewPaths(root string) Paths {
 			CaddyStorage:  join(root, "/var/lib/caddy/.local/share/caddy"),
 			AccessLog:     join(root, "/var/log/caddy/access.log"),
 			AnalyticsFile: join(root, "/var/lib/caddyevolved/analytics.json"),
+			StatsDir:      join(root, "/var/lib/caddyevolved/stats"),
 		}
 		// The container image keeps caddy in the data volume, so a binary
 		// built with plugins survives a new image (see Dockerfile).

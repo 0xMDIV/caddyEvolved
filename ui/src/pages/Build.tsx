@@ -474,7 +474,7 @@ function BuildMonitor({ id, onClose, onFinished }: { id: string; onClose: () => 
             Abbrechen
           </button>
         )}
-        {build?.status === "succeeded" && !build.active && (
+        {build?.status === "succeeded" && !build.active && build.validateOk !== false && build.wafTest !== "failed" && (
           <button className="btn primary sm" disabled={busy === "activate"} onClick={activate}>
             {busy === "activate" && <Spinner />} Aktivieren
           </button>
@@ -492,6 +492,18 @@ function BuildMonitor({ id, onClose, onFinished }: { id: string; onClose: () => 
         <div className="small muted">
           {fmtBytes(build.size)} · {fmtDuration(build.durationSec)} · <span className="mono">sha256 {build.sha256?.slice(0, 16)}…</span>
           {build.detectedModules && build.detectedModules.length > 0 && <> · Module: {build.detectedModules.join(", ")}</>}
+        </div>
+      )}
+      {build?.status === "succeeded" && (
+        <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+          <Badge kind={build.validateOk === false ? "err" : "ok"}>Caddyfile {build.validateOk === false ? "abgelehnt" : "ok"}</Badge>
+          {build.wafTest && <Badge kind={build.wafTest === "ok" ? "ok" : "err"}>WAF-Selbsttest {build.wafTest === "ok" ? "ok" : "fehlgeschlagen"}</Badge>}
+        </div>
+      )}
+      {build?.wafTest === "failed" && (
+        <div className="alert err">
+          {build.wafTestError} – Aktivierung gesperrt.
+          {build.wafTestOutput && <pre className="code log">{build.wafTestOutput}</pre>}
         </div>
       )}
       <pre ref={logRef} className="code log">

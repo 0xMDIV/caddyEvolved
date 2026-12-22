@@ -1,5 +1,7 @@
 import { useState } from "react";
-import { api, FirewallLogResponse, FirewallResponse, Site, SitesResponse, WafEvent } from "../api";
+import { api, FirewallLogRange, FirewallLogResponse, FirewallResponse, Site, SitesResponse, WafEvent } from "../api";
+import { TopList } from "../components/charts";
+import { BlockedOverview } from "../components/blockedoverview";
 import { FirewallRules } from "../components/firewall";
 import { AutoBanPanel } from "../components/autoban";
 import { IPCell } from "../components/ip";
@@ -8,15 +10,22 @@ import { Badge, ErrorBox, PageHead, Spinner, useAction, useLoad } from "../compo
 /** Labels for the reasons the access log carries (cev_block). */
 export const BLOCK_REASON: Record<string, string> = {
   "firewall-ip": "Firewall: IP gesperrt",
-  "firewall-land": "Firewall: Land",
+  "firewall-country": "Firewall: Land",
   "firewall-asn": "Firewall: Netzbetreiber",
   "acl-ip": "Access List: IP",
-  "acl-land": "Access List: Land",
-  geschuetzt: "Geschützte Datei",
+  "acl-country": "Access List: Land",
+  "protected-path": "Geschützte Datei",
   ratelimit: "Rate Limit",
-  falle: "Auto-Bann: Falle",
+  trap: "Auto-Bann: Falle",
   autoban: "Auto-Bann: gesperrt",
-  "403": "403 (WAF, CrowdSec, Bot-Abwehr oder App)",
+  waf: "WAF (403 ohne eigenen Grund – auch CrowdSec, Bot-Abwehr oder App)",
+  "admin-path-blocked": "Admin-Pfad gesperrt",
+};
+
+/** Auto-ban reasons that are not also block reasons. */
+const AUTOBAN_REASON: Record<string, string> = {
+  "repeated-violations": "Zu viele Abweisungen",
+  "too-many-not-found": "404-Scan",
 };
 
 const fmtTime = (s: string) => new Date(s).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "medium" });
@@ -38,7 +47,9 @@ function siteForHost(sites: Site[], host: string): Site | undefined {
 export default function FirewallPage() {
   const [tab, setTab] = useState<"rules" | "autoban" | "blocked" | "waf">("rules");
   const fw = useLoad(() => api.get<FirewallResponse>("/api/firewall"));
-  const log = useLoad(() => api.get<FirewallLogResponse>("/api/firewall/log"));
+  const [range, setRange] = useState<FirewallLogRange>("24h");
+  const [limit, setLimit] = useState(200);
+  const log = useLoad(() => api.get<FirewallLogResponse>(`/api/firewall/log?range=${range}&limit=${limit}`), [range, limit]);
   const sites = useLoad(() => api.get<SitesResponse>("/api/sites"));
   const { busy, run } = useAction();
 
@@ -88,9 +99,28 @@ export default function FirewallPage() {
 
       {tab === "blocked" && (
         <div className="stack" style={{ gap: 16 }}>
+          <BlockedOverview reasonLabel={(id) => BLOCK_REASON[id] ?? AUTOBAN_REASON[id] ?? id} />
+          <h2 style={{ margin: "8px 0 0", fontSize: 15 }}>Einzelne Anfragen</h2>
+          <div className="row" style={{ gap: 8 }}>
+            <div className="seg">
+              {(["24h", "7d", "30d", "90d", "180d", "360d"] as FirewallLogRange[]).map((r) => (
+                <button key={r} className={`seg-btn ${r === range ? "active" : ""}`} onClick={() => setRange(r)}>
+                  {r}
+                </button>
+              ))}
+            </div>
+            <select value={limit} onChange={(e) => setLimit(Number(e.target.value))} style={{ width: "auto" }}>
+              {[50, 200, 500, 2000].map((n) => (
+                <option key={n} value={n}>
+                  {n} Einträge
+                </option>
+              ))}
+            </select>
+            {log.loading && <Spinner />}
+          </div>
           {(log.data?.reasons?.length ?? 0) > 0 && (
             <div className="card stack" style={{ gap: 8 }}>
-              <h2 style={{ margin: 0, fontSize: 15 }}>Letzte 24 Stunden</h2>
+              <h2 style={{ margin: 0, fontSize: 15 }}>Gründe ({range})</h2>
               <div className="chips">
                 {log.data!.reasons!.map((r) => (
                   <span key={r.key} className="chip">
@@ -100,8 +130,21 @@ export default function FirewallPage() {
               </div>
             </div>
           )}
+          <div className="grid grid-3">
+            <TopList title="Meist geblockte IPs" entries={log.data?.ips ?? []} mono />
+            <TopList title="Netze (/24, /48)" entries={log.data?.nets ?? []} mono />
+            <TopList title="Länder" entries={log.data?.countries ?? []} />
+          </div>
           <div className="card">
-            <h2 style={{ marginTop: 0, fontSize: 15 }}>Abgewiesene Anfragen</h2>
+            <h2 style={{ marginTop: 0, fontSize: 15 }}>
+              Abgewiesene Anfragen{" "}
+              {log.data?.matched !== undefined && (
+                <span className="small muted">
+                  ({blocked.length} von {log.data.matched}
+                  {log.data.partial ? ", ältere Logs nicht ganz gelesen" : ""})
+                </span>
+              )}
+            </h2>
             {blocked.length === 0 ? (
               <span className="muted">Noch nichts blockiert.</span>
             ) : (

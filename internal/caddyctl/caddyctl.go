@@ -9,10 +9,12 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 
 	"caddyevolved/internal/cmdx"
+	"caddyevolved/internal/secrets"
 )
 
 // Client runs subcommands of one caddy binary.
@@ -21,6 +23,30 @@ type Client struct {
 	runner cmdx.Runner
 	// Env feeds the credential file values a module may need even offline.
 	Env []string
+	// EnvFile is read on every call and appended to Env, so validate, reload
+	// and fmt see the same {env.*} values as the systemd unit.
+	EnvFile string
+}
+
+// env is Env plus the current content of EnvFile.
+func (c *Client) env() []string {
+	out := append([]string(nil), c.Env...)
+	if c.EnvFile == "" {
+		return out
+	}
+	vars, err := secrets.New(c.EnvFile).Read()
+	if err != nil {
+		return out
+	}
+	keys := make([]string, 0, len(vars))
+	for k := range vars {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		out = append(out, k+"="+vars[k])
+	}
+	return out
 }
 
 // New uses the binary at bin.
@@ -29,6 +55,13 @@ func New(bin string, runner cmdx.Runner) *Client {
 		runner = cmdx.ExecRunner{}
 	}
 	return &Client{bin: bin, runner: runner}
+}
+
+// NewWithEnv is New with the credential file attached (see Client.EnvFile).
+func NewWithEnv(bin string, runner cmdx.Runner, envFile string) *Client {
+	c := New(bin, runner)
+	c.EnvFile = envFile
+	return c
 }
 
 // Find locates caddy: explicit path, PATH, then the usual install dirs.
@@ -168,7 +201,7 @@ func (c *Client) Validate(ctx context.Context, configPath, adapter string) (stri
 	// daemon that is a read-only /root; pointed at caddy's own data dir it
 	// would leave root-owned files the service user cannot read. A scratch
 	// directory keeps both away.
-	env := append([]string(nil), c.Env...)
+	env := c.env()
 	if scratch, err := os.MkdirTemp("", "caddyevolved-validate-"); err == nil {
 		defer os.RemoveAll(scratch)
 		env = append(env, ScratchEnv(scratch)...)
@@ -176,7 +209,7 @@ func (c *Client) Validate(ctx context.Context, configPath, adapter string) (stri
 	outb, err := c.runner.Output(ctx, cmdx.Cmd{Name: c.bin, Args: []string{"validate", "--config", configPath, "--adapter", adapter}, Env: env})
 	out := string(outb)
 	if err != nil {
-		return out, fmt.Errorf("validate: %w", err)
+		return out, c.explain(configPath, env, fmt.Errorf("validate: %w", err))
 	}
 	return out, nil
 }
@@ -214,14 +247,18 @@ func (c *Client) Fmt(ctx context.Context, content []byte) ([]byte, error) {
 		Name:  c.bin,
 		Args:  []string{"fmt", "--stdin"},
 		Stdin: content,
-		Env:   c.Env,
+		Env:   c.env(),
 	})
 }
 
 // Reload asks a running caddy to re-read its config with zero downtime.
 func (c *Client) Reload(ctx context.Context, configPath string) error {
-	_, err := c.run(ctx, "reload", "--config", configPath, "--force")
-	return err
+	env := c.env()
+	_, err := c.runner.Output(ctx, cmdx.Cmd{Name: c.bin, Args: []string{"reload", "--config", configPath, "--force"}, Env: env})
+	if err != nil {
+		return c.explain(configPath, env, err)
+	}
+	return nil
 }
 
 // StartArgs are the argv for the systemd ExecStart line.
@@ -280,7 +317,7 @@ func WritePIDFile(path string, pid int) error {
 }
 
 func (c *Client) run(ctx context.Context, args ...string) (string, error) {
-	out, err := c.runner.Output(ctx, cmdx.Cmd{Name: c.bin, Args: args, Env: c.Env})
+	out, err := c.runner.Output(ctx, cmdx.Cmd{Name: c.bin, Args: args, Env: c.env()})
 	return string(out), err
 }
 

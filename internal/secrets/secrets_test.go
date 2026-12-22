@@ -118,3 +118,32 @@ func changeKinds(changes []Change) string {
 	}
 	return strings.Join(parts, ",")
 }
+
+// TestReadSystemdSyntax reads the file the way systemd's EnvironmentFile does,
+// so caddy subprocesses see the same values as the service.
+func TestReadSystemdSyntax(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "env")
+	content := "# Kommentar\n; auch Kommentar\n\nCF_API_TOKEN=abc123\nSINGLE='a \\\"b $c'\nDOUBLE=\"x \\\"y\\\" \\\\z\"\n  SPACED = wert  \nexport EXP=1\nNOEQ\n=leer\n"
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := New(path).Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{
+		"CF_API_TOKEN": "abc123",
+		"SINGLE":       `a \"b $c`,
+		"DOUBLE":       `x "y" \z`,
+		"SPACED":       "wert",
+		"EXP":          "1",
+	}
+	for k, v := range want {
+		if got[k] != v {
+			t.Errorf("%s = %q, wollen %q", k, got[k], v)
+		}
+	}
+	if len(got) != len(want) {
+		t.Errorf("Schlüssel = %v, wollen genau %v", got, want)
+	}
+}

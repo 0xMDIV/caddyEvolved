@@ -15,20 +15,13 @@ import (
 	"caddyevolved/internal/config"
 	"caddyevolved/internal/events"
 	"caddyevolved/internal/plugins"
-	"caddyevolved/internal/secrets"
 	"caddyevolved/internal/sites"
 )
 
 // caddyWithEnv is a caddy client that sees the credential file, because
 // validate provisions DNS modules and some refuse an empty token.
 func (s *Server) caddyWithEnv() *caddyctl.Client {
-	c := caddyctl.New(s.Paths.CaddyBin, s.Runner)
-	if vars, err := secrets.New(s.Paths.EnvFile).Read(); err == nil {
-		for k, v := range vars {
-			c.Env = append(c.Env, k+"="+v)
-		}
-	}
-	return c
+	return caddyctl.NewWithEnv(s.Paths.CaddyBin, s.Runner, s.Paths.EnvFile)
 }
 
 // caddyRunning reports whether there is a live caddy to reload.

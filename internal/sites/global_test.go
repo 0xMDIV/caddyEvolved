@@ -192,3 +192,18 @@ func TestTrustedProxiesStrictAndSingleCDN(t *testing.T) {
 		t.Error("zwei CDNs angenommen – Besucher könnten den Header des anderen fälschen")
 	}
 }
+
+// caddy fmt drops blank lines right before the global options block and then
+// warns on every start that the Caddyfile is not formatted.
+func TestGlobalImportTidiesBlankBeforeBlock(t *testing.T) {
+	line := "import /etc/caddy/caddyevolved-global.caddy"
+	in := "# Kopf\n# Reload: systemctl reload caddy\n\n{\n\tadmin localhost:2019\n\t" + line + "\n}\n\nimport /etc/caddy/sites/*.caddy\n"
+	out, changed := withGlobalImport(in, line)
+	want := "# Kopf\n# Reload: systemctl reload caddy\n{\n\tadmin localhost:2019\n\t" + line + "\n}\n\nimport /etc/caddy/sites/*.caddy\n"
+	if !changed || out != want {
+		t.Errorf("changed=%v\n%q", changed, out)
+	}
+	if _, ch := withGlobalImport(out, line); ch {
+		t.Error("nicht idempotent")
+	}
+}

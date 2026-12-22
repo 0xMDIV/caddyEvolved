@@ -102,3 +102,57 @@ func TestTrafficAndTags(t *testing.T) {
 		t.Fatalf("tags: %+v", r.Top["tags"])
 	}
 }
+
+// A websocket logs its whole lifetime as duration; one hour-long
+// connection must not turn a 100 ms average into minutes.
+func TestLongLivedConnectionsSkipLatency(t *testing.T) {
+	s := New(filepath.Join(t.TempDir(), "a.json"))
+	now := time.Now()
+	for range 10 {
+		s.Ingest([]byte(line(now, "vault.example.com", "/api/sync", 200, 0.1)))
+	}
+	s.Ingest([]byte(line(now, "vault.example.com", "/notifications/hub", 101, 3600)))
+	sse := strings.Replace(line(now, "vault.example.com", "/events", 200, 1800), `"User-Agent":["curl/8"]`, `"User-Agent":["curl/8"],"Accept":["text/event-stream"]`, 1)
+	s.Ingest([]byte(sse))
+	rep := s.Query(time.Hour, nil)
+	if rep.Totals.Requests != 12 {
+		t.Fatalf("requests = %d", rep.Totals.Requests)
+	}
+	if rep.Totals.AvgMs < 99 || rep.Totals.AvgMs > 101 {
+		t.Errorf("avgMs = %v, erwartet ~100 (durSum %v)", rep.Totals.AvgMs, rep.Totals.DurSum)
+	}
+	if rep.Totals.P95Ms > 250 {
+		t.Errorf("p95Ms = %v", rep.Totals.P95Ms)
+	}
+	if rep.Totals.Streams != 2 {
+		t.Errorf("streams = %d, erwartet 2", rep.Totals.Streams)
+	}
+}
+
+func TestOldNamesMergeIntoNewIDs(t *testing.T) {
+	snap := filepath.Join(t.TempDir(), "a.json")
+	h := time.Now().Unix() / 3600
+	os.WriteFile(snap, []byte(fmt.Sprintf(`{"tops":{"%d":{"a.example.com":{"blocks":{"geschuetzt":785,"firewall-land":617,"403":4},"tags":{"geblockt":2848,"ki-crawler":3}}}}}`, h)), 0o600)
+	s := New(snap)
+	now := time.Now()
+	g := strings.Replace(line(now, "a.example.com", "/.env", 404, 0.01), `"status":404`, `"status":404,"cev_block":"protected-path"`, 1)
+	s.Ingest([]byte(g))
+	rep := s.Query(24*time.Hour, nil)
+	got := map[string]int64{}
+	for _, e := range rep.Top["blocks"] {
+		got[e.Key] = e.Count
+	}
+	if got["protected-path"] != 786 || got["firewall-country"] != 617 || got["waf"] != 4 || got["geschuetzt"] != 0 {
+		t.Errorf("blocks = %v", got)
+	}
+	tags := map[string]int64{}
+	for _, e := range rep.Top["tags"] {
+		tags[e.Key] = e.Count
+	}
+	if tags["blocked"] != 2849 || tags["ai-crawler"] != 3 || tags["geblockt"] != 0 {
+		t.Errorf("tags = %v", tags)
+	}
+	if BlockReason("", 403) != "waf" {
+		t.Errorf("BlockReason 403 = %q", BlockReason("", 403))
+	}
+}

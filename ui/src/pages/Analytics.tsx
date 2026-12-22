@@ -15,7 +15,7 @@ import { IPCell, IPGeoMap } from "../components/ip";
 import { navigate } from "../router";
 import { IconRefresh } from "@tabler/icons-react";
 
-const RANGES: AnalyticsRange[] = ["15m", "1h", "6h", "24h", "7d", "30d"];
+const RANGES: AnalyticsRange[] = ["15m", "1h", "6h", "24h", "7d", "30d", "90d", "180d", "360d"];
 
 const STATUS_SERIES: Series[] = [
   { key: "s2xx", label: "2xx", color: "var(--c-2xx)" },
@@ -76,16 +76,29 @@ export default function Analytics() {
         requests: p.requests,
         bytesOut: p.bytes,
         bytesIn: p.bytesIn ?? 0,
+        noData: p.noData ? 1 : 0,
       })),
     [rep],
   );
   const hourly = rep?.step === "1h";
+  const daily = rep?.step === "24h";
   const fmtTime = (t: number) => {
     const d = new Date(t);
+    if (daily) return d.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" }) + ".";
     if (hourly && (range === "7d" || range === "30d"))
       return d.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" }) + (range === "7d" ? ` ${d.getHours()}h` : "");
     return d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
   };
+
+  // 180d: one label per week (Mondays), 360d: one per month (the 1st).
+  const labelAt = !daily
+    ? undefined
+    : range === "180d"
+      ? (t: number) => new Date(t).getDay() === 1
+      : range === "360d"
+        ? (t: number) => new Date(t).getDate() === 1
+        : undefined;
+  const per = rep?.step === "1m" ? "pro Minute" : daily ? "pro Tag" : "pro Stunde";
 
   const tot = rep?.totals;
   const errRate = tot && tot.requests > 0 ? ((tot.s4xx + tot.s5xx) / tot.requests) * 100 : 0;
@@ -153,23 +166,28 @@ export default function Analytics() {
           ) : (
             <>
               <div className="card">
-                <h2>Anfragen nach Status ({rep.step === "1m" ? "pro Minute" : "pro Stunde"})</h2>
-                <Chart rows={rows} series={STATUS_SERIES} stacked fmtTime={fmtTime} height={220} />
+                <h2>Anfragen nach Status ({per})</h2>
+                <Chart rows={rows} series={STATUS_SERIES} stacked fmtTime={fmtTime} labelAt={labelAt} height={220} />
+                {daily && (
+                  <div className="small muted">
+                    Aus der Tages-Statistik ({rows.length} Tage, Zeitzone {data.data?.timezone || "Server"}). Grau: Tage vor Beginn der Aufzeichnung.
+                  </div>
+                )}
               </div>
               <div className="grid grid-2">
                 <div className="card">
                   <h2>Antwortzeit</h2>
-                  <Chart rows={rows} series={LAT_SERIES} kind="line" fmtTime={fmtTime} fmt={(v) => `${Math.round(v)}`} height={170} />
+                  <Chart rows={rows} series={LAT_SERIES} kind="line" fmtTime={fmtTime} labelAt={labelAt} fmt={(v) => `${Math.round(v)}`} height={170} />
                 </div>
                 <div className="card">
                   <h2>Geblockt (403/429)</h2>
-                  <Chart rows={rows} series={BLOCK_SERIES} fmtTime={fmtTime} height={170} />
+                  <Chart rows={rows} series={BLOCK_SERIES} fmtTime={fmtTime} labelAt={labelAt} height={170} />
                 </div>
               </div>
               <div className="grid grid-2">
                 <div className="card">
                   <h2>Traffic über Caddy</h2>
-                  <Chart rows={rows} series={TRAFFIC_SERIES} stacked fmtTime={fmtTime} fmt={(v) => fmtBytes(v)} height={170} />
+                  <Chart rows={rows} series={TRAFFIC_SERIES} stacked fmtTime={fmtTime} labelAt={labelAt} fmt={(v) => fmtBytes(v)} height={170} />
                 </div>
                 <div className="card">
                   <h2>Traffic pro Site</h2>
@@ -184,6 +202,8 @@ export default function Analytics() {
                 <TopList title="Referer" entries={top.referers ?? []} />
                 <TopList title="Hosts" entries={rep.hosts ?? []} />
                 <TopList title="Markierungen" entries={top.tags ?? []} />
+                {top.countries && <TopList title="Länder" entries={top.countries ?? []} />}
+                {top.blockedNets && <TopList title="Geblockte Netze" entries={top.blockedNets ?? []} mono />}
               </div>
             </>
           )}

@@ -219,6 +219,11 @@ export interface Build {
   size?: number;
   sha256?: string;
   detectedModules?: string[] | null;
+  validateOk?: boolean;
+  validateOutput?: string;
+  wafTest?: "ok" | "failed";
+  wafTestError?: string;
+  wafTestOutput?: string;
   active: boolean;
   activatedAt?: string;
 }
@@ -444,10 +449,17 @@ export interface WafEvent {
 export interface FirewallLogResponse {
   blocked: BlockedRequest[];
   waf: WafEvent[];
-  reasons?: { key: string; count: number }[];
-  ips?: { key: string; count: number }[];
+  reasons?: { key: string; count: number }[] | null;
+  ips?: { key: string; count: number }[] | null;
+  countries?: { key: string; count: number }[] | null;
+  nets?: { key: string; count: number }[] | null;
   ipGeo?: Record<string, { country?: string; asn?: number; asnOrg?: string }>;
+  range?: FirewallLogRange;
+  matched?: number;
+  partial?: boolean;
 }
+
+export type FirewallLogRange = "24h" | "7d" | "30d" | "90d" | "180d" | "360d";
 
 export const defaultWaf = (): SiteWaf => ({ enabled: true, mode: "block" });
 export const defaultDefender = (): SiteDefender => ({ enabled: true, responder: "block", ranges: ["openai", "deepseek", "githubcopilot"] });
@@ -618,7 +630,7 @@ export function fmtDuration(sec?: number): string {
 
 // ---------- Analytics / Audit ----------
 
-export type AnalyticsRange = "15m" | "1h" | "6h" | "24h" | "7d" | "30d";
+export type AnalyticsRange = "15m" | "1h" | "6h" | "24h" | "7d" | "30d" | "90d" | "180d" | "360d";
 
 export interface AnalyticsPoint {
   t: string;
@@ -635,6 +647,9 @@ export interface AnalyticsPoint {
   lat?: number[] | null;
   avgMs: number;
   p95Ms: number;
+  streams?: number;
+  /** Day before the day statistics began (90d and longer). */
+  noData?: boolean;
 }
 
 export interface TopEntry {
@@ -645,7 +660,7 @@ export interface TopEntry {
 export interface AnalyticsReport {
   from: string;
   to: string;
-  step: "1m" | "1h";
+  step: "1m" | "1h" | "24h";
   series: AnalyticsPoint[] | null;
   totals: AnalyticsPoint;
   hosts: TopEntry[] | null;
@@ -657,6 +672,7 @@ export interface AnalyticsResponse {
   range: AnalyticsRange;
   accessLog: string;
   report: AnalyticsReport;
+  timezone?: string;
 }
 
 export interface RecentRequest {

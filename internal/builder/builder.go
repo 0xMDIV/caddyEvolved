@@ -68,10 +68,16 @@ type Build struct {
 	DetectedModules []string  `json:"detectedModules,omitempty"`
 	// ValidateOK says whether the new binary accepts the live Caddyfile; an
 	// activation is refused otherwise, because caddy would not start.
-	ValidateOK     bool      `json:"validateOk"`
-	ValidateOutput string    `json:"validateOutput,omitempty"`
-	Active         bool      `json:"active"`
-	ActivatedAt    time.Time `json:"activatedAt,omitzero"`
+	ValidateOK     bool   `json:"validateOk"`
+	ValidateOutput string `json:"validateOutput,omitempty"`
+	// WAFTest is "ok" or "failed" after requests with allowed methods went
+	// through every site's WAF on the new binary; empty when no site has a
+	// WAF. A failed self-test blocks activation.
+	WAFTest       string    `json:"wafTest,omitempty"`
+	WAFTestError  string    `json:"wafTestError,omitempty"`
+	WAFTestOutput string    `json:"wafTestOutput,omitempty"`
+	Active        bool      `json:"active"`
+	ActivatedAt   time.Time `json:"activatedAt,omitzero"`
 }
 
 // Spec is a build request after plugin resolution.
@@ -103,6 +109,8 @@ type Config struct {
 	EnvFile   string
 	// Keep is how many finished builds stay on disk besides the active one.
 	Keep int
+	// WAFTest renders the WAF self-test; nil skips it.
+	WAFTest WAFSelfTest
 }
 
 // ErrBusy means a build is already running.
@@ -115,6 +123,7 @@ type Manager struct {
 	caddyfile string
 	envFile   string
 	keep      int
+	wafTest   WAFSelfTest
 
 	mu      sync.Mutex
 	builds  map[string]*Build
@@ -140,7 +149,7 @@ func New(c Config) (*Manager, error) {
 		c.Keep = 5
 	}
 	m := &Manager{
-		dir: c.Dir, caddyBin: c.CaddyBin, caddyfile: c.Caddyfile, envFile: c.EnvFile, keep: c.Keep,
+		dir: c.Dir, caddyBin: c.CaddyBin, caddyfile: c.Caddyfile, envFile: c.EnvFile, keep: c.Keep, wafTest: c.WAFTest,
 		builds: map[string]*Build{},
 	}
 	for _, d := range []string{m.buildsDir(), m.tmpDir()} {
@@ -460,7 +469,19 @@ func (m *Manager) verify(ctx context.Context, id string, log func(string)) error
 			log("Aktuelles Caddyfile mit der neuen Binary validiert: ok")
 		}
 	}
+	wafTest, wafErr, wafOut := "", "", ""
+	if validateOK {
+		out, ran, err := m.runWAFSelfTest(ctx, bin, log)
+		switch {
+		case err != nil:
+			wafTest, wafErr, wafOut = "failed", err.Error(), out
+			log("WARNUNG: " + err.Error() + " – Aktivierung gesperrt")
+		case ran:
+			wafTest = "ok"
+		}
+	}
 	m.update(id, func(b *Build) {
+		b.WAFTest, b.WAFTestError, b.WAFTestOutput = wafTest, wafErr, wafOut
 		b.Size, b.SHA256 = st.Size(), sum
 		b.BinaryVersion = strings.TrimSpace(strings.SplitN(string(version), "\n", 2)[0])
 		b.DetectedModules = ids
