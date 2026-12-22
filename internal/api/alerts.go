@@ -228,7 +228,11 @@ func (s *Server) deliverAlarm(ctx context.Context, targets []AlarmTarget, m alar
 		if t.Kind == pushTarget {
 			send = func(ctx context.Context, _ AlarmTarget, m alarmMessage) error { return s.pushAlarm(ctx, m) }
 		}
-		err := send(ctx, t, m)
+		out := m
+		if t.Kind != pushTarget { // a device has a language of its own
+			out.Summary, out.Detail = s.outgoing(m.Summary), s.outgoing(m.Detail)
+		}
+		err := send(ctx, t, out)
 		cancel()
 		if err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", t.ID, err))
