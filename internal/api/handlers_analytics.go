@@ -230,7 +230,7 @@ func (s *Server) StartBackground(ctx context.Context) {
 	s.syncWebUISite(ctx)
 	go s.autoBackupLoop(ctx)
 	s.startStats(ctx)
-	onEntry := []func(accesslog.Entry){s.metrics.observe, s.lokiObserve, s.defenseObserve}
+	onEntry := []func(accesslog.Entry){s.metrics.observe, s.lokiObserve, s.defenseObserve, s.hass.rate.observe}
 	if s.Bans != nil {
 		onEntry = append(onEntry, s.Bans.Observe)
 		go s.autobanLoop(ctx)
@@ -250,6 +250,7 @@ func (s *Server) StartBackground(ctx context.Context) {
 	go s.maintenanceLoop(ctx)
 	go s.alarmLoop(ctx)
 	go s.lokiLoop(ctx)
+	go s.hassLoop(ctx)
 	go s.wafAuditLoop(ctx)
 	go s.Sys.Run(ctx, 5*time.Second)
 	s.Analytics.Follow(ctx, s.Paths.AccessLog)

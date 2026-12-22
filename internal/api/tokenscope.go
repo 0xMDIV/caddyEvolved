@@ -63,6 +63,7 @@ var areaPaths = []struct{ prefix, area string }{
 	{"/api/cloudflare", auth.AreaSystem},
 	{"/api/alerts", auth.AreaSystem},
 	{"/api/observability", auth.AreaSystem},
+	{"/api/homeassistant", auth.AreaSystem},
 	{"/api/backups", auth.AreaSystem},
 	{"/api/restore", auth.AreaSystem},
 	{"/api/agent", auth.AreaSystem},

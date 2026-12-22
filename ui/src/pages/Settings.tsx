@@ -10,6 +10,7 @@ import { CaddyUpdateCard, UpdateCard } from "../components/update";
 import { TwoFactorCard, WebUICard } from "../components/loginsecurity";
 import { GlobalHistoryCard } from "../components/history";
 import { AlertsCard } from "../components/alerts";
+import { HomeAssistantCard } from "../components/homeassistant";
 import { ObservabilityCard } from "../components/observability";
 
 export default function Settings({ onLogout }: { onLogout: () => void }) {
@@ -106,6 +107,7 @@ export default function Settings({ onLogout }: { onLogout: () => void }) {
       <div style={{ marginTop: 16 }}>
         <AlertsCard />
         <ObservabilityCard />
+        <HomeAssistantCard />
         <TokenCard />
         <AISettingsCard />
         <CloudflareCard />

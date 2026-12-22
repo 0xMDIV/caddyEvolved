@@ -77,6 +77,7 @@ type Server struct {
 	agent     *agentState
 	agentOnce sync.Once
 	defense   attackDetector
+	hass      hassState
 	// metrics are the counters of GET /metrics (D14).
 	metrics promMetrics
 	// loki buffers access log entries for Loki (D14, optional).
@@ -357,6 +358,8 @@ func (s *Server) routes() *http.ServeMux {
 	m.HandleFunc("POST /api/sites/{id}/test", s.auth(s.handleSiteTest))
 	m.HandleFunc("GET /api/sites/{id}/certificate", s.auth(s.handleSiteCertificate))
 
+	m.HandleFunc("GET /api/homeassistant", s.auth(s.handleHassGet))
+	m.HandleFunc("PUT /api/homeassistant", s.auth(s.browserOnly(s.handleHassSave)))
 	m.HandleFunc("GET /api/docker/hosts", s.auth(s.handleDockerHosts))
 	m.HandleFunc("PUT /api/docker/hosts/{id}", s.auth(s.browserOnly(s.handleDockerSave)))
 	m.HandleFunc("DELETE /api/docker/hosts/{id}", s.auth(s.browserOnly(s.handleDockerDelete)))

@@ -244,6 +244,13 @@ im JSON (ZIP wird entpackt).
 
 Labels an Containern: `caddyevolved.domain`, `caddyevolved.profile` (Vorlage), `caddyevolved.port`. Sie füllen nur Vorschläge aus.
 
+## Home Assistant (MQTT)
+
+`GET /api/homeassistant` zeigt Einstellungen (ohne Passwort) und Verbindung, `PUT` speichert sie (nur im Browser):
+`{enabled, url, user, password, ca, prefix, node, control, lang}`. Zustand auf `<node>/state` (JSON, retained), Verfügbarkeit auf
+`<node>/status`, Geräte per Discovery unter `<prefix>/…/<node>/…/config`. Mit `control` nimmt caddyEvolved `ON`/`OFF` an auf
+`<node>/site/<id>/enabled/set`, `<node>/site/<id>/maintenance/set` und `<node>/agent/stop/set`; retained-Befehle werden ignoriert.
+
 ## API-Tokens
 
 Für Skripte und KI-Clients: `Authorization: Bearer cev_…`. Gespeichert wird nur der
