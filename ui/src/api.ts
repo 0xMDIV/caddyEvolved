@@ -268,6 +268,10 @@ export interface Site {
   upstreamInsecure: boolean;
   lbPolicy: string;
   healthUri: string;
+  healthInterval?: string;
+  healthTimeout?: string;
+  failDuration?: string;
+  maxFails?: number;
   tls: SiteTLS;
   dnsProvider: string;
   compress: boolean;

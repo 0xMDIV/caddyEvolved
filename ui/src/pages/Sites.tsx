@@ -11,6 +11,10 @@ import { IconCertificate, IconExternalLink, IconStethoscope } from "@tabler/icon
 
 export default function Sites() {
   const list = useLoad(() => api.get<SitesResponse>("/api/sites"));
+  const backends = useLoad(() =>
+    api.get<{ backends: { site: string; state: string; upstreams: { address: string; up: boolean; error?: string }[] }[] }>("/api/backends"),
+  );
+  const backendOf = (id: string) => backends.data?.backends?.find((b) => b.site === id);
   const [editing, setEditing] = useState<{ site: Site; isNew: boolean } | null>(null);
   const [panel, setPanel] = useState<{ site: Site; tab: PanelTab } | null>(null);
   const { busy, run } = useAction();
@@ -118,6 +122,18 @@ export default function Sites() {
                     <td>
                       <div className="chips">
                         <TlsBadge site={s} />
+                        {(() => {
+                          const b = backendOf(s.id);
+                          if (!b || b.state === "unknown") return null;
+                          const err = b.upstreams.filter((u) => !u.up).map((u) => `${u.address}: ${u.error}`).join("\n");
+                          return (
+                            <span title={err || undefined}>
+                              <Badge kind={b.state === "up" ? "ok" : b.state === "partial" ? "warn" : "err"}>
+                                Backend {b.state === "up" ? "erreichbar" : b.state === "partial" ? "teilweise" : "down"}
+                              </Badge>
+                            </span>
+                          );
+                        })()}
                         {s.accessList && <Badge kind="info">ACL · {s.accessList}</Badge>}
                         {s.waf?.enabled && <Badge kind={s.waf.mode === "detect" ? "warn" : "ok"}>WAF{s.waf.mode === "detect" ? " · erkennen" : ""}</Badge>}
                         {s.defender?.enabled && <Badge kind="ok">Bot-Abwehr</Badge>}
@@ -404,8 +420,31 @@ function SiteEditor({
                   </label>
                   <label className="field">
                     Health-Check-Pfad
-                    <input value={site.healthUri} placeholder="/health (optional)" onChange={(e) => set("healthUri", e.target.value)} />
-                    <span className="hint">Caddy fragt den Pfad regelmäßig ab und lässt Ziele aus, die nicht antworten.</span>
+                    <input list="cev-health-paths" value={site.healthUri} placeholder="/health (optional)" onChange={(e) => set("healthUri", e.target.value)} />
+                    <datalist id="cev-health-paths">
+                      <option value="/alive">Vaultwarden</option>
+                      <option value="/api/server/ping">Immich</option>
+                      <option value="/identity">Plex</option>
+                      <option value="/manifest.json">Home Assistant</option>
+                      <option value="/status.php">Nextcloud</option>
+                    </datalist>
+                    <span className="hint">Caddy fragt den Pfad regelmäßig ab und lässt Ziele aus, die nicht antworten. Vorschläge: Vaultwarden /alive, Immich /api/server/ping, Plex /identity, Nextcloud /status.php.</span>
+                  </label>
+                  <label className="field">
+                    Prüf-Intervall / Timeout
+                    <span className="inline-fields">
+                      <input value={site.healthInterval ?? ""} placeholder="30s" onChange={(e) => set("healthInterval", e.target.value)} disabled={!site.healthUri} />
+                      <input value={site.healthTimeout ?? ""} placeholder="5s" onChange={(e) => set("healthTimeout", e.target.value)} disabled={!site.healthUri} />
+                    </span>
+                    <span className="hint">Nur mit Health-Check-Pfad. Leer = Caddy-Standard.</span>
+                  </label>
+                  <label className="field">
+                    Passiv: Fehler-Zeitfenster / Fehlversuche
+                    <span className="inline-fields">
+                      <input value={site.failDuration ?? ""} placeholder="aus, z. B. 30s" onChange={(e) => set("failDuration", e.target.value)} />
+                      <input type="number" min={0} max={100} value={site.maxFails || ""} placeholder="1" onChange={(e) => set("maxFails", Number(e.target.value) || 0)} />
+                    </span>
+                    <span className="hint">So viele fehlgeschlagene Anfragen im Zeitfenster → Ziel gilt so lange als down.</span>
                   </label>
                 </div>
               </details>
