@@ -507,5 +507,6 @@ Jedes Ereignis ist JSON: `{id, type, timestamp, instance, summary, data}`. Arten
 - `GET/PUT /api/webhooks` → `{hooks: [{id, url, types, enabled, secret}]}`, nur in der WebUI. Signatur nach
   [Standard Webhooks](https://www.standardwebhooks.com): Header `webhook-id`, `webhook-timestamp`, `webhook-signature: v1,<Base64>` mit
   HMAC-SHA256 über `id.timestamp.body`. Wiederholte Zustellungen haben dieselbe `id`.
-- `GET /api/stream?types=ban,block` ist derselbe Strom als Server-Sent Events, zusätzlich mit `request` je Anfrage (`{ip, country, site,
-  method, status, block}`). Er endet nach einer Stunde, dann neu verbinden. Bereich für Tokens: `analytics`.
+- `GET /api/stream?types=ban,block` ist derselbe Strom als Server-Sent Events, zusätzlich mit `request` je Anfrage (`{ts, ip, country,
+  network, site, method, status, block}`). Er endet nach einer Stunde, dann neu verbinden. Bereich für Tokens: `analytics`.
+- `GET /api/analytics/map` liefert die letzten Anfragen in derselben Form, dazu `geo` (Länder-Datenbank vorhanden).

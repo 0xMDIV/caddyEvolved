@@ -14,6 +14,7 @@ import Logs from "./pages/Logs";
 import Settings from "./pages/Settings";
 import PluginPage from "./pages/PluginPage";
 import Analytics from "./pages/Analytics";
+import LiveMap from "./pages/LiveMap";
 import Audit from "./pages/Audit";
 import Import from "./pages/Import";
 import Docker from "./pages/Docker";
@@ -54,12 +55,14 @@ import {
   IconSparkles,
   IconTool,
   IconWand,
+  IconWorld,
 } from "@tabler/icons-react";
 
 /** label is a catalog key. */
 const NAV: { path: string; label: string; icon: Icon }[] = [
   { path: "/", label: "nav.dashboard", icon: IconLayoutDashboard },
   { path: "/analytics", label: "nav.analytics", icon: IconChartLine },
+  { path: "/map", label: "nav.map", icon: IconWorld },
   { path: "/system", label: "nav.system", icon: IconCpu },
   { path: "/toolbox", label: "nav.toolbox", icon: IconTool },
   { path: "/sites", label: "nav.sites", icon: IconArrowsExchange },
@@ -228,6 +231,9 @@ export default function App() {
       break;
     case "/logs":
       page = <Logs />;
+      break;
+    case "/map":
+      page = <LiveMap />;
       break;
     case "/analytics":
       page = <Analytics />;

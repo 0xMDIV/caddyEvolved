@@ -117,11 +117,7 @@ func (s *Server) streamObserve(e accesslog.Entry) {
 	}
 	reason := analytics.BlockReason(e.Block, e.Status)
 	if s.hub.Listening(hooks.TypeRequest) {
-		country := e.Country
-		if country == "" {
-			country = s.countryOf(e.IP)
-		}
-		s.hub.Publish(hooks.TypeRequest, "", map[string]any{"ip": e.IP, "country": country, "site": e.Host, "method": e.Method, "status": e.Status, "block": reason})
+		s.hub.Publish(hooks.TypeRequest, "", s.livePoint(e.TS, e.IP, e.Country, e.Host, e.Method, e.Status, reason))
 	}
 	if reason == "" {
 		return

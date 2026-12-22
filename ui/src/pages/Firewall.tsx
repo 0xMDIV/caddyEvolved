@@ -30,7 +30,7 @@ export const BLOCK_REASON: Record<string, string> = {
 };
 
 /** Auto-ban reasons that are not also block reasons. */
-const AUTOBAN_REASON: Record<string, string> = {
+export const AUTOBAN_REASON: Record<string, string> = {
   "repeated-violations": "Zu viele Abweisungen",
   "too-many-not-found": "404-Scan",
 };

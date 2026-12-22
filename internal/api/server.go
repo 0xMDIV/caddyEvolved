@@ -433,6 +433,7 @@ func (s *Server) routes() *http.ServeMux {
 	m.HandleFunc("GET /api/nav", s.auth(s.handleNav))
 
 	m.HandleFunc("GET /api/analytics", s.auth(s.handleAnalytics))
+	m.HandleFunc("GET /api/analytics/map", s.auth(s.handleAnalyticsMap))
 	m.HandleFunc("GET /api/analytics/recent", s.auth(s.handleAnalyticsRecent))
 	m.HandleFunc("GET /api/stats/settings", s.auth(s.handleStatsSettings))
 	m.HandleFunc("GET /api/ui/prefs", s.auth(s.handleUIPrefs))

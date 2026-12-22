@@ -555,3 +555,8 @@ pre.diff {
 .diff-hunk {
   color: var(--muted, #6b7280);
 }
+
+/* Live map */
+.map-grid { grid-template-columns: minmax(0, 1.9fr) minmax(320px, 1fr); align-items: start; }
+@media (max-width: 1000px) { .map-grid { grid-template-columns: minmax(0, 1fr); } }
+.map-tip { position: absolute; z-index: 5; pointer-events: none; min-width: 140px; padding: 8px 10px; font-size: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow); }

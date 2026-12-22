@@ -72,7 +72,8 @@
     "pluginUpdates": "{count, plural, one {# Plugin-Update} other {# Plugin-Updates}}",
     "presets": "Empfohlene Konfig.",
     "agent": "Maintenance Agent",
-    "docker": "Docker"
+    "docker": "Docker",
+    "map": "Live-Karte"
   },
   "theme": {
     "label": "Theme",
@@ -941,5 +942,32 @@
       "agent_run": "Agent-Lauf beendet",
       "alarm": "Andere Alarme"
     }
+  },
+  "map": {
+    "sub": "Woher die Anfragen kommen, in Echtzeit. Die Karte braucht keinen fremden Dienst.",
+    "live": "Live",
+    "offline": "Verbindung unterbrochen, neuer Versuch läuft",
+    "show": "Zeigen",
+    "all": "Alle",
+    "allowed": "Erlaubt",
+    "blocked": "Geblockt",
+    "reason": "Grund",
+    "anyReason": "Alle Gründe",
+    "range": "Zeitraum",
+    "minutes": "{count, plural, one {# Minute} other {# Minuten}}",
+    "country": "Land",
+    "requests": "Anfragen",
+    "none": "Keine Anfragen in diesem Zeitraum",
+    "unknown": "{count, plural, one {# Anfrage} other {# Anfragen}} ohne Land, meist aus dem eigenen Netz",
+    "noGeo": "Es fehlt die Länder-Datenbank. Richte GeoIP unter Firewall, Länder ein, dann erscheinen die Anfragen auf der Karte.",
+    "topIps": "Adressen aus {country}",
+    "network": "Netz",
+    "address": "Adresse",
+    "sites": "Sites",
+    "label": "Weltkarte der Anfragen, Zahlen stehen in der Tabelle daneben",
+    "less": "weniger",
+    "more": "mehr",
+    "select": "Klicke auf ein Land, um die Adressen zu sehen.",
+    "limited": "Die Karte zeigt höchstens die letzten 20.000 Anfragen."
   }
 }

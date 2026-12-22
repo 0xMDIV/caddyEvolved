@@ -72,7 +72,8 @@
     "pluginUpdates": "{count, plural, one {# plugin update} other {# plugin updates}}",
     "presets": "Recommended configs",
     "agent": "Maintenance Agent",
-    "docker": "Docker"
+    "docker": "Docker",
+    "map": "Live map"
   },
   "theme": {
     "label": "Theme",
@@ -941,5 +942,32 @@
       "agent_run": "Agent run finished",
       "alarm": "Other alarms"
     }
+  },
+  "map": {
+    "sub": "Where the requests come from, in real time. The map needs no outside service.",
+    "live": "Live",
+    "offline": "Connection lost, retrying",
+    "show": "Show",
+    "all": "All",
+    "allowed": "Allowed",
+    "blocked": "Blocked",
+    "reason": "Reason",
+    "anyReason": "All reasons",
+    "range": "Time range",
+    "minutes": "{count, plural, one {# minute} other {# minutes}}",
+    "country": "Country",
+    "requests": "Requests",
+    "none": "No requests in this time range",
+    "unknown": "{count, plural, one {# request} other {# requests}} without a country, mostly from your own network",
+    "noGeo": "The country database is missing. Set up GeoIP under Firewall, countries, then requests appear on the map.",
+    "topIps": "Addresses from {country}",
+    "network": "Network",
+    "address": "Address",
+    "sites": "Sites",
+    "label": "World map of requests, the numbers are in the table beside it",
+    "less": "fewer",
+    "more": "more",
+    "select": "Click a country to see the addresses.",
+    "limited": "The map shows at most the last 20,000 requests."
   }
 }
