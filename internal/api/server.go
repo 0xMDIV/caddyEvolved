@@ -80,7 +80,11 @@ type Server struct {
 	defense   attackDetector
 	hass      hassState
 	guestOnce sync.Once
-	guestFile *guests.Store
+	// ctMu guards the CT watch files; ctURL and dnsServers are for tests.
+	ctMu       sync.Mutex
+	ctURL      string
+	dnsServers []string
+	guestFile  *guests.Store
 	// metrics are the counters of GET /metrics (D14).
 	metrics promMetrics
 	// loki buffers access log entries for Loki (D14, optional).
@@ -361,6 +365,12 @@ func (s *Server) routes() *http.ServeMux {
 	m.HandleFunc("POST /api/sites/{id}/test", s.auth(s.handleSiteTest))
 	m.HandleFunc("GET /api/sites/{id}/certificate", s.auth(s.handleSiteCertificate))
 
+	m.HandleFunc("GET /api/domains/check", s.auth(s.handleDomainCheck))
+	m.HandleFunc("POST /api/domains/{domain}/caa", s.auth(s.browserOnly(s.handleSetCAA)))
+	m.HandleFunc("GET /api/certificates/watch", s.auth(s.handleCTGet))
+	m.HandleFunc("PUT /api/certificates/watch", s.auth(s.browserOnly(s.handleCTSave)))
+	m.HandleFunc("POST /api/certificates/watch/check", s.auth(s.handleCTCheck))
+	m.HandleFunc("POST /api/certificates/watch/{serial}/known", s.auth(s.browserOnly(s.handleCTKnown)))
 	m.HandleFunc("GET /api/guests", s.auth(s.handleGuests))
 	m.HandleFunc("POST /api/guests", s.auth(s.browserOnly(s.handleGuestCreate)))
 	m.HandleFunc("DELETE /api/guests/{id}", s.auth(s.handleGuestRevoke))

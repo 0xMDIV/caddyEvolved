@@ -180,6 +180,16 @@ Netzbetreiber-Sperren, WAF und Cloudflare Access gelten weiter.
 
 Caddy erneuert ACME-Zertifikate selbst (~30 Tage vor Ablauf), interne alle paar Stunden.
 
+### Fremde Zertifikate und DNS-Prüfung
+
+- `GET /api/certificates/watch` → `{settings, domains, certificates[], issuers, tried, error}`; `state` je Zertifikat: `own`, `trusted`
+  (Aussteller erlaubt), `known` (bestätigt), `before` (schon beim ersten Lauf da) oder `foreign` (gemeldet, Alarm `foreign-cert`).
+- `PUT /api/certificates/watch` (nur im Browser) `{enabled, domains[], trustIssuers[]}`; eingeschaltet fragt caddyEvolved alle 6 Stunden crt.sh.
+- `POST /api/certificates/watch/check` prüft sofort, `POST /api/certificates/watch/{serial}/known` bestätigt eins (nur im Browser).
+- `GET /api/domains/check` → je Domain CAA (`missing|ok|extra|blocked`), DNSSEC (`on|off|broken`) und mit Cloudflare-Zugang `orphans`
+  (Einträge ohne Site) und `exposed` (zeigen die Adresse am Proxy vorbei).
+- `POST /api/domains/{domain}/caa` (nur im Browser) legt bei Cloudflare die fehlenden CAA-Einträge der genutzten Aussteller an.
+
 ## Plugin-Navigation
 
 `GET /api/nav` → `{plugins:[{page, label, icon, pluginId, plugin}], caddyVersion}`: Seiten

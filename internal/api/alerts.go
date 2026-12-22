@@ -39,9 +39,11 @@ const (
 	AlarmDisk     = "disk"     // a disk more than 90 % full
 	AlarmAgent    = "agent"    // maintenance agent: report, budget stop, rollback
 	AlarmAttack   = "attack"   // attack detector: start and end (F7)
+
+	AlarmForeignCert = "foreign-cert" // certificate this caddy did not request (H2)
 )
 
-var alarmKinds = []string{AlarmReload, AlarmBackend, AlarmCert, AlarmLists, AlarmCrowdSec, AlarmSpike, AlarmErrors, AlarmDisk, AlarmAgent, AlarmAttack}
+var alarmKinds = []string{AlarmReload, AlarmBackend, AlarmCert, AlarmLists, AlarmCrowdSec, AlarmSpike, AlarmErrors, AlarmDisk, AlarmAgent, AlarmAttack, AlarmForeignCert}
 
 // AlarmTarget is where alarms go. The token stays on the server: reads
 // only say whether one is set.

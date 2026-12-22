@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { api, CertificatesResponse, CertInfo, downloadFile, errMsg, expiryKind, fmtExpiry, fmtTime, PendingCert, SitesResponse } from "../api";
 import { Badge, ErrorBox, PageHead, Spinner, useAction, useLoad, useToast } from "../components/ui";
+import { CTWatchCard, DomainCheckCard } from "../components/domainsafety";
 import { WildcardCard } from "../components/wildcard";
 import { navigate } from "../router";
 
@@ -107,6 +108,8 @@ export default function Certificates() {
       </div>
 
       <WildcardCard />
+      <DomainCheckCard />
+      <CTWatchCard />
 
       <div className="card" style={{ marginTop: 16 }}>
         <h2>Interne CA (TLS „intern“)</h2>

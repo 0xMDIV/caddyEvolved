@@ -633,12 +633,113 @@
   },
   "guestPage": {
     "title": "Gast-Zugang",
-    "text": "Mit diesem Link wird dein Internetanschluss für {count} Stunden freigeschaltet.",
+    "text": "Mit diesem Link wird dein Internetanschluss für {count, plural, one {# Stunde} other {# Stunden}} freigeschaltet.",
     "button": "Zugang freischalten",
     "doneTitle": "Freigeschaltet",
     "done": "Du wirst gleich weitergeleitet.",
     "invalidTitle": "Link nicht nutzbar",
     "invalid": "Der Link ist ungültig, abgelaufen oder schon benutzt. Bitte um einen neuen.",
     "address": "Deine Internetadresse ist hier nicht erkennbar. Bitte gib das an den Betreiber weiter."
+  },
+  "alarms": {
+    "reload": {
+      "title": "Reload/Validate fehlgeschlagen",
+      "text": "caddy lehnt eine Änderung ab oder lädt nicht neu."
+    },
+    "backend": {
+      "title": "Backend down",
+      "text": "Ein Ziel einer Proxy-Site antwortet zweimal hintereinander nicht – und wieder, wenn es zurück ist."
+    },
+    "cert": {
+      "title": "Zertifikat läuft bald ab",
+      "text": "Weniger als 14 Tage Restlaufzeit (öffentliche Zertifikate)."
+    },
+    "lists": {
+      "title": "Sperrliste veraltet/fehlerhaft",
+      "text": "Download abgelehnt oder seit drei Intervallen nicht aktualisiert."
+    },
+    "crowdsec": {
+      "title": "CrowdSec still",
+      "text": "Engine nicht erreichbar oder Bouncer holt seit 10 Minuten nichts."
+    },
+    "spike": {
+      "title": "Sprung bei Anfragen/Sperren",
+      "text": "Letzte 5 Minuten mehr als 10× so viel wie im Stundenmittel."
+    },
+    "errors": {
+      "title": "5xx-Anteil über 5 %",
+      "text": "In den letzten 15 Minuten (ab 50 Anfragen)."
+    },
+    "disk": {
+      "title": "Platte über 90 %",
+      "text": "System-, Log- oder Daten-Partition."
+    },
+    "agent": {
+      "title": "Maintenance Agent",
+      "text": "Berichte (wenn im Agent eingeschaltet), Budget-Stopp, zurückgerollte Änderung."
+    },
+    "attack": {
+      "title": "Angriff erkannt",
+      "text": "Die Angriffserkennung sperrt Adressen – Beginn und Ende mit Zusammenfassung."
+    },
+    "foreign-cert": {
+      "title": "Fremdes Zertifikat",
+      "text": "Für eine eigene Domain wurde eins ausgestellt, das dieser Caddy nicht angefordert hat (Überwachung unter Zertifikate einschalten)."
+    }
+  },
+  "domains": {
+    "title": "DNS-Prüfung",
+    "intro": "Prüft die Domains deiner Sites: CAA (wer Zertifikate ausstellen darf), DNSSEC und Einträge, die ins Leere zeigen.",
+    "run": "Jetzt prüfen",
+    "none": "Keine Site mit öffentlicher Domain.",
+    "noCloudflare": "Ohne Cloudflare-Zugang (Einstellungen → Cloudflare) lassen sich verwaiste Einträge nicht finden und CAA nicht per Klick setzen.",
+    "caa": {
+      "missing": "CAA fehlt",
+      "ok": "CAA passt",
+      "extra": "CAA: weitere Aussteller",
+      "blocked": "CAA sperrt eigenen Aussteller"
+    },
+    "caaText": {
+      "missing": "Jede Zertifizierungsstelle darf ausstellen. Empfohlen: nur {wanted}.",
+      "ok": "Nur {wanted} darf ausstellen.",
+      "extra": "Außer {wanted} dürfen auch ausstellen: {extra}. Cloudflare trägt seine eigenen selbst ein.",
+      "blocked": "{missing} fehlt im CAA-Eintrag: Die nächste Erneuerung schlägt fehl."
+    },
+    "setCAA": "CAA setzen",
+    "setCAAConfirm": "Bei Cloudflare eintragen?",
+    "caaSet": "CAA eingetragen, sichtbar nach einigen Minuten",
+    "others": "Es gibt auch gültige Zertifikate von {issuers}. Mit CAA können diese nur erneuert werden, wenn ihr Aussteller ebenfalls eingetragen ist.",
+    "dnssec": {
+      "on": "DNSSEC aktiv",
+      "off": "DNSSEC aus",
+      "broken": "DNSSEC fehlerhaft"
+    },
+    "dnssecOff": "DNSSEC beim DNS-Anbieter einschalten und den DS-Eintrag beim Registrar hinterlegen.",
+    "dnssecBroken": "Die Signatur stimmt nicht: Viele Besucher erreichen die Domain nicht. DS-Eintrag beim Registrar prüfen.",
+    "orphans": "Zeigen hierher, haben aber keine Site:",
+    "exposed": "Zeigen deine Adresse am Cloudflare-Proxy vorbei:"
+  },
+  "ctwatch": {
+    "title": "Fremde Zertifikate erkennen",
+    "intro": "Jedes öffentliche Zertifikat steht in den Certificate-Transparency-Logs. caddyEvolved fragt alle 6 Stunden crt.sh und meldet Zertifikate für deine Domains, die dieser Caddy nicht angefordert hat.",
+    "enable": "Überwachung einschalten",
+    "enableHint": "crt.sh erfährt dabei die Namen deiner Domains.",
+    "watched": "Überwacht: {domains}",
+    "domains": "Weitere Domains",
+    "issuers": "Erlaubte Aussteller",
+    "issuersHint": "Je Zeile einer, z. B. Google Trust Services, wenn Cloudflare davor eigene Zertifikate nutzt.",
+    "check": "Jetzt prüfen",
+    "last": "Zuletzt geprüft: {time}",
+    "known": "Gehört mir",
+    "allowIssuer": "Aussteller erlauben",
+    "showAll": "Alle {count} Zertifikate",
+    "state": {
+      "own": "Von diesem Caddy",
+      "trusted": "Aussteller erlaubt",
+      "known": "Bestätigt",
+      "before": "Schon vorher da",
+      "foreign": "Fremd"
+    },
+    "saved": "Gespeichert"
   }
 }

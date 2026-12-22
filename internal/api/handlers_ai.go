@@ -34,7 +34,7 @@ func (s *Server) newAIProvider(c ai.Config) (ai.Provider, error) {
 func (s *Server) browserOnly(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if sess, _ := sessionFromContext(r.Context()); sess.Token != "" || sess.Bearer {
-			writeErr(w, http.StatusForbidden, "ai_session_only", "Der KI-Chat ist nur in der Weboberfläche verfügbar – API-Tokens nutzen /mcp")
+			writeErr(w, http.StatusForbidden, "ai_session_only", "Das geht nur in der Weboberfläche, nicht mit einem API-Token")
 			return
 		}
 		next(w, r)

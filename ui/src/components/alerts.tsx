@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
+import { useT } from "../i18n";
 import { ErrorBox, Spinner, Switch, useLoad, useToast } from "./ui";
 
 interface AlarmTarget {
@@ -16,20 +17,8 @@ interface AlarmSettings {
   cooldownMin: number;
 }
 
-const occasionText: Record<string, [string, string]> = {
-  reload: ["Reload/Validate fehlgeschlagen", "caddy lehnt eine Änderung ab oder lädt nicht neu."],
-  backend: ["Backend down", "Ein Ziel einer Proxy-Site antwortet zweimal hintereinander nicht – und wieder, wenn es zurück ist."],
-  cert: ["Zertifikat läuft bald ab", "Weniger als 14 Tage Restlaufzeit (öffentliche Zertifikate)."],
-  lists: ["Sperrliste veraltet/fehlerhaft", "Download abgelehnt oder seit drei Intervallen nicht aktualisiert."],
-  crowdsec: ["CrowdSec still", "Engine nicht erreichbar oder Bouncer holt seit 10 Minuten nichts."],
-  spike: ["Sprung bei Anfragen/Sperren", "Letzte 5 Minuten mehr als 10× so viel wie im Stundenmittel."],
-  errors: ["5xx-Anteil über 5 %", "In den letzten 15 Minuten (ab 50 Anfragen)."],
-  disk: ["Platte über 90 %", "System-, Log- oder Daten-Partition."],
-  agent: ["Maintenance Agent", "Berichte (wenn im Agent eingeschaltet), Budget-Stopp, zurückgerollte Änderung."],
-  attack: ["Angriff erkannt", "Die Angriffserkennung sperrt Adressen – Beginn und Ende mit Zusammenfassung."],
-};
-
 export function AlertsCard() {
+  const { t: tr } = useT();
   const load = useLoad(() => api.get<{ settings: AlarmSettings; occasions: string[] }>("/api/alerts"));
   const [cfg, setCfg] = useState<AlarmSettings | null>(null);
   const [busy, setBusy] = useState("");
@@ -98,10 +87,10 @@ export function AlertsCard() {
       <div className="stack" style={{ gap: 6 }}>
         {(load.data?.occasions ?? []).map((k) => (
           <div key={k} className="row">
-            <Switch checked={!!cfg.occasions[k]} onChange={(v) => setCfg({ ...cfg, occasions: { ...cfg.occasions, [k]: v } })} label={occasionText[k]?.[0] ?? k} />
+            <Switch checked={!!cfg.occasions[k]} onChange={(v) => setCfg({ ...cfg, occasions: { ...cfg.occasions, [k]: v } })} label={tr(`alarms.${k}.title`)} />
             <span>
-              {occasionText[k]?.[0] ?? k}
-              <span className="small muted"> – {occasionText[k]?.[1]}</span>
+              {tr(`alarms.${k}.title`)}
+              <span className="small muted"> – {tr(`alarms.${k}.text`)}</span>
             </span>
           </div>
         ))}

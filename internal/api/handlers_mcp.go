@@ -460,6 +460,10 @@ var mcpTools = []mcpTool{
 			id, err := needID(a)
 			return http.MethodPost, "/api/sites/" + id + "/enabled", map[string]any{"enabled": a["enabled"]}, err
 		}},
+	{Name: "check_domains", ReadOnly: true, Description: "DNS safety of the sites' domains: CAA, DNSSEC and, with Cloudflare access, records that point here without a site or bypass the proxy.",
+		Request: get("/api/domains/check")},
+	{Name: "list_foreign_certificates", ReadOnly: true, Description: "Certificates from the public CT logs for the own domains with their state (own, trusted, known, before, foreign). Empty while the watch is off.",
+		Request: get("/api/certificates/watch")},
 	{Name: "list_guests", ReadOnly: true, Description: "Guest links and the addresses they admitted, with their end. Creating a link needs the WebUI.",
 		Request: get("/api/guests")},
 	{Name: "revoke_guest", Description: "End a guest link together with everyone it admitted, or a single admitted address.",
