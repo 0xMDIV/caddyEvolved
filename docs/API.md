@@ -497,3 +497,27 @@ path, bucket, region, branch, user, secret, hostKey}]}`; `kind` ist `s3`, `sftp`
 - `GET …/offsite/{id}/files`, `POST …/offsite/{id}/fetch` mit `{name}` holt eine Kopie zu den gespeicherten Backups.
 
 `POST /api/restore/preview` nennt unter `changes` jede Datei, die sich ändern würde, bei Caddy-Dateien mit Diff.
+
+## Ereignisse: Webhooks und Live-Strom
+
+Jedes Ereignis ist JSON: `{id, type, timestamp, instance, summary, data}`. Arten: `site.changed`, `block` (abgewehrte Anfragen aus 10 Sekunden:
+`{count, reasons, ips, sites}`), `ban` (`{ip, reason, detail, site, until?}`), `attack.start`, `attack.end`, `backend.down`, `backend.up`,
+`build.done`, `agent.run`, `alarm` (`{kind, subject, ok, detail}`).
+
+- `GET/PUT /api/webhooks` → `{hooks: [{id, url, types, enabled, secret}]}`, nur in der WebUI. Signatur nach
+  [Standard Webhooks](https://www.standardwebhooks.com): Header `webhook-id`, `webhook-timestamp`, `webhook-signature: v1,<Base64>` mit
+  HMAC-SHA256 über `id.timestamp.body`. Wiederholte Zustellungen haben dieselbe `id`.
+- `GET /api/stream?types=ban,block` ist derselbe Strom als Server-Sent Events, zusätzlich mit `request` je Anfrage (`{ts, ip, country,
+  network, site, method, status, block}`). Er endet nach einer Stunde, dann neu verbinden. Bereich für Tokens: `analytics`.
+- `GET /api/analytics/map` liefert die letzten Anfragen in derselben Form, dazu `geo` (Länder-Datenbank vorhanden).
+
+## Mehrere Instanzen
+
+Nur in der WebUI. `GET /api/instances` → `{instances: [{id, name, url, shareBans, shareLists, hasToken, online, version, sites, down, error}]}`,
+`PUT`/`DELETE /api/instances/{id}`. Ein unbekanntes selbst ausgestelltes TLS-Zertifikat beantwortet `PUT` mit `{fingerprint}`; mit diesem Wert in
+`fingerprint` erneut senden heißt vertrauen. `/api/instances/{id}/api/…` reicht einen Aufruf mit dem hinterlegten Token weiter.
+
+## Push
+
+Nur in der WebUI. `GET /api/push` → `{publicKey, devices}`, `POST /api/push` `{name, subscription}` meldet einen Browser an,
+`DELETE /api/push/{id}` meldet ihn ab, `POST /api/push/test` schickt allen eine Testnachricht.

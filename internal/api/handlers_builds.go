@@ -15,6 +15,7 @@ import (
 	"caddyevolved/internal/caddyctl"
 	"caddyevolved/internal/config"
 	"caddyevolved/internal/events"
+	"caddyevolved/internal/hooks"
 	"caddyevolved/internal/plugins"
 	"caddyevolved/internal/releases"
 )
@@ -200,6 +201,7 @@ func (s *Server) recordBuildOutcome(id string, activate bool) {
 			Error:   b.Error,
 			Meta:    map[string]any{"build": b.ID},
 		})
+		s.hub.Publish(hooks.TypeBuild, fmt.Sprintf("Build %s: %s", b.ID, b.Status), map[string]any{"build": b.ID, "ok": b.Status == builder.StatusSucceeded, "status": b.Status, "seconds": b.DurationSec, "error": b.Error})
 		s.reportVulns(b)
 		if activate && b.Status == builder.StatusSucceeded {
 			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)

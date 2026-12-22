@@ -33,6 +33,7 @@ import (
 	"caddyevolved/internal/geo"
 	"caddyevolved/internal/guests"
 	"caddyevolved/internal/history"
+	"caddyevolved/internal/hooks"
 	"caddyevolved/internal/neverban"
 	"caddyevolved/internal/sites"
 	"caddyevolved/internal/supervisor"
@@ -82,6 +83,10 @@ type Server struct {
 	hass      hassState
 	uptime    *uptime.Store
 	guestOnce sync.Once
+	hub       *hooks.Hub
+	hubState  hubState
+	instances instanceState
+	push      pushState
 	offsiteMu sync.Mutex
 	// ctMu guards the CT watch files; ctURL and dnsServers are for tests.
 	ctMu       sync.Mutex
@@ -134,6 +139,9 @@ func New(s *Server) *Server {
 			s.raiseAlarm(kind, subject, ok, summary, detail)
 			s.agentEvent(kind, subject, ok, summary, detail)
 		}
+	}
+	if s.hub == nil {
+		s.startHub()
 	}
 	if s.alarms.send == nil {
 		s.alarms.send = sendAlarm
@@ -268,6 +276,19 @@ func (s *Server) routes() *http.ServeMux {
 	m.HandleFunc("POST /api/install/abort", s.auth(s.handleRunAbort))
 
 	m.HandleFunc("GET /api/events", s.auth(s.handleEvents))
+	m.HandleFunc("GET /api/push", s.auth(s.browserOnly(s.handlePushGet)))
+	m.HandleFunc("POST /api/push", s.auth(s.browserOnly(s.handlePushSubscribe)))
+	m.HandleFunc("POST /api/push/test", s.auth(s.browserOnly(s.handlePushTest)))
+	m.HandleFunc("DELETE /api/push/{id}", s.auth(s.browserOnly(s.handlePushDelete)))
+	m.HandleFunc("GET /api/instances", s.auth(s.browserOnly(s.handleInstances)))
+	m.HandleFunc("PUT /api/instances/{id}", s.auth(s.browserOnly(s.handleInstanceSave)))
+	m.HandleFunc("DELETE /api/instances/{id}", s.auth(s.browserOnly(s.handleInstanceDelete)))
+	m.HandleFunc("POST /api/instances/{id}/sync", s.auth(s.browserOnly(s.handleInstanceSync)))
+	m.HandleFunc("/api/instances/{id}/api/{path...}", s.auth(s.browserOnly(s.handleInstanceProxy)))
+	m.HandleFunc("GET /api/stream", s.auth(s.handleStream))
+	m.HandleFunc("GET /api/webhooks", s.auth(s.browserOnly(s.handleWebhooks)))
+	m.HandleFunc("PUT /api/webhooks", s.auth(s.browserOnly(s.handleWebhooksSave)))
+	m.HandleFunc("POST /api/webhooks/{id}/test", s.auth(s.browserOnly(s.handleWebhookTest)))
 	m.HandleFunc("GET /api/events/stream", s.auth(s.handleEventStream))
 	m.HandleFunc("GET /api/logs", s.auth(s.handleLogs))
 	m.HandleFunc("GET /api/logs/access", s.auth(s.handleAccessLog))
@@ -423,6 +444,7 @@ func (s *Server) routes() *http.ServeMux {
 	m.HandleFunc("GET /api/nav", s.auth(s.handleNav))
 
 	m.HandleFunc("GET /api/analytics", s.auth(s.handleAnalytics))
+	m.HandleFunc("GET /api/analytics/map", s.auth(s.handleAnalyticsMap))
 	m.HandleFunc("GET /api/analytics/recent", s.auth(s.handleAnalyticsRecent))
 	m.HandleFunc("GET /api/stats/settings", s.auth(s.handleStatsSettings))
 	m.HandleFunc("GET /api/ui/prefs", s.auth(s.handleUIPrefs))

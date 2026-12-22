@@ -100,11 +100,11 @@ export function StatusPageFields({ v, onChange }: { v?: StatusPage | null; onCha
   const { t } = useT();
   const sites = useLoad(() => api.get<SitesResponse>("/api/sites"));
   const page = v ?? { entries: [] };
-  const list = (sites.data?.sites ?? []).filter((s) => s.mode === "proxy");
+  const list = (sites.data?.sites ?? []).filter((s) => s.mode === "proxy" && !s.staging);
   const entry = (id: string) => page.entries.find((e) => e.site === id);
   return (
     <>
-      <span className="hint">{t("statuspage.hint")}</span>
+      <span className="small muted">{t("statuspage.hint")}</span>
       <label className="field">
         {t("statuspage.title")}
         <input maxLength={100} value={page.title ?? ""} placeholder={t("statuspage.defaultTitle")} onChange={(e) => onChange({ ...page, title: e.target.value })} />

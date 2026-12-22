@@ -61,6 +61,12 @@ func spa(fsys fs.FS) http.Handler {
 			// Vite emits content hashes, so these are safe to cache forever.
 			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 		}
+		switch name {
+		case "sw.js":
+			w.Header().Set("Cache-Control", "no-cache") // an old one would keep running
+		case "manifest.webmanifest":
+			w.Header().Set("Content-Type", "application/manifest+json")
+		}
 		fileServer.ServeHTTP(w, r)
 	})
 }

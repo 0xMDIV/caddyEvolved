@@ -196,8 +196,8 @@ function TargetFields({ v, publicKey, saved, onChange, onFetched }: { v: Target;
           </label>
         )}
       </div>
-      {v.kind === "folder" && <span className="hint">{t("offsite.folderHint")}</span>}
-      {v.kind === "git" && <span className="hint">{t("offsite.gitHint")}</span>}
+      {v.kind === "folder" && <span className="small muted">{t("offsite.folderHint")}</span>}
+      {v.kind === "git" && <span className="small muted">{t("offsite.gitHint")}</span>}
       {v.kind === "sftp" && !v.secret && !v.hasSecret && publicKey && (
         <div className="small">
           {t("offsite.key")}
