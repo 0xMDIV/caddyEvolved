@@ -49,11 +49,11 @@ func run(dir, ui, only string, check, strict bool, translate, aiConfig string, a
 	if only != "" {
 		langs = []string{only}
 	}
-	glossary := i18nsync.GlossaryTerms(dir)
 	hashPath := filepath.Join(dir, ".source-hashes.json")
 	hashes := i18nsync.LoadHashes(hashPath)
 	failed := false
 	for _, l := range langs {
+		glossary := i18nsync.GlossaryTerms(dir, l)
 		path := filepath.Join(dir, l+".json")
 		review := filepath.Join(dir, l+".review.json")
 		if _, err := os.Stat(path); os.IsNotExist(err) {

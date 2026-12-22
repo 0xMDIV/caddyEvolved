@@ -15,6 +15,7 @@ import { navigate } from "../router";
 import { DefenderFields, RateLimitFields, WafFields } from "../components/features";
 import { Badge, ErrorBox, PageHead, Spinner, useLoad, useToast } from "../components/ui";
 import { CredentialCard } from "../components/plugins";
+import { tr, Rich } from "../i18n";
 
 function Link({ to, children }: { to: string; children: ReactNode }) {
   return (
@@ -50,7 +51,7 @@ function NotCompiled({ item }: { item?: NavItem }) {
   if (item) return null;
   return (
     <div className="alert warn" style={{ marginBottom: 16 }}>
-      Dieses Plugin steckt nicht in der laufenden Caddy-Binary. Einstellungen hier wirken erst nach einem Build mit dem Plugin –{" "}
+      {tr("pluginpagePage.thisPluginIsNotIn")}{" "}
       <Link to="/build">Plugins & Build</Link>.
     </div>
   );
@@ -71,7 +72,7 @@ function SiteFeatureTable({ render }: { render: (site: Site, save: (patch: Parti
     setErr(null);
     try {
       const r = await api.put<{ reloaded: boolean }>(`/api/sites/${encodeURIComponent(site.id)}`, { ...site, ...patch });
-      toast("ok", r.reloaded ? `${site.id} gespeichert, Caddy neu geladen` : `${site.id} gespeichert`);
+      toast("ok", r.reloaded ? tr("pluginpagePage.savedCaddyReloaded", { id: site.id }) : tr("pluginpagePage.saved", { id: site.id }));
       list.reload();
     } catch (e) {
       setErr(e);
@@ -92,7 +93,7 @@ function SiteFeatureTable({ render }: { render: (site: Site, save: (patch: Parti
         </div>
       ) : sites.length === 0 ? (
         <div className="empty">
-          Noch keine Sites. <Link to="/sites">Site anlegen</Link>
+          {tr("pluginpagePage.noSitesYet")}{" "}<Link to="/sites">{tr("pluginpagePage.createSite")}</Link>
         </div>
       ) : (
         <div className="stack">
@@ -101,7 +102,7 @@ function SiteFeatureTable({ render }: { render: (site: Site, save: (patch: Parti
               <div className="row">
                 <strong>{s.domains.join(", ") || s.id}</strong>
                 <span className="small muted mono">{s.id}</span>
-                {!s.enabled && <Badge kind="warn">deaktiviert</Badge>}
+                {!s.enabled && <Badge kind="warn">{tr("ui.disabled")}</Badge>}
                 {saving === s.id && <Spinner />}
               </div>
               {render(s, (patch) => save(s, patch), saving === s.id)}
@@ -118,14 +119,12 @@ function WafPage({ item }: { item?: NavItem }) {
     <>
       <PageHead
         title="WAF"
-        sub="Web Application Firewall: prüft jede Anfrage gegen Angriffsmuster (SQL-Injection, XSS, Path Traversal, Scanner …)."
+        sub={tr("pluginpagePage.webApplicationFirewallChecksEvery")}
       />
       <NotCompiled item={item} />
       <div className="card" style={{ marginBottom: 16 }}>
         <p className="small" style={{ margin: 0 }}>
-          {item?.plugin ?? "Coraza"} nutzt das <strong>OWASP Core Rule Set</strong> (CRS), den Standard-Regelsatz für WAFs.
-          <strong> Blockieren</strong> beantwortet Treffer mit 403, <strong>Nur erkennen</strong> protokolliert nur. Empfehlung: neue Sites erst
-          einige Tage im Erkennungsmodus laufen lassen und die Logs auf Fehlalarme prüfen, dann auf Blockieren stellen.
+          {item?.plugin ?? "Coraza"}{" "}<Rich k="pluginpagePage.usesTheOwaspCoreRule" tags={[(c) => <strong>{c}</strong>, (c) => <strong>{c}</strong>, (c) => <strong>{c}</strong>]} />
         </p>
       </div>
       <SiteFeatureTable render={(s, save) => <WafFields value={s.waf} onChange={(v) => save({ waf: v ?? { ...defaultWaf(), enabled: false } })} />} />
@@ -136,12 +135,11 @@ function WafPage({ item }: { item?: NavItem }) {
 function DefenderPage({ item }: { item?: NavItem }) {
   return (
     <>
-      <PageHead title="Bot-Abwehr" sub="Sperrt bekannte KI-Crawler, Cloud-Rechenzentren und VPN-Netze anhand ihrer IP-Bereiche." />
+      <PageHead title={tr("ui.botDefense")} sub={tr("pluginpagePage.blocksKnownAiCrawlersCloud")} />
       <NotCompiled item={item} />
       <div className="card" style={{ marginBottom: 16 }}>
         <p className="small" style={{ margin: 0 }}>
-          Die IP-Listen (OpenAI, AWS, Google Cloud, Azure, DeepSeek, GitHub Copilot …) stecken im Plugin und werden mit jedem Build aktualisiert.
-          Bereiche, die eigene Dienste nutzen (z. B. „cloudflare“ hinter Cloudflare-Proxy), nicht sperren.
+          {tr("pluginpagePage.theIpListsOpenaiAws")}
         </p>
       </div>
       <SiteFeatureTable
@@ -156,7 +154,7 @@ function DefenderPage({ item }: { item?: NavItem }) {
 function RateLimitPage({ item }: { item?: NavItem }) {
   return (
     <>
-      <PageHead title="Rate Limit" sub="Begrenzt Anfragen pro Client-IP – gegen Brute-Force auf Logins und überlastende Scraper." />
+      <PageHead title="Rate Limit" sub={tr("pluginpagePage.limitsRequestsPerClientIp")} />
       <NotCompiled item={item} />
       <SiteFeatureTable
         render={(s, save) => (
@@ -172,45 +170,42 @@ function GeoPage({ item }: { item?: NavItem }) {
   const withGeo = (acls.data?.accessLists ?? []).filter((a) => a.needsGeo);
   return (
     <>
-      <PageHead title="Geo-Blocking" sub="Länder erlauben oder sperren – über Access Lists." />
+      <PageHead title={tr("pluginpagePage.geoBlocking")} sub={tr("pluginpagePage.allowOrBlockCountriesThrough")} />
       <NotCompiled item={item} />
       <div className="card" style={{ marginBottom: 16 }}>
-        <h2>Einrichtung</h2>
+        <h2>{tr("ui.setup")}</h2>
         <ol className="small" style={{ paddingLeft: 18, margin: 0, lineHeight: 1.7 }}>
           <li>
-            Kostenlosen Account bei MaxMind anlegen (<span className="mono">maxmind.com → GeoLite2</span>) und{" "}
-            <span className="mono">GeoLite2-Country.mmdb</span> herunterladen.
+            <Rich k="pluginpagePage.createAFreeAccountAt" tags={[(c) => <span className="mono">{c}</span>, (c) => <span className="mono">{c}</span>]} />
           </li>
           <li>
-            Datei auf den Server legen, z. B. <code>/var/lib/caddyevolved/GeoLite2-Country.mmdb</code>, lesbar für den Benutzer{" "}
-            <code>caddy</code> (<code>chmod 644</code>).
+            <Rich k="pluginpagePage.putTheFileOnThe" tags={[<code>/var/lib/caddyevolved/GeoLite2-Country.mmdb</code>, <code>caddy</code>, <code>chmod 644</code>]} />
           </li>
           <li>
-            In einer <Link to="/access-lists">Access List</Link> Länder (ISO-Codes wie DE, AT, CH) erlauben oder sperren und den Pfad zur Datei
-            angeben.
+            {tr("pluginpagePage.inAn")}{" "}<Link to="/access-lists">{tr("ui.accessList")}</Link>{" "}{tr("pluginpagePage.allowOrBlockCountriesIso")}
           </li>
-          <li>Die Access List einer Site zuweisen.</li>
+          <li>{tr("pluginpagePage.assignTheAccessListTo")}</li>
         </ol>
         <p className="small muted" style={{ marginBottom: 0 }}>
-          MaxMind aktualisiert die Datenbank wöchentlich; eine veraltete Datei funktioniert weiter, wird aber ungenauer.
+          {tr("pluginpagePage.maxmindUpdatesTheDatabaseWeekly")}
         </p>
       </div>
       <div className="card">
-        <h2>Access Lists mit Länderregeln</h2>
+        <h2>{tr("pluginpagePage.accessListsWithCountryRules")}</h2>
         <ErrorBox error={acls.error} />
         {withGeo.length === 0 ? (
           <div className="empty">
-            Noch keine. <Link to="/access-lists">Access List anlegen</Link>
+            {tr("pluginpagePage.noneYet")}{" "}<Link to="/access-lists">{tr("pluginpagePage.createAccessList")}</Link>
           </div>
         ) : (
           <ul className="list-plain">
             {withGeo.map((a) => (
               <li key={a.id} className="row">
                 <strong>{a.name}</strong>
-                {(a.allowCountries ?? []).length > 0 && <Badge kind="ok">erlaubt: {(a.allowCountries ?? []).join(" ")}</Badge>}
-                {(a.denyCountries ?? []).length > 0 && <Badge kind="err">gesperrt: {(a.denyCountries ?? []).join(" ")}</Badge>}
+                {(a.allowCountries ?? []).length > 0 && <Badge kind="ok">{tr("pluginpagePage.allowed")}{" "}{(a.allowCountries ?? []).join(" ")}</Badge>}
+                {(a.denyCountries ?? []).length > 0 && <Badge kind="err">{tr("pluginpagePage.blocked")}{" "}{(a.denyCountries ?? []).join(" ")}</Badge>}
                 <span className="spacer" />
-                <span className="small muted">{(a.usedBy ?? []).join(", ") || "keiner Site zugewiesen"}</span>
+                <span className="small muted">{(a.usedBy ?? []).join(", ") || tr("ui.notAssignedToASite")}</span>
               </li>
             ))}
           </ul>
@@ -233,19 +228,19 @@ function GenericPluginPage({ page, item }: { page: string; item?: NavItem }) {
           <Spinner />
         </div>
       ) : !entry ? (
-        <div className="empty">Unbekanntes Plugin.</div>
+        <div className="empty">{tr("pluginpagePage.unknownPlugin")}</div>
       ) : (
         <div className="grid grid-2" style={{ alignItems: "start" }}>
           <div className="card">
             <h2>{entry.name}</h2>
             <dl className="small" style={{ margin: 0, display: "grid", gridTemplateColumns: "auto 1fr", gap: "6px 14px" }}>
-              <dt className="muted">Modul</dt>
+              <dt className="muted">{tr("pluginpagePage.module")}</dt>
               <dd className="mono" style={{ margin: 0 }}>
                 {entry.module}
               </dd>
               {entry.registers && (
                 <>
-                  <dt className="muted">Registriert</dt>
+                  <dt className="muted">{tr("pluginpagePage.registers")}</dt>
                   <dd className="mono" style={{ margin: 0 }}>
                     {entry.registers}
                   </dd>
@@ -253,13 +248,13 @@ function GenericPluginPage({ page, item }: { page: string; item?: NavItem }) {
               )}
               {entry.license && (
                 <>
-                  <dt className="muted">Lizenz</dt>
+                  <dt className="muted">{tr("pluginpagePage.license")}</dt>
                   <dd style={{ margin: 0 }}>{entry.license}</dd>
                 </>
               )}
               {entry.docs && (
                 <>
-                  <dt className="muted">Doku</dt>
+                  <dt className="muted">{tr("pluginpagePage.docs")}</dt>
                   <dd style={{ margin: 0 }}>
                     <a href={entry.docs} target="_blank" rel="noreferrer">
                       {entry.docs}
@@ -271,13 +266,13 @@ function GenericPluginPage({ page, item }: { page: string; item?: NavItem }) {
             {entry.note && <p className="small">{entry.note}</p>}
             {entry.licenseRisk && <div className="alert warn small">{entry.licenseRisk}</div>}
             <p className="small muted" style={{ marginBottom: 0 }}>
-              Für dieses Plugin gibt es noch keine eigene Oberfläche. Konfiguration über den <Link to="/caddyfile">Caddyfile-Expertenmodus</Link>{" "}
-              (globale Optionen) oder das Feld „Zusätzliche Direktiven“ einer Site.
+              {tr("pluginpagePage.thisPluginHasNoPage")}{" "}<Link to="/caddyfile">{tr("pluginpagePage.caddyfileExpertMode")}</Link>{" "}
+              {tr("pluginpagePage.globalOptionsOrTheField")}
             </p>
           </div>
           {(entry.env ?? []).length > 0 && (
             <div className="card">
-              <h2>Zugangsdaten</h2>
+              <h2>{tr("pluginpagePage.credentials")}</h2>
               <CredentialCard plugin={entry} onSaved={plugins.reload} />
             </div>
           )}

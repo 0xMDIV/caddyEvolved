@@ -12,7 +12,7 @@ import {
   IconX,
 } from "@tabler/icons-react";
 import { api, fmtTime, Site } from "../api";
-import { useT } from "../i18n";
+import { useT, tr, Rich } from "../i18n";
 import { ScoreView } from "./score";
 import { Badge, ErrorBox, Spinner } from "./ui";
 
@@ -91,22 +91,22 @@ export function SitePanel({
 
   return (
     <div className="panel-backdrop" onClick={onClose}>
-      <aside className="panel" role="dialog" aria-label={`Site ${site.id}`} onClick={(e) => e.stopPropagation()}>
+      <aside className="panel" role="dialog" aria-label={tr("ui.site", { id: site.id })} onClick={(e) => e.stopPropagation()}>
         <div className="panel-head">
           <div style={{ minWidth: 0 }}>
             <div style={{ fontWeight: 700, overflowWrap: "anywhere" }}>{site.domains.join(", ") || site.id}</div>
             <div className="small muted mono">{site.id}</div>
           </div>
-          <button className="btn ghost sm" aria-label="Schließen" onClick={onClose}>
+          <button className="btn ghost sm" aria-label={tr("ui.close")} onClick={onClose}>
             <IconX size={16} />
           </button>
         </div>
         <div className="seg" style={{ alignSelf: "flex-start" }}>
           <button className={`seg-btn ${tab === "test" ? "active" : ""}`} onClick={() => onTab("test")}>
-            <IconStethoscope size={14} style={{ verticalAlign: "-2px" }} /> Test
+            <IconStethoscope size={14} style={{ verticalAlign: "-2px" }} />{" "}{tr("sitecheck.test")}
           </button>
           <button className={`seg-btn ${tab === "cert" ? "active" : ""}`} onClick={() => onTab("cert")}>
-            <IconCertificate size={14} style={{ verticalAlign: "-2px" }} /> Zertifikat
+            <IconCertificate size={14} style={{ verticalAlign: "-2px" }} />{" "}{tr("sitecheck.certificate")}
           </button>
           <button className={`seg-btn ${tab === "score" ? "active" : ""}`} onClick={() => onTab("score")}>
             <IconShieldCheck size={14} style={{ verticalAlign: "-2px" }} /> {t("score.tab")}
@@ -144,15 +144,14 @@ function TestView({ site }: { site: Site }) {
     <div className="stack" style={{ gap: 12 }}>
       <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
         <button className="btn" disabled={!!busy} onClick={() => run(false)}>
-          {busy === "local" ? <Spinner /> : <IconStethoscope size={16} />} Erneut testen
+          {busy === "local" ? <Spinner /> : <IconStethoscope size={16} />}{" "}{tr("sitecheck.testAgain")}
         </button>
-        <button className="btn" disabled={!!busy} onClick={() => run(true)} title="Ruft die Site über check-host.net von mehreren Orten im Internet auf">
-          {busy === "extern" ? <Spinner /> : <IconWorld size={16} />} Von außen testen
+        <button className="btn" disabled={!!busy} onClick={() => run(true)} title={tr("sitecheck.opensTheSiteFromSeveral")}>
+          {busy === "extern" ? <Spinner /> : <IconWorld size={16} />}{" "}{tr("sitecheck.testFromOutside")}
         </button>
       </div>
       <p className="small muted" style={{ margin: 0 }}>
-        Prüft DNS, Zertifikat, den Weg über Caddy auf dem Server und den öffentlichen Weg. „Von außen“ nutzt check-host.net (übermittelt die Adresse der
-        Site) und dauert etwa 20 Sekunden.
+        {tr("sitecheck.checksDnsTlsCertificateThe")}
       </p>
       <ErrorBox error={err} />
       {busy && !res && (
@@ -164,15 +163,15 @@ function TestView({ site }: { site: Site }) {
         <>
           <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
             {res.failures > 0 ? (
-              <Badge kind="err">{res.failures} Problem(e)</Badge>
+              <Badge kind="err">{tr("sitecheck.problemS", { failures: res.failures })}</Badge>
             ) : res.warnings > 0 ? (
-              <Badge kind="warn">{res.warnings} Hinweis(e)</Badge>
+              <Badge kind="warn">{tr("sitecheck.warningS", { warnings: res.warnings })}</Badge>
             ) : (
-              <Badge kind="ok">alles in Ordnung</Badge>
+              <Badge kind="ok">{tr("sitecheck.everythingFine")}</Badge>
             )}
-            {res.extern && <Badge kind="info">inkl. Test von außen</Badge>}
+            {res.extern && <Badge kind="info">{tr("sitecheck.inclTestFromOutside")}</Badge>}
             <span className="small muted">
-              öffentliche IP {res.publicIp || "?"} · Server {res.lanIp || "?"} · {fmtTime(res.testedAt)}
+              {tr("sitecheck.publicIpServer", { publicIp: res.publicIp || "?", lanIp: res.lanIp || "?", testedAt: fmtTime(res.testedAt) })}
             </span>
           </div>
           <ul className="findings">
@@ -210,8 +209,8 @@ function CertView({ site }: { site: Site }) {
         <Spinner />
       </div>
     );
-  if (data.tls === "off") return <div className="empty">Diese Site läuft ohne TLS (nur HTTP) – es gibt kein Zertifikat.</div>;
-  if (data.domains.length === 0) return <div className="empty">Keine einzelnen Namen (Wildcard oder Port) – im Browser prüfen.</div>;
+  if (data.tls === "off") return <div className="empty">{tr("sitecheck.thisSiteRunsWithoutTls")}</div>;
+  if (data.domains.length === 0) return <div className="empty">{tr("sitecheck.noSingleNamesWildcardOr")}</div>;
 
   return (
     <div className="stack" style={{ gap: 14 }}>
@@ -224,54 +223,54 @@ function CertView({ site }: { site: Site }) {
             </span>
             {d.chain?.length ? (
               d.trusted ? (
-                <Badge kind="ok">vertrauenswürdig</Badge>
+                <Badge kind="ok">{tr("sitecheck.trusted")}</Badge>
               ) : (
-                <Badge kind="warn">{site.tls === "internal" ? "interne CA" : "nicht vertrauenswürdig"}</Badge>
+                <Badge kind="warn">{site.tls === "internal" ? tr("sitecheck.internalCa") : tr("sitecheck.notTrusted")}</Badge>
               )
             ) : (
-              <Badge kind="err">kein Zertifikat</Badge>
+              <Badge kind="err">{tr("sitecheck.noCertificate")}</Badge>
             )}
           </div>
           {d.error && (
             <div className="small" style={{ marginTop: 6 }}>
-              Caddy liefert für diesen Namen kein Zertifikat aus: <span className="mono">{d.error}</span>. Den Grund zeigt der Tab „Test“.
+              <Rich k="sitecheck.caddyServesNoCertificateFor" p={{ error: d.error }} tags={[(c) => <span className="mono">{c}</span>]} />
             </div>
           )}
           {d.verifyError && site.tls !== "internal" && <div className="small muted" style={{ marginTop: 6 }}>{d.verifyError}</div>}
           {site.tls === "internal" && d.chain?.length ? (
             <div className="small muted" style={{ marginTop: 6 }}>
-              Ausgestellt von Caddys interner CA. Geräte vertrauen ihr, sobald die Root-CA (Seite Zertifikate) importiert ist.
+              {tr("sitecheck.issuedByCaddysInternalCa")}
             </div>
           ) : null}
           {d.stored && (
             <div className="small" style={{ marginTop: 6 }}>
-              Gespeichert: {d.stored.issuer} · gültig bis {fmtTime(d.stored.notAfter)}{d.stored.staging ? " · Staging" : ""}
+              {tr("sitecheck.storedValidUntil", { issuer: d.stored.issuer, notAfter: fmtTime(d.stored.notAfter) })}{d.stored.staging ? " · Staging" : ""}
             </div>
           )}
           {d.chain?.map((c, i) => (
             <div key={i} className="cert-card">
-              <div className="small muted">{i === 0 ? "Zertifikat" : c.selfSigned ? "Root" : "Zwischenzertifikat"}</div>
+              <div className="small muted">{i === 0 ? tr("sitecheck.certificate") : c.selfSigned ? "Root" : tr("sitecheck.intermediateCertificate")}</div>
               <dl className="cert-dl">
-                <dt>Antragsteller</dt>
-                <dd className="mono">{c.subject || <span className="muted">leer – üblich, der Name steht unter „Namen“</span>}</dd>
-                <dt>Aussteller</dt>
+                <dt>{tr("sitecheck.subject")}</dt>
+                <dd className="mono">{c.subject || <span className="muted">{tr("sitecheck.emptyUsualTheNameIs")}</span>}</dd>
+                <dt>{tr("ui.issuer")}</dt>
                 <dd className="mono">{c.issuer}</dd>
                 {i === 0 && c.dnsNames && c.dnsNames.length > 0 && (
                   <>
-                    <dt>Namen</dt>
+                    <dt>{tr("sitecheck.names")}</dt>
                     <dd className="mono">{c.dnsNames.join(", ")}</dd>
                   </>
                 )}
-                <dt>Gültig</dt>
+                <dt>{tr("sitecheck.valid")}</dt>
                 <dd>
                   {fmtTime(c.notBefore)} – {fmtTime(c.notAfter)}{" "}
                   <Validity notAfter={c.notAfter} shortLived={site.tls === "internal"} />
                 </dd>
-                <dt>Schlüssel</dt>
+                <dt>{tr("sitecheck.key")}</dt>
                 <dd>
                   {c.keyType} · {c.signatureAlgorithm}
                 </dd>
-                <dt>Seriennr.</dt>
+                <dt>{tr("sitecheck.serialNo")}</dt>
                 <dd className="mono wrap-any">{c.serial}</dd>
                 <dt>SHA-256</dt>
                 <dd className="mono wrap-any small">{c.sha256.match(/.{1,2}/g)?.join(":")}</dd>
@@ -288,8 +287,8 @@ function CertView({ site }: { site: Site }) {
  * 12-hour certificates on purpose, so short is not a warning there. */
 function Validity({ notAfter, shortLived }: { notAfter: string; shortLived: boolean }) {
   const hours = (new Date(notAfter).getTime() - Date.now()) / 3_600_000;
-  if (hours < 0) return <Badge kind="err">abgelaufen</Badge>;
-  const text = hours < 48 ? `noch ${Math.max(1, Math.round(hours))} Std.` : `noch ${Math.floor(hours / 24)} Tage`;
+  if (hours < 0) return <Badge kind="err">{tr("ui.expired")}</Badge>;
+  const text = hours < 48 ? tr("sitecheck.hLeft", { value: Math.max(1, Math.round(hours)) }) : tr("sitecheck.daysLeft", { hours: Math.floor(hours / 24) });
   const kind = shortLived || hours >= 14 * 24 ? "ok" : "warn";
   return <Badge kind={kind}>{text}</Badge>;
 }

@@ -137,10 +137,9 @@ func TestShippedFilesPass(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	g := GlossaryTerms("../../i18n")
 	for _, l := range Languages("../../i18n") {
 		tr, _ := LoadFlat(filepath.Join("../../i18n", l+".json"))
-		if p := Check(l, en, tr, g); len(p) > 0 {
+		if p := Check(l, en, tr, GlossaryTerms("../../i18n", l)); len(p) > 0 {
 			t.Errorf("%s: %v", l, p[:min(len(p), 10)])
 		}
 	}
