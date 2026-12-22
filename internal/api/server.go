@@ -31,6 +31,7 @@ import (
 	"caddyevolved/internal/daystats"
 	"caddyevolved/internal/events"
 	"caddyevolved/internal/geo"
+	"caddyevolved/internal/guests"
 	"caddyevolved/internal/history"
 	"caddyevolved/internal/neverban"
 	"caddyevolved/internal/sites"
@@ -78,6 +79,8 @@ type Server struct {
 	agentOnce sync.Once
 	defense   attackDetector
 	hass      hassState
+	guestOnce sync.Once
+	guestFile *guests.Store
 	// metrics are the counters of GET /metrics (D14).
 	metrics promMetrics
 	// loki buffers access log entries for Loki (D14, optional).
@@ -358,6 +361,12 @@ func (s *Server) routes() *http.ServeMux {
 	m.HandleFunc("POST /api/sites/{id}/test", s.auth(s.handleSiteTest))
 	m.HandleFunc("GET /api/sites/{id}/certificate", s.auth(s.handleSiteCertificate))
 
+	m.HandleFunc("GET /api/guests", s.auth(s.handleGuests))
+	m.HandleFunc("POST /api/guests", s.auth(s.browserOnly(s.handleGuestCreate)))
+	m.HandleFunc("DELETE /api/guests/{id}", s.auth(s.handleGuestRevoke))
+	// No login: the visitor holds the link; only caddy on this host may ask.
+	m.HandleFunc("GET /api/guest", s.handleGuestPage)
+	m.HandleFunc("POST /api/guest", s.handleGuestPage)
 	m.HandleFunc("GET /api/homeassistant", s.auth(s.handleHassGet))
 	m.HandleFunc("PUT /api/homeassistant", s.auth(s.browserOnly(s.handleHassSave)))
 	m.HandleFunc("GET /api/docker/hosts", s.auth(s.handleDockerHosts))

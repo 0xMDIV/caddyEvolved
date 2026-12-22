@@ -607,5 +607,38 @@
     "nodeHint": "With several caddyEvolved on one broker, use a different one each.",
     "prefix": "Discovery prefix",
     "ca": "Own CA (for mqtts)"
+  },
+  "guests": {
+    "title": "Guest access",
+    "intro": "A link that lets someone onto this site for a limited time, even from a blocked country. Passwords, bans and the WAF still apply.",
+    "hours": "Access in hours",
+    "validDays": "Link can be used for (days)",
+    "note": "Note",
+    "noteExample": "e.g. contractor",
+    "once": "Can be used only once",
+    "onceHint": "Otherwise everyone who has the link can admit their address.",
+    "create": "Create link",
+    "created": "Copy the link and pass it on. It is shown only now.",
+    "revoke": "Revoke",
+    "revoked": "Access revoked",
+    "who": "Guest",
+    "state": "State",
+    "until": "Until",
+    "link": "Link",
+    "linkInfo": "{count} h access",
+    "linkOpen": "Link open",
+    "active": "Access active",
+    "ended": "Expired",
+    "revokedState": "Revoked"
+  },
+  "guestPage": {
+    "title": "Guest access",
+    "text": "This link admits your internet connection for {count} hours.",
+    "button": "Get access",
+    "doneTitle": "Access granted",
+    "done": "You will be redirected in a moment.",
+    "invalidTitle": "Link cannot be used",
+    "invalid": "The link is invalid, expired or already used. Please ask for a new one.",
+    "address": "Your internet address cannot be recognized here. Please tell the operator."
   }
 }

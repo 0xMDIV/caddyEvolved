@@ -159,6 +159,18 @@ Ausgabe (Hashes werden nie zurückgegeben):
 
 Fehler wie bei Sites: 422 `invalid_site` (Feldfehler in `details`) oder 422 `invalid_config`.
 
+## Gast-Zugang
+
+Ein Gast-Link lässt die Adresse dessen, der ihn öffnet und bestätigt, für eine feste Zeit auf eine Site (IPv6: das /64-Netz).
+Ausgenommen ist sie nur von den Länderregeln und den IP-/Länder-Sperren der Access List; Passwort, Bans, Sperrlisten,
+Netzbetreiber-Sperren, WAF und Cloudflare Access gelten weiter.
+
+- `GET /api/guests` → `{links, grants, now}`; beendete Zugänge bleiben 30 Tage als Protokoll.
+- `POST /api/guests` (nur im Browser) `{site, note?, hours 1–720, once, validDays 1–30}` → `{link, url}`. Die URL gibt es nur einmal,
+  gespeichert wird nur ein Hash.
+- `DELETE /api/guests/{id}` widerruft einen Link samt Zugängen oder einen einzelnen Zugang.
+- `GET|POST /api/guest` ist die Seite für den Gast; Caddy reicht dafür `/caddyevolved-guest` der Site weiter, solange ein Link offen ist.
+
 ## Zertifikate
 
 | Route | Antwort |

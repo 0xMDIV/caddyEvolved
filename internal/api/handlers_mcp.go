@@ -460,6 +460,14 @@ var mcpTools = []mcpTool{
 			id, err := needID(a)
 			return http.MethodPost, "/api/sites/" + id + "/enabled", map[string]any{"enabled": a["enabled"]}, err
 		}},
+	{Name: "list_guests", ReadOnly: true, Description: "Guest links and the addresses they admitted, with their end. Creating a link needs the WebUI.",
+		Request: get("/api/guests")},
+	{Name: "revoke_guest", Description: "End a guest link together with everyone it admitted, or a single admitted address.",
+		Schema: obj(map[string]any{"id": str("id of the link or grant from list_guests")}, "id"),
+		Request: func(a map[string]any) (string, string, any, error) {
+			id, err := needID(a)
+			return http.MethodDelete, "/api/guests/" + id, nil, err
+		}},
 	{Name: "list_containers", ReadOnly: true, Description: "Running containers of the connected Docker hosts with image, recognized app, the upstream address caddy can use and the site that already proxies them.",
 		Request: get("/api/docker/containers")},
 	{Name: "list_app_templates", ReadOnly: true, Description: "App templates (Vaultwarden, Immich, …) with what they set and what the app itself needs.",

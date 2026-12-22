@@ -212,6 +212,10 @@ type Options struct {
 	// (exempt from every block); IPEnv resolves aliases like lan and home.
 	NeverBan []string
 	IPEnv    ipspec.Env
+	// Guests are the networks with guest access by site, GuestLinks the
+	// sites that take a guest link right now (guests.go).
+	Guests     map[string][]string
+	GuestLinks map[string]bool
 }
 
 // LogRoll configures caddy's file rotation. Field names follow the zero
@@ -332,6 +336,7 @@ func RenderWith(s Site, acl *AccessList, opt Options) string {
 
 	b.WriteString(renderEdgeOnly(s, opt))
 	b.WriteString(renderGuardOpen(opt.GuardExtra, s.GuardOpenPaths))
+	b.WriteString(renderGuestLink(s, opt))
 	b.WriteString(renderCFAccess(s, opt))
 	b.WriteString(renderAdminPaths(s, opt))
 	b.WriteString(renderMaintenance(s, opt))
@@ -342,11 +347,20 @@ func RenderWith(s Site, acl *AccessList, opt Options) string {
 	body := renderBody(s)
 	if s.needsRoute(acl, opt) {
 		b.WriteString("\troute {\n")
+		guests := renderGuests(s, opt)
+		b.WriteString(guests)
 		if s.firewallOn(opt) {
 			fmt.Fprintf(&b, "\t\timport %s\n", filepath.ToSlash(opt.FirewallPath))
 		}
 		if acl != nil {
-			b.WriteString(renderACL(*acl, opt, s.errorPagesOn(opt)))
+			blocks := *acl
+			if guests != "" {
+				// Guests skip the blocks, not the password.
+				blocks.Users = nil
+				b.WriteString("\t\t@cev_no_guest not vars cev_guest 1\n\t\troute @cev_no_guest {\n" + indent(strings.TrimRight(renderACL(blocks, opt, s.errorPagesOn(opt)), "\n")) + "\t\t}\n")
+				blocks = AccessList{Name: acl.Name, Users: acl.Users}
+			}
+			b.WriteString(renderACL(blocks, opt, s.errorPagesOn(opt)))
 		}
 		if sec := renderSecurity(s, opt); sec != "" && s.trusted(opt) {
 			// Trusted addresses skip the filters, not the site's access list.

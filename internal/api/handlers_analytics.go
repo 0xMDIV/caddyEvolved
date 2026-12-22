@@ -248,6 +248,7 @@ func (s *Server) StartBackground(ctx context.Context) {
 	go s.defenseLoop(ctx)
 	go s.backendLoop(ctx)
 	go s.maintenanceLoop(ctx)
+	go s.guestLoop(ctx)
 	go s.alarmLoop(ctx)
 	go s.lokiLoop(ctx)
 	go s.hassLoop(ctx)
