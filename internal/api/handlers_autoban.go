@@ -59,7 +59,7 @@ func (s *Server) autobanLoop(ctx context.Context) {
 			summary += " gesperrt"
 		}
 		rctx, cancel := context.WithTimeout(ctx, time.Minute)
-		s.resyncSites(rctx, summary)
+		_ = s.resyncSites(rctx, summary)
 		cancel()
 	}
 }
@@ -68,7 +68,9 @@ func (s *Server) autobanLoop(ctx context.Context) {
 func (s *Server) handleAutobanClear(w http.ResponseWriter, r *http.Request) {
 	n := s.Bans.Clear()
 	s.Bans.TakeChanges()
-	s.resyncSites(r.Context(), fmt.Sprintf("Auto-Bann: alle %d Sperren aufgehoben", n))
+	if resyncFailed(w, s.resyncSites(r.Context(), fmt.Sprintf("Auto-Bann: alle %d Sperren aufgehoben", n))) {
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"cleared": n})
 }
 
@@ -106,6 +108,8 @@ func (s *Server) handleBanTemp(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.Bans.TakeChanges()
-	s.resyncSites(r.Context(), fmt.Sprintf("Befristete Sperre: %s für %d h", key, in.Hours))
+	if resyncFailed(w, s.resyncSites(r.Context(), fmt.Sprintf("Befristete Sperre: %s für %d h", key, in.Hours))) {
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"banned": key, "hours": in.Hours})
 }

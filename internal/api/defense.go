@@ -13,6 +13,7 @@ import (
 	"caddyevolved/internal/accesslog"
 	"caddyevolved/internal/autoban"
 	"caddyevolved/internal/events"
+	"caddyevolved/internal/ipspec"
 )
 
 // Proactive defence (F7): a rule-based detector in the daemon notices
@@ -196,9 +197,23 @@ func (s *Server) defenseTick(ctx context.Context, now time.Time) {
 	visitors := len(d.seen)
 	d.mu.Unlock()
 
+	var active []netip.Prefix
+	if len(pending) > 0 {
+		active = ipspec.Prefixes(s.Bans.Active(), ipspec.Env{})
+	}
 	var banned []string
 	started := false
 	for _, ip := range pending {
+		if ipspec.Contains(active, ip) {
+			// Still knocking although banned: the attack goes on, but this
+			// is neither another address nor another ban.
+			d.mu.Lock()
+			if d.incident != nil {
+				d.incident.Last = now
+			}
+			d.mu.Unlock()
+			continue
+		}
 		c := counts[ip]
 		d.mu.Lock()
 		if d.incident == nil {
@@ -245,10 +260,13 @@ func (s *Server) defenseTick(ctx context.Context, now time.Time) {
 		d.mu.Lock()
 		d.times[key]++
 		d.bansMin++
-		inc.Banned = append(inc.Banned, key)
 		net := netOf(ip)
-		d.perNet[net]++
-		netDue := net != "" && d.perNet[net] == d.cfg.NetIPs && d.netBans < d.cfg.MaxNetBans
+		fresh := !slices.Contains(inc.Banned, key)
+		if fresh {
+			inc.Banned = append(inc.Banned, key)
+			d.perNet[net]++
+		}
+		netDue := fresh && net != "" && d.perNet[net] == d.cfg.NetIPs && d.netBans < d.cfg.MaxNetBans
 		d.mu.Unlock()
 		if netDue {
 			if nk, err := s.Bans.BanFor(net, "attack", fmt.Sprintf("Angriffserkennung: %d Adressen aus %s", cfg.Defense.NetIPs, net), dur); err == nil {
@@ -265,7 +283,7 @@ func (s *Server) defenseTick(ctx context.Context, now time.Time) {
 	if len(banned) > 0 {
 		s.Bans.TakeChanges()
 		rctx, cancel := context.WithTimeout(ctx, time.Minute)
-		s.resyncSites(rctx, "Angriffserkennung: "+strings.Join(banned[:min(len(banned), 5)], ", ")+" gesperrt")
+		_ = s.resyncSites(rctx, "Angriffserkennung: "+strings.Join(banned[:min(len(banned), 5)], ", ")+" gesperrt")
 		cancel()
 	}
 	d.mu.Lock()
@@ -293,7 +311,7 @@ func (s *Server) defenseTick(ctx context.Context, now time.Time) {
 			s.alarm(AlarmAttack, "attack", false, summary, text)
 		}
 		if cfg.Enabled && !cfg.Stopped && s.agentDue("defense", 30*time.Minute, now) {
-			_, _ = s.startAgentRun("defense", clipRunes(text, 2000))
+			s.queueAgentRun("defense", clipRunes(text, 2000))
 		}
 	}
 	if ended != nil {

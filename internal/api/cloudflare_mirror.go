@@ -16,6 +16,8 @@ import (
 
 	"caddyevolved/internal/blocklists"
 	"caddyevolved/internal/events"
+	"caddyevolved/internal/ipspec"
+	"slices"
 )
 
 // Mirror blocked addresses into a Cloudflare IP list (D18), so they are
@@ -75,6 +77,7 @@ func (s *Server) cfMirrorEntries(max int) []string {
 			src = append(src, loaded[id]...)
 		}
 	}
+	allowed := ipspec.Prefixes(g.Firewall.Allow, s.NeverBan.Env())
 	seen := map[string]bool{}
 	var out []string
 	for _, e := range src {
@@ -100,10 +103,10 @@ func (s *Server) cfMirrorEntries(max int) []string {
 		if seen[v] {
 			continue
 		}
-		if s.NeverBan != nil {
-			if _, hit := s.NeverBan.Check(p.Addr().String()); hit {
-				continue
-			}
+		// Cloudflare knows no exceptions: a network that holds a protected or
+		// allowed address stays local, where the exception wins.
+		if _, hit := s.NeverBan.Check(p.String()); hit || slices.ContainsFunc(allowed, p.Overlaps) {
+			continue
 		}
 		seen[v] = true
 		out = append(out, v)

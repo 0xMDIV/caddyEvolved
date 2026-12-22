@@ -50,7 +50,7 @@ func waitRun(t *testing.T, s *Server, id string) *agentRun {
 	t.Helper()
 	for range 500 {
 		r, err := s.loadRun(id)
-		if err == nil && r.State != "running" {
+		if err == nil && r.State != "running" && s.agentUsageNow(time.Now(), "").RunningCount == 0 {
 			return r
 		}
 		time.Sleep(10 * time.Millisecond)
@@ -139,11 +139,13 @@ func TestAgentActSafe(t *testing.T) {
 	if x.AutoFor("delete_site", json.RawMessage(`{"id":"x"}`)) || x.AutoFor("firewall_ip", json.RawMessage(`{"ip":"1.2.3.4","action":"allow"}`)) {
 		t.Error("never-autonomous läuft selbst")
 	}
-	if !x.AutoFor("update_site", json.RawMessage(`{"id":"x"}`)) {
+	b, _ := json.Marshal(protectedSite(t, s))
+	same := json.RawMessage(b)
+	if !x.AutoFor("update_site", same) {
 		t.Error("act-full: write läuft nicht selbst")
 	}
 	x.cfg.WindowFrom, x.cfg.WindowTo = time.Now().Add(2*time.Hour).Format("15:04"), time.Now().Add(3*time.Hour).Format("15:04")
-	if x.AutoFor("update_site", json.RawMessage(`{"id":"x"}`)) {
+	if x.AutoFor("update_site", same) {
 		t.Error("außerhalb des Änderungsfensters selbst geändert")
 	}
 }

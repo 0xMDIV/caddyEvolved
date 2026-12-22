@@ -255,13 +255,16 @@ func (s *Server) handleFirewallQuick(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.Bans.TakeChanges()
-		s.resyncSites(r.Context(), "Auto-Bann: "+in.IP+" entsperrt")
+		if resyncFailed(w, s.resyncSites(r.Context(), "Auto-Bann: "+in.IP+" entsperrt")) {
+			return
+		}
 		writeJSON(w, http.StatusOK, map[string]any{"unbanned": in.IP})
 		return
 	}
 	// A manual decision replaces the automatic one.
 	if s.Bans.Unban(in.IP) {
 		s.Bans.TakeChanges()
+		s.resyncOpen.Store(true) // written below or, if that fails, by the retry
 	}
 	g := s.loadGlobal()
 	f := &g.Firewall
@@ -310,7 +313,9 @@ func (s *Server) handleFirewallRefresh(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadGateway, "download", err.Error())
 		return
 	}
-	s.resyncSites(ctx, "Firewall-Listen aktualisiert")
+	if resyncFailed(w, s.resyncSites(ctx, "Firewall-Listen aktualisiert")) {
+		return
+	}
 	s.handleFirewallGet(w, r)
 }
 
@@ -449,7 +454,7 @@ func (s *Server) firewallLoop(ctx context.Context) {
 		// A list that just expired drops out of the rendered firewall too.
 		expired := len(blocklists.Load(s.listDir(), s.firewallListIDs(g.Firewall))) != len(before.FirewallLists)
 		if after := s.siteOptions(); after.GeoDB != before.GeoDB || after.ASNDB != before.ASNDB || listsChanged || proxies || expired {
-			s.resyncSites(rctx, "Firewall-Listen aktualisiert")
+			_ = s.resyncSites(rctx, "Firewall-Listen aktualisiert")
 		}
 		cancel()
 	}

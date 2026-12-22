@@ -138,7 +138,7 @@ func (s *Server) pushAll(ctx context.Context, build func(lang string) pushMessag
 				}
 			}
 			if err == nil {
-				err = webpush.Send(ctx, client, d.Sub, c.Key, "https://github.com/"+selfupdate.Repo, data, 24*time.Hour, true)
+				err = webpush.Send(ctx, client, d.Sub, c.Key, "https://github.com/"+selfupdate.Repo, data, ai.AgentProposalTTL, true)
 			}
 			if err != nil {
 				errs[n] = fmt.Errorf("%s: %w", d.Name, err)
@@ -187,7 +187,7 @@ func (s *Server) pushProposals(c *ai.Chat) {
 		for _, p := range open {
 			args := string(p.Args)
 			t, known := mcpToolByName(p.Tool)
-			buttons := known && len(args) <= 300 && riskOf(t, toolArgs(p.Args)) != RiskNever
+			buttons := known && len(args) <= 300 && s.agentRisk(t, toolArgs(p.Args)) != RiskNever
 			builds = append(builds, func(lang string) pushMessage {
 				tr := func(k string) string { return i18n.T(lang, "push."+k, nil) }
 				m := pushMessage{Title: i18n.T(lang, "push.proposal", map[string]any{"tool": p.Tool}), Tag: "proposal|" + p.ID, URL: link,

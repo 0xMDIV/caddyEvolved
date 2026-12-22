@@ -28,13 +28,13 @@ func (s *Server) guestStore() *guests.Store {
 }
 
 // syncGuests writes the site files when access began or ended.
-func (s *Server) syncGuests(ctx context.Context, summary string) {
+func (s *Server) syncGuests(ctx context.Context, summary string) error {
 	if !s.guestStore().Changed() {
-		return
+		return nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
-	s.resyncSites(ctx, summary)
+	return s.resyncSites(ctx, summary)
 }
 
 func (s *Server) guestLoop(ctx context.Context) {
@@ -46,7 +46,7 @@ func (s *Server) guestLoop(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-tick.C:
-			s.syncGuests(ctx, "Gast-Zugang: abgelaufene Zugänge entfernt")
+			_ = s.syncGuests(ctx, "Gast-Zugang: abgelaufene Zugänge entfernt")
 		}
 	}
 }
@@ -109,7 +109,9 @@ func (s *Server) handleGuestRevoke(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.Events.Record(events.Event{Kind: events.KindProxy, Step: "guest", OK: true, Summary: "Gast-Zugang widerrufen", Meta: map[string]any{"id": r.PathValue("id")}})
-	s.syncGuests(r.Context(), "Gast-Zugang widerrufen")
+	if resyncFailed(w, s.syncGuests(r.Context(), "Gast-Zugang widerrufen")) {
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 

@@ -107,6 +107,7 @@ func (s *Server) siteOptions() sites.Options {
 		ProxyRanges:    s.proxyRanges(g),
 		GeoDB:          blocklists.GeoPath(s.geoDir(), blocklists.GeoCountry),
 		CFAccessVerify: s.cfAccessBase(),
+		LoginKey:       s.siteLoginKey(),
 		ASNDB:          blocklists.GeoPath(s.geoDir(), blocklists.GeoASN),
 		WAFLog:         s.wafLog(),
 		WAFAuditLog:    s.wafAuditLog(),
