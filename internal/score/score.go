@@ -141,7 +141,7 @@ func Rate(s sites.Site, env Env) Score {
 				restricted = len(a.Users) > 0 || len(a.Allow) > 0
 			}
 		}
-		yes("login", 15, restricted || s.CFAccess != nil || s.Tailnet != "" || s.OwnLogin || known && tmpl.App.OwnLogin, "", nil)
+		yes("login", 15, restricted || s.Login != nil || s.CFAccess != nil || s.Tailnet != "" || s.OwnLogin || known && tmpl.App.OwnLogin, "", nil)
 	}
 	if known && appSite.AdminPaths != nil {
 		// Keep the site's own paths next to the template's.

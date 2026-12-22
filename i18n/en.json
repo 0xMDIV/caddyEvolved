@@ -22,7 +22,29 @@
     "keep": "Stay signed in (30 days)",
     "submit": "Sign in",
     "code": "Code from the authenticator app",
-    "codeHint": "No phone? Enter a recovery code."
+    "codeHint": "No phone? Enter a recovery code.",
+    "portal": {
+      "title": "Login portal in front",
+      "hint": "Visitors first log in at Authelia, authentik or tinyauth. Without a portal, an Access List with a password is often enough.",
+      "provider": "Provider",
+      "custom": "Other provider",
+      "url": "Address of the portal",
+      "urlHint": "As Caddy reaches it in your network.",
+      "uri": "Check path",
+      "headers": "Headers for the app",
+      "headersHint": "One per line. Those sent by the visitor are removed.",
+      "skip": "Reachable without login",
+      "skipHint": "One path per line, e.g. /api/* for mobile apps with their own token. There, only the app itself protects you.",
+      "suggest": "Suggestion for {app}: {paths}",
+      "insecure": "Do not check the portal's certificate",
+      "insecureHint": "Only for a self-signed certificate in your own network.",
+      "note": {
+        "authelia": "In Authelia, add this site's domain under access_control and session.cookies.",
+        "authentik": "In authentik, create a proxy provider (forward auth, single application) with this site's address and assign it to the outpost.",
+        "tinyauth": "Tinyauth and this site need the same parent domain."
+      },
+      "extra": "Your own handle or route blocks in the extra field bypass the login."
+    }
   },
   "nav": {
     "label": "Main navigation",

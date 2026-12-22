@@ -28,6 +28,7 @@ func (s *Site) Normalize() {
 	s.GuardOpenPaths = cleanGuardOpen(s.GuardOpenPaths)
 	s.EdgeOnly.normalize()
 	s.CFAccess.normalize()
+	s.Login.normalize()
 	s.HealthInterval, s.HealthTimeout, s.FailDuration = strings.TrimSpace(s.HealthInterval), strings.TrimSpace(s.HealthTimeout), strings.TrimSpace(s.FailDuration)
 	s.RedirectTo = strings.TrimSpace(s.RedirectTo)
 	s.Root = strings.TrimSpace(s.Root)
@@ -83,6 +84,7 @@ func (s Site) Validate() error {
 	problems = append(problems, s.EdgeOnly.validate()...)
 	problems = append(problems, s.ClientAuth.validate(s.TLS)...)
 	problems = append(problems, s.CFAccess.validate()...)
+	problems = append(problems, s.validateLogin()...)
 	switch s.SecurityHeaders {
 	case HeadersOff, HeadersStandard, HeadersStrict:
 	default:
@@ -371,6 +373,7 @@ func RenderWith(s Site, acl *AccessList, opt Options) string {
 		} else {
 			b.WriteString(sec)
 		}
+		b.WriteString(renderLogin(s))
 		b.WriteString(indent(strings.TrimRight(body, "\n")))
 		b.WriteString("\t}\n")
 	} else {

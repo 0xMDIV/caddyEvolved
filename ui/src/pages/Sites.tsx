@@ -9,6 +9,7 @@ import { Badge, ConfirmButton, ErrorBox, PageHead, Spinner, Switch, useAction, u
 import { formatTarget, FormSection, parseTarget, SiteHelp, Target, TargetEditor, TlsPicker, ToggleRow } from "../components/siteform";
 import { PanelTab, SitePanel } from "../components/sitecheck";
 import { GuestPanel } from "../components/guests";
+import { LoginFields } from "../components/loginportal";
 import { MaintenanceFields } from "../components/maintenance";
 import { GRADE_KIND } from "../components/score";
 import { AppTemplate, takeDraft } from "../components/apps";
@@ -695,6 +696,7 @@ function SiteEditor({
                 </div>
               </details>
             )}
+            {site.mode !== "raw" && site.mode !== "redirect" && <LoginFields site={site} onChange={(v) => set("login", v)} />}
             {site.mode === "proxy" && <ToggleRow checked={!!site.ownLogin} onChange={(v) => set("ownLogin", v)} label={t("site.ownLogin.label")} hint={t("site.ownLogin.hint")} />}
             {site.mode !== "raw" && site.mode !== "redirect" && (
               <label className="field">

@@ -22,7 +22,29 @@
     "keep": "Angemeldet bleiben (30 Tage)",
     "submit": "Anmelden",
     "code": "Code aus der Authenticator-App",
-    "codeHint": "Ohne Handy: einen Wiederherstellungs-Code eingeben."
+    "codeHint": "Ohne Handy: einen Wiederherstellungs-Code eingeben.",
+    "portal": {
+      "title": "Login-Portal davor",
+      "hint": "Besucher melden sich zuerst bei Authelia, authentik oder tinyauth an. Ohne Portal reicht oft eine Access List mit Passwort.",
+      "provider": "Anbieter",
+      "custom": "Anderer Anbieter",
+      "url": "Adresse des Portals",
+      "urlHint": "Wie Caddy es im eigenen Netz erreicht.",
+      "uri": "Prüfpfad",
+      "headers": "Header an die App",
+      "headersHint": "Einer je Zeile. Vom Besucher mitgeschickte werden entfernt.",
+      "skip": "Ohne Login erreichbar",
+      "skipHint": "Ein Pfad je Zeile, z. B. /api/* für Handy-Apps mit eigenem Token. Dort schützt nur die App selbst.",
+      "suggest": "Vorschlag für {app}: {paths}",
+      "insecure": "Zertifikat des Portals nicht prüfen",
+      "insecureHint": "Nur für ein selbstsigniertes Zertifikat im eigenen Netz.",
+      "note": {
+        "authelia": "In Authelia die Domain dieser Site unter access_control und session.cookies eintragen.",
+        "authentik": "In authentik einen Proxy Provider (Forward auth, single application) mit der Adresse dieser Site anlegen und dem Outpost zuordnen.",
+        "tinyauth": "Tinyauth und diese Site brauchen dieselbe Hauptdomain."
+      },
+      "extra": "Eigene handle- oder route-Blöcke im Feld „Zusatz“ laufen am Login vorbei."
+    }
   },
   "nav": {
     "label": "Hauptnavigation",

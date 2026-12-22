@@ -124,6 +124,10 @@ Zusätzliche Site-Felder (alle optional):
 | `DELETE /api/sites/{id}` | `{ok, reloaded}` |
 | `POST /api/sites/{id}/enabled` `{enabled:bool}` | `{site, reloaded}` |
 
+Login-Portal: `login: {provider: authelia|authentik|tinyauth|custom, url, uri?, headers?, skipPaths?, insecure?}` fragt vor jeder
+Anfrage das Portal (`forward_auth`). `uri` und `headers` gelten nur bei `custom`. Die Benutzer-Header werden vom Besucher nie
+übernommen, auch nicht auf `skipPaths`. Blöcke aus `extra` (`handle`, `route`) laufen am Portal vorbei.
+
 ## Access Lists
 
 Wirkt pro Site über `Site.accessList` (ID). Reihenfolge im gerenderten Block:
