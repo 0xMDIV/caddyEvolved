@@ -22,7 +22,29 @@
     "keep": "Angemeldet bleiben (30 Tage)",
     "submit": "Anmelden",
     "code": "Code aus der Authenticator-App",
-    "codeHint": "Ohne Handy: einen Wiederherstellungs-Code eingeben."
+    "codeHint": "Ohne Handy: einen Wiederherstellungs-Code eingeben.",
+    "portal": {
+      "title": "Login-Portal davor",
+      "hint": "Besucher melden sich zuerst bei Authelia, authentik oder tinyauth an. Ohne Portal reicht oft eine Access List mit Passwort.",
+      "provider": "Anbieter",
+      "custom": "Anderer Anbieter",
+      "url": "Adresse des Portals",
+      "urlHint": "Wie Caddy es im eigenen Netz erreicht.",
+      "uri": "Prüfpfad",
+      "headers": "Header an die App",
+      "headersHint": "Einer je Zeile. Vom Besucher mitgeschickte werden entfernt.",
+      "skip": "Ohne Login erreichbar",
+      "skipHint": "Ein Pfad je Zeile, z. B. /api/* für Handy-Apps mit eigenem Token. Dort schützt nur die App selbst.",
+      "suggest": "Vorschlag für {app}: {paths}",
+      "insecure": "Zertifikat des Portals nicht prüfen",
+      "insecureHint": "Nur für ein selbstsigniertes Zertifikat im eigenen Netz.",
+      "note": {
+        "authelia": "In Authelia die Domain dieser Site unter access_control und session.cookies eintragen.",
+        "authentik": "In authentik einen Proxy Provider (Forward auth, single application) mit der Adresse dieser Site anlegen und dem Outpost zuordnen.",
+        "tinyauth": "Tinyauth und diese Site brauchen dieselbe Hauptdomain."
+      },
+      "extra": "Eigene handle- oder route-Blöcke im Feld „Zusatz“ laufen am Login vorbei."
+    }
   },
   "nav": {
     "label": "Hauptnavigation",
@@ -577,5 +599,184 @@
     "keyInstall": "Diese Zeile auf dem Docker-Host in ~/.ssh/authorized_keys des Benutzers eintragen. Sie erlaubt nur den Tunnel, keine Shell.",
     "address": "Adresse der Container für Caddy (optional)",
     "addressHint": "Unter dieser Adresse erreicht Caddy die veröffentlichten Ports. Leer = Adresse des Docker-Hosts."
+  },
+  "hass": {
+    "requests": "Anfragen pro Minute",
+    "blocked": "Abgewiesen pro Minute",
+    "attack": "Aktiver Angriff",
+    "bans": "Aktive Auto-Bans",
+    "agent": "Maintenance Agent",
+    "agentStop": "Agent Not-Aus",
+    "enabled": "Aktiv",
+    "maintenance": "Wartungsmodus",
+    "backend": "Backend",
+    "certDays": "Zertifikat: Resttage",
+    "saved": "Gespeichert",
+    "connected": "verbunden",
+    "notConnected": "nicht verbunden",
+    "intro": "Zeigt caddyEvolved und jede Site als Gerät in Home Assistant, ohne YAML. Nötig sind ein MQTT-Broker (z. B. das Mosquitto-Add-on) und die MQTT-Integration.",
+    "enable": "Mit Home Assistant verbinden",
+    "enableHint": "Sensoren: Anfragen, Abweisungen, Angriff, Auto-Bans, Agent, Backend und Zertifikat je Site.",
+    "broker": "MQTT-Broker",
+    "brokerHint": "mqtts:// für eine verschlüsselte Verbindung.",
+    "user": "Benutzer",
+    "password": "Passwort",
+    "passwordSet": "gesetzt",
+    "control": "Schalter in Home Assistant erlauben",
+    "controlHint": "Site an/aus, Wartungsmodus und Not-Aus des Agents. Wer auf dem Broker schreiben darf, kann sie dann auch bedienen.",
+    "advanced": "Erweitert",
+    "node": "Kennung",
+    "nodeHint": "Bei mehreren caddyEvolved am selben Broker je eine eigene.",
+    "prefix": "Discovery-Präfix",
+    "ca": "Eigene CA (bei mqtts)"
+  },
+  "guests": {
+    "title": "Gast-Zugang",
+    "intro": "Ein Link, der jemanden für begrenzte Zeit auf diese Site lässt, auch aus einem gesperrten Land. Passwörter, Bans und die WAF gelten weiter.",
+    "hours": "Zugang in Stunden",
+    "validDays": "Link einlösbar (Tage)",
+    "note": "Notiz",
+    "noteExample": "z. B. Handwerker",
+    "once": "Nur einmal einlösbar",
+    "onceHint": "Sonst kann jeder, der den Link hat, seine Adresse freischalten.",
+    "create": "Link erstellen",
+    "created": "Link kopieren und weitergeben. Er wird nur jetzt angezeigt.",
+    "revoke": "Widerrufen",
+    "revoked": "Zugang widerrufen",
+    "who": "Gast",
+    "state": "Stand",
+    "until": "Bis",
+    "link": "Link",
+    "linkInfo": "{count} h Zugang",
+    "linkOpen": "Link offen",
+    "active": "Zugang aktiv",
+    "ended": "Abgelaufen",
+    "revokedState": "Widerrufen"
+  },
+  "guestPage": {
+    "title": "Gast-Zugang",
+    "text": "Mit diesem Link wird dein Internetanschluss für {count, plural, one {# Stunde} other {# Stunden}} freigeschaltet.",
+    "button": "Zugang freischalten",
+    "doneTitle": "Freigeschaltet",
+    "done": "Du wirst gleich weitergeleitet.",
+    "invalidTitle": "Link nicht nutzbar",
+    "invalid": "Der Link ist ungültig, abgelaufen oder schon benutzt. Bitte um einen neuen.",
+    "address": "Deine Internetadresse ist hier nicht erkennbar. Bitte gib das an den Betreiber weiter."
+  },
+  "alarms": {
+    "reload": {
+      "title": "Reload/Validate fehlgeschlagen",
+      "text": "caddy lehnt eine Änderung ab oder lädt nicht neu."
+    },
+    "backend": {
+      "title": "Backend down",
+      "text": "Ein Ziel einer Proxy-Site antwortet zweimal hintereinander nicht – und wieder, wenn es zurück ist."
+    },
+    "cert": {
+      "title": "Zertifikat läuft bald ab",
+      "text": "Weniger als 14 Tage Restlaufzeit (öffentliche Zertifikate)."
+    },
+    "lists": {
+      "title": "Sperrliste veraltet/fehlerhaft",
+      "text": "Download abgelehnt oder seit drei Intervallen nicht aktualisiert."
+    },
+    "crowdsec": {
+      "title": "CrowdSec still",
+      "text": "Engine nicht erreichbar oder Bouncer holt seit 10 Minuten nichts."
+    },
+    "spike": {
+      "title": "Sprung bei Anfragen/Sperren",
+      "text": "Letzte 5 Minuten mehr als 10× so viel wie im Stundenmittel."
+    },
+    "errors": {
+      "title": "5xx-Anteil über 5 %",
+      "text": "In den letzten 15 Minuten (ab 50 Anfragen)."
+    },
+    "disk": {
+      "title": "Platte über 90 %",
+      "text": "System-, Log- oder Daten-Partition."
+    },
+    "agent": {
+      "title": "Maintenance Agent",
+      "text": "Berichte (wenn im Agent eingeschaltet), Budget-Stopp, zurückgerollte Änderung."
+    },
+    "attack": {
+      "title": "Angriff erkannt",
+      "text": "Die Angriffserkennung sperrt Adressen – Beginn und Ende mit Zusammenfassung."
+    },
+    "foreign-cert": {
+      "title": "Fremdes Zertifikat",
+      "text": "Für eine eigene Domain wurde eins ausgestellt, das dieser Caddy nicht angefordert hat (Überwachung unter Zertifikate einschalten)."
+    },
+    "vuln": {
+      "title": "Schwachstelle in Caddy",
+      "text": "Ein neuer Build enthält Code mit einer bekannten Schwachstelle."
+    }
+  },
+  "domains": {
+    "title": "DNS-Prüfung",
+    "intro": "Prüft die Domains deiner Sites: CAA (wer Zertifikate ausstellen darf), DNSSEC und Einträge, die ins Leere zeigen.",
+    "run": "Jetzt prüfen",
+    "none": "Keine Site mit öffentlicher Domain.",
+    "noCloudflare": "Ohne Cloudflare-Zugang (Einstellungen → Cloudflare) lassen sich verwaiste Einträge nicht finden und CAA nicht per Klick setzen.",
+    "caa": {
+      "missing": "CAA fehlt",
+      "ok": "CAA passt",
+      "extra": "CAA: weitere Aussteller",
+      "blocked": "CAA sperrt eigenen Aussteller"
+    },
+    "caaText": {
+      "missing": "Jede Zertifizierungsstelle darf ausstellen. Empfohlen: nur {wanted}.",
+      "ok": "Nur {wanted} darf ausstellen.",
+      "extra": "Außer {wanted} dürfen auch ausstellen: {extra}. Cloudflare trägt seine eigenen selbst ein.",
+      "blocked": "{missing} fehlt im CAA-Eintrag: Die nächste Erneuerung schlägt fehl."
+    },
+    "setCAA": "CAA setzen",
+    "setCAAConfirm": "Bei Cloudflare eintragen?",
+    "caaSet": "CAA eingetragen, sichtbar nach einigen Minuten",
+    "others": "Es gibt auch gültige Zertifikate von {issuers}. Mit CAA können diese nur erneuert werden, wenn ihr Aussteller ebenfalls eingetragen ist.",
+    "dnssec": {
+      "on": "DNSSEC aktiv",
+      "off": "DNSSEC aus",
+      "broken": "DNSSEC fehlerhaft"
+    },
+    "dnssecOff": "DNSSEC beim DNS-Anbieter einschalten und den DS-Eintrag beim Registrar hinterlegen.",
+    "dnssecBroken": "Die Signatur stimmt nicht: Viele Besucher erreichen die Domain nicht. DS-Eintrag beim Registrar prüfen.",
+    "orphans": "Zeigen hierher, haben aber keine Site:",
+    "exposed": "Zeigen deine Adresse am Cloudflare-Proxy vorbei:"
+  },
+  "ctwatch": {
+    "title": "Fremde Zertifikate erkennen",
+    "intro": "Jedes öffentliche Zertifikat steht in den Certificate-Transparency-Logs. caddyEvolved fragt alle 6 Stunden crt.sh und meldet Zertifikate für deine Domains, die dieser Caddy nicht angefordert hat.",
+    "enable": "Überwachung einschalten",
+    "enableHint": "crt.sh erfährt dabei die Namen deiner Domains.",
+    "watched": "Überwacht: {domains}",
+    "domains": "Weitere Domains",
+    "issuers": "Erlaubte Aussteller",
+    "issuersHint": "Je Zeile einer, z. B. Google Trust Services, wenn Cloudflare davor eigene Zertifikate nutzt.",
+    "check": "Jetzt prüfen",
+    "last": "Zuletzt geprüft: {time}",
+    "known": "Gehört mir",
+    "allowIssuer": "Aussteller erlauben",
+    "showAll": "Alle {count} Zertifikate",
+    "state": {
+      "own": "Von diesem Caddy",
+      "trusted": "Aussteller erlaubt",
+      "known": "Bestätigt",
+      "before": "Schon vorher da",
+      "foreign": "Fremd"
+    },
+    "saved": "Gespeichert"
+  },
+  "vulns": {
+    "ok": "Keine bekannten Schwachstellen",
+    "found": "{count, plural, one {# bekannte Schwachstelle} other {# bekannte Schwachstellen}}",
+    "failed": "Schwachstellen nicht geprüft",
+    "inBinary": "Betroffener Code ist in der Binary",
+    "unused": "{count, plural, one {# weitere in ungenutzten Teilen eines Moduls} other {# weitere in ungenutzten Teilen von Modulen}}",
+    "module": "Modul",
+    "fixed": "Behoben in",
+    "noFix": "noch nicht",
+    "hint": "Ein neuer Build mit „Plugins aktualisieren“ holt behobene Versionen, soweit Caddy und die Plugins sie schon nutzen. Ob die Schwachstelle erreichbar ist, hängt von deiner Konfiguration ab."
   }
 }

@@ -117,7 +117,8 @@ func pageHandler(matcher, page string, code int, extra string) string {
 	return fmt.Sprintf("handle %s {\n\theader {\n\t\tContent-Type \"text/html; charset=utf-8\"\n\t\tCache-Control no-store\n\t\tContent-Security-Policy \"default-src 'none'; style-src 'unsafe-inline'\"\n%s\t}\n\trespond \"%s\" %d\n}\n", matcher, extra, page, code)
 }
 
-const pageCSS = "body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f6f7f9;color:#1b1f24;font:16px/1.5 system-ui,sans-serif}" +
+// PageCSS styles the small pages caddyEvolved shows to visitors.
+const PageCSS = "body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f6f7f9;color:#1b1f24;font:16px/1.5 system-ui,sans-serif}" +
 	"main{max-width:32rem;padding:2rem}p{color:#57606a;margin:.5rem 0}h1{font-size:1.5rem;margin:0}small{font:600 .875rem ui-monospace,monospace;color:#57606a}" +
 	"@media(prefers-color-scheme:dark){body{background:#0f1216;color:#e6e9ed}p,small{color:#9aa4af}}"
 
@@ -125,7 +126,7 @@ const pageCSS = "body{margin:0;min-height:100vh;display:grid;place-items:center;
 // ends up in a quoted Caddyfile string. text and note are HTML already.
 func pageHTML(lang, code, title, text, note string) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "<!doctype html><html lang=%s><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><meta name=robots content=noindex><title>%s</title><style>%s</style><main>", lang, html.EscapeString(title), pageCSS)
+	fmt.Fprintf(&b, "<!doctype html><html lang=%s><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><meta name=robots content=noindex><title>%s</title><style>%s</style><main>", lang, html.EscapeString(title), PageCSS)
 	if code != "" {
 		fmt.Fprintf(&b, "<small>%s</small>", code)
 	}

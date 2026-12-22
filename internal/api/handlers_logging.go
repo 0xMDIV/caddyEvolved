@@ -98,7 +98,9 @@ func (s *Server) siteOptions() sites.Options {
 	caps := s.caps()
 	roll := s.loadLogSettings().roll()
 	roll.Daily = caps.DailyRoll
+	guest := s.guestStore().Current()
 	return sites.Options{
+		Guests: guest.Nets, GuestLinks: guest.Links,
 		AccessLog: s.Paths.AccessLog, Roll: roll, GuardExtra: s.loadProtect().Extra,
 		Global: g, Caps: caps, StateDir: s.Paths.CaddyData,
 		FirewallLists:  blocklists.Load(s.listDir(), s.firewallListIDs(g.Firewall)),

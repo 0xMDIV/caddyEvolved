@@ -60,6 +60,10 @@ Alle Routen unter `/api`. Antworten sind JSON. Fehler haben immer die Form
 | `POST /api/builds/rollback` | vorherige Binary zurück; `{caddyVersion}` |
 | `DELETE /api/builds/{id}` | nicht für den aktiven Build |
 
+Nach jedem Build prüft `govulncheck` die Binary gegen vuln.go.dev: `vulnCheck` ist `ok`, `found` oder `failed` (nicht geprüft, Grund in
+`vulnError`), `vulns[]` nennt `{id, cves, summary, module, version, fixed, inBinary}`. Funde sperren die Aktivierung nicht. Betrifft einer
+Go selbst, lädt der nächste Build die aktuelle Go-Version.
+
 ## Sites (Reverse-Proxy-Verwaltung)
 
 Jede Site ist eine Datei `/etc/caddy/sites/<id>.caddy`, das Caddyfile enthält
@@ -124,6 +128,10 @@ Zusätzliche Site-Felder (alle optional):
 | `DELETE /api/sites/{id}` | `{ok, reloaded}` |
 | `POST /api/sites/{id}/enabled` `{enabled:bool}` | `{site, reloaded}` |
 
+Login-Portal: `login: {provider: authelia|authentik|tinyauth|custom, url, uri?, headers?, skipPaths?, insecure?}` fragt vor jeder
+Anfrage das Portal (`forward_auth`). `uri` und `headers` gelten nur bei `custom`. Die Benutzer-Header werden vom Besucher nie
+übernommen, auch nicht auf `skipPaths`. Blöcke aus `extra` (`handle`, `route`) laufen am Portal vorbei.
+
 ## Access Lists
 
 Wirkt pro Site über `Site.accessList` (ID). Reihenfolge im gerenderten Block:
@@ -159,6 +167,18 @@ Ausgabe (Hashes werden nie zurückgegeben):
 
 Fehler wie bei Sites: 422 `invalid_site` (Feldfehler in `details`) oder 422 `invalid_config`.
 
+## Gast-Zugang
+
+Ein Gast-Link lässt die Adresse dessen, der ihn öffnet und bestätigt, für eine feste Zeit auf eine Site (IPv6: das /64-Netz).
+Ausgenommen ist sie nur von den Länderregeln und den IP-/Länder-Sperren der Access List; Passwort, Bans, Sperrlisten,
+Netzbetreiber-Sperren, WAF und Cloudflare Access gelten weiter.
+
+- `GET /api/guests` → `{links, grants, now}`; beendete Zugänge bleiben 30 Tage als Protokoll.
+- `POST /api/guests` (nur im Browser) `{site, note?, hours 1–720, once, validDays 1–30}` → `{link, url}`. Die URL gibt es nur einmal,
+  gespeichert wird nur ein Hash.
+- `DELETE /api/guests/{id}` widerruft einen Link samt Zugängen oder einen einzelnen Zugang.
+- `GET|POST /api/guest` ist die Seite für den Gast; Caddy reicht dafür `/caddyevolved-guest` der Site weiter, solange ein Link offen ist.
+
 ## Zertifikate
 
 | Route | Antwort |
@@ -167,6 +187,16 @@ Fehler wie bei Sites: 422 `invalid_site` (Feldfehler in `details`) oder 422 `inv
 | `GET /api/certificates/root.crt` | Root-Zertifikat der internen CA (Download, `application/x-x509-ca-cert`); 404 solange keine Site `tls internal` nutzt |
 
 Caddy erneuert ACME-Zertifikate selbst (~30 Tage vor Ablauf), interne alle paar Stunden.
+
+### Fremde Zertifikate und DNS-Prüfung
+
+- `GET /api/certificates/watch` → `{settings, domains, certificates[], issuers, tried, error}`; `state` je Zertifikat: `own`, `trusted`
+  (Aussteller erlaubt), `known` (bestätigt), `before` (schon beim ersten Lauf da) oder `foreign` (gemeldet, Alarm `foreign-cert`).
+- `PUT /api/certificates/watch` (nur im Browser) `{enabled, domains[], trustIssuers[]}`; eingeschaltet fragt caddyEvolved alle 6 Stunden crt.sh.
+- `POST /api/certificates/watch/check` prüft sofort, `POST /api/certificates/watch/{serial}/known` bestätigt eins (nur im Browser).
+- `GET /api/domains/check` → je Domain CAA (`missing|ok|extra|blocked`), DNSSEC (`on|off|broken`) und mit Cloudflare-Zugang `orphans`
+  (Einträge ohne Site) und `exposed` (zeigen die Adresse am Proxy vorbei).
+- `POST /api/domains/{domain}/caa` (nur im Browser) legt bei Cloudflare die fehlenden CAA-Einträge der genutzten Aussteller an.
 
 ## Plugin-Navigation
 
@@ -243,6 +273,13 @@ im JSON (ZIP wird entpackt).
 | `POST /api/apps/detect` | `{upstream, https}` – App an der Startseite erkennen |
 
 Labels an Containern: `caddyevolved.domain`, `caddyevolved.profile` (Vorlage), `caddyevolved.port`. Sie füllen nur Vorschläge aus.
+
+## Home Assistant (MQTT)
+
+`GET /api/homeassistant` zeigt Einstellungen (ohne Passwort) und Verbindung, `PUT` speichert sie (nur im Browser):
+`{enabled, url, user, password, ca, prefix, node, control, lang}`. Zustand auf `<node>/state` (JSON, retained), Verfügbarkeit auf
+`<node>/status`, Geräte per Discovery unter `<prefix>/…/<node>/…/config`. Mit `control` nimmt caddyEvolved `ON`/`OFF` an auf
+`<node>/site/<id>/enabled/set`, `<node>/site/<id>/maintenance/set` und `<node>/agent/stop/set`; retained-Befehle werden ignoriert.
 
 ## API-Tokens
 

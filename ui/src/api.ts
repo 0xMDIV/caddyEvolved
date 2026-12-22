@@ -213,6 +213,16 @@ export interface StatusResponse {
 
 export type BuildStatus = "queued" | "preparing" | "building" | "verifying" | "succeeded" | "failed" | "cancelled";
 
+export interface Vuln {
+  id: string;
+  cves?: string[];
+  summary: string;
+  module: string;
+  version: string;
+  fixed?: string;
+  inBinary: boolean;
+}
+
 export interface Build {
   id: string;
   status: BuildStatus;
@@ -233,6 +243,9 @@ export interface Build {
   wafTest?: "ok" | "failed";
   wafTestError?: string;
   wafTestOutput?: string;
+  vulnCheck?: "ok" | "found" | "failed";
+  vulnError?: string;
+  vulns?: Vuln[];
   active: boolean;
   activatedAt?: string;
 }
@@ -260,6 +273,15 @@ export interface Versions {
 
 export type SiteMode = "proxy" | "redirect" | "static" | "webdav" | "raw";
 export type SiteTLS = "auto" | "internal" | "dns" | "off";
+
+export interface LoginPortal {
+  provider: string;
+  url: string;
+  uri?: string;
+  headers?: string[];
+  skipPaths?: string[];
+  insecure?: boolean;
+}
 
 export interface Site {
   id: string;
@@ -289,6 +311,7 @@ export interface Site {
   app?: string;
   /** The app asks for a login itself (security score). */
   ownLogin?: boolean;
+  login?: LoginPortal | null;
   adminPaths?: { paths: string[]; allowLan?: boolean } | null;
   maintenance?: Maintenance | null;
   /** Leave the site out of the global error pages. */

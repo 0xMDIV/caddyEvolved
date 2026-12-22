@@ -22,7 +22,29 @@
     "keep": "Stay signed in (30 days)",
     "submit": "Sign in",
     "code": "Code from the authenticator app",
-    "codeHint": "No phone? Enter a recovery code."
+    "codeHint": "No phone? Enter a recovery code.",
+    "portal": {
+      "title": "Login portal in front",
+      "hint": "Visitors first log in at Authelia, authentik or tinyauth. Without a portal, an Access List with a password is often enough.",
+      "provider": "Provider",
+      "custom": "Other provider",
+      "url": "Address of the portal",
+      "urlHint": "As Caddy reaches it in your network.",
+      "uri": "Check path",
+      "headers": "Headers for the app",
+      "headersHint": "One per line. Those sent by the visitor are removed.",
+      "skip": "Reachable without login",
+      "skipHint": "One path per line, e.g. /api/* for mobile apps with their own token. There, only the app itself protects you.",
+      "suggest": "Suggestion for {app}: {paths}",
+      "insecure": "Do not check the portal's certificate",
+      "insecureHint": "Only for a self-signed certificate in your own network.",
+      "note": {
+        "authelia": "In Authelia, add this site's domain under access_control and session.cookies.",
+        "authentik": "In authentik, create a proxy provider (forward auth, single application) with this site's address and assign it to the outpost.",
+        "tinyauth": "Tinyauth and this site need the same parent domain."
+      },
+      "extra": "Your own handle or route blocks in the extra field bypass the login."
+    }
   },
   "nav": {
     "label": "Main navigation",
@@ -577,5 +599,184 @@
     "keyInstall": "Add this line on the Docker host to the user's ~/.ssh/authorized_keys. It allows only the tunnel, no shell.",
     "address": "Address of the containers for Caddy (optional)",
     "addressHint": "Caddy reaches the published ports at this address. Empty = address of the Docker host."
+  },
+  "hass": {
+    "requests": "Requests per minute",
+    "blocked": "Refused per minute",
+    "attack": "Active attack",
+    "bans": "Active auto-bans",
+    "agent": "Maintenance Agent",
+    "agentStop": "Agent emergency stop",
+    "enabled": "Active",
+    "maintenance": "Maintenance mode",
+    "backend": "Backend",
+    "certDays": "Days until expiry",
+    "saved": "Saved",
+    "connected": "connected",
+    "notConnected": "not connected",
+    "intro": "Shows caddyEvolved and every site as a device in Home Assistant, without YAML. You need an MQTT broker (e.g. the Mosquitto add-on) and the MQTT integration.",
+    "enable": "Connect to Home Assistant",
+    "enableHint": "Sensors: requests, refusals, attack, auto-bans, agent, backend and certificate per site.",
+    "broker": "MQTT broker",
+    "brokerHint": "mqtts:// for an encrypted connection.",
+    "user": "User",
+    "password": "Password",
+    "passwordSet": "set",
+    "control": "Allow switches in Home Assistant",
+    "controlHint": "Site on/off, maintenance mode and the agent's emergency stop. Whoever may write to the broker can then use them too.",
+    "advanced": "Advanced",
+    "node": "Identifier",
+    "nodeHint": "With several caddyEvolved on one broker, use a different one each.",
+    "prefix": "Discovery prefix",
+    "ca": "Own CA (for mqtts)"
+  },
+  "guests": {
+    "title": "Guest access",
+    "intro": "A link that lets someone onto this site for a limited time, even from a blocked country. Passwords, bans and the WAF still apply.",
+    "hours": "Access in hours",
+    "validDays": "Link can be used for (days)",
+    "note": "Note",
+    "noteExample": "e.g. contractor",
+    "once": "Can be used only once",
+    "onceHint": "Otherwise everyone who has the link can admit their address.",
+    "create": "Create link",
+    "created": "Copy the link and pass it on. It is shown only now.",
+    "revoke": "Revoke",
+    "revoked": "Access revoked",
+    "who": "Guest",
+    "state": "State",
+    "until": "Until",
+    "link": "Link",
+    "linkInfo": "{count} h access",
+    "linkOpen": "Link open",
+    "active": "Access active",
+    "ended": "Expired",
+    "revokedState": "Revoked"
+  },
+  "guestPage": {
+    "title": "Guest access",
+    "text": "This link admits your internet connection for {count, plural, one {# hour} other {# hours}}.",
+    "button": "Get access",
+    "doneTitle": "Access granted",
+    "done": "You will be redirected in a moment.",
+    "invalidTitle": "Link cannot be used",
+    "invalid": "The link is invalid, expired or already used. Please ask for a new one.",
+    "address": "Your internet address cannot be recognized here. Please tell the operator."
+  },
+  "alarms": {
+    "reload": {
+      "title": "Reload/validate failed",
+      "text": "Caddy rejects a change or does not reload."
+    },
+    "backend": {
+      "title": "Backend down",
+      "text": "A target of a proxy site fails twice in a row, and again when it is back."
+    },
+    "cert": {
+      "title": "Expiry of a certificate",
+      "text": "Less than 14 days left (public certificates)."
+    },
+    "lists": {
+      "title": "Block list outdated or broken",
+      "text": "Download refused, or no update for three intervals."
+    },
+    "crowdsec": {
+      "title": "CrowdSec silent",
+      "text": "Engine unreachable, or the bouncer has fetched nothing for 10 minutes."
+    },
+    "spike": {
+      "title": "Jump in requests or blocks",
+      "text": "The last 5 minutes had more than 10× the hourly average."
+    },
+    "errors": {
+      "title": "5xx share above 5 %",
+      "text": "In the last 15 minutes (from 50 requests)."
+    },
+    "disk": {
+      "title": "Disk above 90 %",
+      "text": "System, log or data partition."
+    },
+    "agent": {
+      "title": "Maintenance Agent",
+      "text": "Reports (if switched on in the agent), budget stop, rolled-back change."
+    },
+    "attack": {
+      "title": "Attack detected",
+      "text": "The attack detection bans addresses; start and end with a summary."
+    },
+    "foreign-cert": {
+      "title": "Unknown certificate",
+      "text": "One was issued for your domain that this Caddy did not request (switch on the watch under certificates)."
+    },
+    "vuln": {
+      "title": "Vulnerability in Caddy",
+      "text": "A new build contains code with a known vulnerability."
+    }
+  },
+  "domains": {
+    "title": "DNS check",
+    "intro": "Checks the domains of your sites: CAA (who may issue certificates), DNSSEC and records that lead nowhere.",
+    "run": "Check now",
+    "none": "No site with a public domain.",
+    "noCloudflare": "Without Cloudflare access (Settings → Cloudflare), orphaned records cannot be found and CAA cannot be set by click.",
+    "caa": {
+      "missing": "CAA missing",
+      "ok": "CAA correct",
+      "extra": "CAA: more issuers",
+      "blocked": "CAA blocks your issuer"
+    },
+    "caaText": {
+      "missing": "Any certificate authority may issue. Recommended: only {wanted}.",
+      "ok": "Only {wanted} may issue.",
+      "extra": "Besides {wanted}, these may issue too: {extra}. Cloudflare adds its own by itself.",
+      "blocked": "{missing} is missing in the CAA record: the next renewal will fail."
+    },
+    "setCAA": "Set CAA",
+    "setCAAConfirm": "Add at Cloudflare?",
+    "caaSet": "CAA added, visible after a few minutes",
+    "others": "There are also valid certificates from {issuers}. With CAA they can only be renewed if their issuer is listed too.",
+    "dnssec": {
+      "on": "DNSSEC active",
+      "off": "DNSSEC off",
+      "broken": "DNSSEC broken"
+    },
+    "dnssecOff": "Switch on DNSSEC at the DNS provider and add the DS record at the registrar.",
+    "dnssecBroken": "The signature is wrong: many visitors cannot reach the domain. Check the DS record at the registrar.",
+    "orphans": "Lead here but have no site:",
+    "exposed": "Reveal your address past the Cloudflare proxy:"
+  },
+  "ctwatch": {
+    "title": "Detect unknown certificates",
+    "intro": "Every public certificate is listed in the Certificate Transparency logs. caddyEvolved asks crt.sh every 6 hours and reports certificates for your domains that this Caddy did not request.",
+    "enable": "Switch on the watch",
+    "enableHint": "crt.sh learns the names of your domains.",
+    "watched": "Watched: {domains}",
+    "domains": "More domains",
+    "issuers": "Allowed issuers",
+    "issuersHint": "One per line, e.g. Google Trust Services if Cloudflare uses its own certificates in front.",
+    "check": "Check now",
+    "last": "Last check: {time}",
+    "known": "This is mine",
+    "allowIssuer": "Allow issuer",
+    "showAll": "All {count} certificates",
+    "state": {
+      "own": "From this Caddy",
+      "trusted": "Issuer allowed",
+      "known": "Confirmed",
+      "before": "Was there before",
+      "foreign": "Unknown"
+    },
+    "saved": "Saved"
+  },
+  "vulns": {
+    "ok": "No known vulnerabilities",
+    "found": "{count, plural, one {# known vulnerability} other {# known vulnerabilities}}",
+    "failed": "Vulnerabilities not checked",
+    "inBinary": "Affected code is in the binary",
+    "unused": "{count, plural, one {# more in unused parts of a module} other {# more in unused parts of modules}}",
+    "module": "Module",
+    "fixed": "Fixed in",
+    "noFix": "not yet",
+    "hint": "A new build with updated plugins gets fixed versions as far as Caddy and the plugins already use them. Whether a vulnerability is reachable depends on your configuration."
   }
 }

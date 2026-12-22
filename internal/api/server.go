@@ -31,6 +31,7 @@ import (
 	"caddyevolved/internal/daystats"
 	"caddyevolved/internal/events"
 	"caddyevolved/internal/geo"
+	"caddyevolved/internal/guests"
 	"caddyevolved/internal/history"
 	"caddyevolved/internal/neverban"
 	"caddyevolved/internal/sites"
@@ -77,6 +78,13 @@ type Server struct {
 	agent     *agentState
 	agentOnce sync.Once
 	defense   attackDetector
+	hass      hassState
+	guestOnce sync.Once
+	// ctMu guards the CT watch files; ctURL and dnsServers are for tests.
+	ctMu       sync.Mutex
+	ctURL      string
+	dnsServers []string
+	guestFile  *guests.Store
 	// metrics are the counters of GET /metrics (D14).
 	metrics promMetrics
 	// loki buffers access log entries for Loki (D14, optional).
@@ -357,6 +365,20 @@ func (s *Server) routes() *http.ServeMux {
 	m.HandleFunc("POST /api/sites/{id}/test", s.auth(s.handleSiteTest))
 	m.HandleFunc("GET /api/sites/{id}/certificate", s.auth(s.handleSiteCertificate))
 
+	m.HandleFunc("GET /api/domains/check", s.auth(s.handleDomainCheck))
+	m.HandleFunc("POST /api/domains/{domain}/caa", s.auth(s.browserOnly(s.handleSetCAA)))
+	m.HandleFunc("GET /api/certificates/watch", s.auth(s.handleCTGet))
+	m.HandleFunc("PUT /api/certificates/watch", s.auth(s.browserOnly(s.handleCTSave)))
+	m.HandleFunc("POST /api/certificates/watch/check", s.auth(s.handleCTCheck))
+	m.HandleFunc("POST /api/certificates/watch/{serial}/known", s.auth(s.browserOnly(s.handleCTKnown)))
+	m.HandleFunc("GET /api/guests", s.auth(s.handleGuests))
+	m.HandleFunc("POST /api/guests", s.auth(s.browserOnly(s.handleGuestCreate)))
+	m.HandleFunc("DELETE /api/guests/{id}", s.auth(s.handleGuestRevoke))
+	// No login: the visitor holds the link; only caddy on this host may ask.
+	m.HandleFunc("GET /api/guest", s.handleGuestPage)
+	m.HandleFunc("POST /api/guest", s.handleGuestPage)
+	m.HandleFunc("GET /api/homeassistant", s.auth(s.handleHassGet))
+	m.HandleFunc("PUT /api/homeassistant", s.auth(s.browserOnly(s.handleHassSave)))
 	m.HandleFunc("GET /api/docker/hosts", s.auth(s.handleDockerHosts))
 	m.HandleFunc("PUT /api/docker/hosts/{id}", s.auth(s.browserOnly(s.handleDockerSave)))
 	m.HandleFunc("DELETE /api/docker/hosts/{id}", s.auth(s.browserOnly(s.handleDockerDelete)))

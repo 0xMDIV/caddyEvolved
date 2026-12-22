@@ -73,11 +73,15 @@ type Build struct {
 	// WAFTest is "ok" or "failed" after requests with allowed methods went
 	// through every site's WAF on the new binary; empty when no site has a
 	// WAF. A failed self-test blocks activation.
-	WAFTest       string    `json:"wafTest,omitempty"`
-	WAFTestError  string    `json:"wafTestError,omitempty"`
-	WAFTestOutput string    `json:"wafTestOutput,omitempty"`
-	Active        bool      `json:"active"`
-	ActivatedAt   time.Time `json:"activatedAt,omitzero"`
+	WAFTest       string `json:"wafTest,omitempty"`
+	WAFTestError  string `json:"wafTestError,omitempty"`
+	WAFTestOutput string `json:"wafTestOutput,omitempty"`
+	// VulnCheck is the result of govulncheck: ok, found or failed.
+	VulnCheck   string    `json:"vulnCheck,omitempty"`
+	VulnError   string    `json:"vulnError,omitempty"`
+	Vulns       []Vuln    `json:"vulns,omitempty"`
+	Active      bool      `json:"active"`
+	ActivatedAt time.Time `json:"activatedAt,omitzero"`
 }
 
 // Spec is a build request after plugin resolution.
@@ -361,7 +365,11 @@ func (m *Manager) run(ctx context.Context, id string) {
 			return fmt.Errorf("xcaddy build: %w", err)
 		}
 		setStage(StatusVerifying, "Binary prüfen")
-		return m.verify(ctx, id, log)
+		if err := m.verify(ctx, id, log); err != nil {
+			return err
+		}
+		m.recordVulns(ctx, id, out, log)
+		return nil
 	}()
 
 	m.update(id, func(b *Build) {

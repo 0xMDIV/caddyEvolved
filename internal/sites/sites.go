@@ -92,6 +92,8 @@ type Site struct {
 	ClientAuth *ClientAuth `json:"clientAuth,omitempty"`
 	// CFAccess requires a valid Cloudflare Access JWT (D18); nil = off.
 	CFAccess *CFAccess `json:"cfAccess,omitempty"`
+	// Login puts a login portal in front (login.go); nil = off.
+	Login *Login `json:"login,omitempty"`
 	// App names the app behind the site (preset app-<id>); OwnLogin says the
 	// app asks for a login itself. Both only inform the security score.
 	App      string `json:"app,omitempty"`

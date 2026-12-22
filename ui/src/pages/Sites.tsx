@@ -8,12 +8,14 @@ import { DefenderFields, FEATURE_PLUGINS, ListArea, RateLimitFields, useCompiled
 import { Badge, ConfirmButton, ErrorBox, PageHead, Spinner, Switch, useAction, useLoad, useToast } from "../components/ui";
 import { formatTarget, FormSection, parseTarget, SiteHelp, Target, TargetEditor, TlsPicker, ToggleRow } from "../components/siteform";
 import { PanelTab, SitePanel } from "../components/sitecheck";
+import { GuestPanel } from "../components/guests";
+import { LoginFields } from "../components/loginportal";
 import { MaintenanceFields } from "../components/maintenance";
 import { GRADE_KIND } from "../components/score";
 import { AppTemplate, takeDraft } from "../components/apps";
 import { navigate } from "../router";
 import { DeletedSites, HistoryPanel } from "../components/history";
-import { IconCertificate, IconExternalLink, IconBarrierBlock, IconHistory, IconStethoscope } from "@tabler/icons-react";
+import { IconCertificate, IconExternalLink, IconBarrierBlock, IconHistory, IconUserPlus, IconStethoscope } from "@tabler/icons-react";
 
 export default function Sites() {
   const list = useLoad(() => api.get<SitesResponse>("/api/sites"));
@@ -27,6 +29,7 @@ export default function Sites() {
   });
   const [panel, setPanel] = useState<{ site: Site; tab: PanelTab } | null>(null);
   const [historyOf, setHistoryOf] = useState<string | null>(null);
+  const [guestsOf, setGuestsOf] = useState<string | null>(null);
   const { t } = useT();
   const { busy, run } = useAction();
 
@@ -189,6 +192,11 @@ export default function Sites() {
                             <IconBarrierBlock size={16} />
                           </button>
                         )}
+                        {s.enabled && s.mode !== "redirect" && s.mode !== "raw" && (
+                          <button className="btn ghost sm" title={t("guests.title")} aria-label={t("guests.title")} onClick={() => setGuestsOf(s.id)}>
+                            <IconUserPlus size={16} />
+                          </button>
+                        )}
                         <button className="btn ghost sm" title={t("history.title")} aria-label={t("history.title")} onClick={() => setHistoryOf(s.id)}>
                           <IconHistory size={16} />
                         </button>
@@ -208,6 +216,7 @@ export default function Sites() {
         )}
       </div>
       <DeletedSites key={sites.map((s) => s.id).join()} onRestored={list.reload} />
+      {guestsOf && <GuestPanel key={guestsOf} site={guestsOf} onClose={() => setGuestsOf(null)} />}
       {historyOf && <HistoryPanel site={historyOf} onClose={() => setHistoryOf(null)} onRestored={list.reload} />}
       {panel && <SitePanel site={panel.site} tab={panel.tab} onTab={(tab) => setPanel({ ...panel, tab })} onClose={() => setPanel(null)} onChanged={list.reload} />}
     </>
@@ -687,6 +696,7 @@ function SiteEditor({
                 </div>
               </details>
             )}
+            {site.mode !== "raw" && site.mode !== "redirect" && <LoginFields site={site} onChange={(v) => set("login", v)} />}
             {site.mode === "proxy" && <ToggleRow checked={!!site.ownLogin} onChange={(v) => set("ownLogin", v)} label={t("site.ownLogin.label")} hint={t("site.ownLogin.hint")} />}
             {site.mode !== "raw" && site.mode !== "redirect" && (
               <label className="field">

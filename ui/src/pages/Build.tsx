@@ -17,6 +17,7 @@ import {
 import { Badge, ConfirmButton, ErrorBox, PageHead, Spinner, useAction, useLoad, useToast } from "../components/ui";
 import { IconArrowBackUp, IconX } from "@tabler/icons-react";
 import PluginSettings from "./PluginSettings";
+import { VulnBadge, VulnList } from "../components/vulns";
 import { PluginLink } from "../components/plugins";
 
 const CATEGORY_LABEL: Record<string, string> = {
@@ -507,8 +508,10 @@ function BuildMonitor({ id, onClose, onFinished }: { id: string; onClose: () => 
           <Badge kind="ok">Module vollständig ({build.modules?.length ?? 0})</Badge>
           <Badge kind={build.validateOk === false ? "err" : "ok"}>Caddyfile {build.validateOk === false ? "abgelehnt" : "ok"}</Badge>
           {build.wafTest && <Badge kind={build.wafTest === "ok" ? "ok" : "err"}>WAF-Selbsttest {build.wafTest === "ok" ? "ok" : "fehlgeschlagen"}</Badge>}
+          <VulnBadge build={build} />
         </div>
       )}
+      {build && <VulnList build={build} />}
       {build?.wafTest === "failed" && (
         <div className="alert err">
           {build.wafTestError} – Aktivierung gesperrt.
