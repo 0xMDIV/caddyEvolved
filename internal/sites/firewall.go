@@ -286,7 +286,7 @@ func RenderFirewall(o Options) string {
 		if f.Drop {
 			fmt.Fprintf(&b, "\t\tabort %s\n", matcher)
 		} else {
-			fmt.Fprintf(&b, "\t\trespond %s \"Zugriff verweigert\" 403\n", matcher)
+			b.WriteString(refuse(o.Global.ErrorPages, matcher, "Zugriff verweigert"))
 		}
 	}
 	// Exempt from every block: the allowlist and the never-ban networks.

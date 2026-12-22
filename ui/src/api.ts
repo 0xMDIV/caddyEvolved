@@ -285,6 +285,14 @@ export interface Site {
   edgeOnly?: EdgeOnly | null;
   /** Client certificate required in the TLS handshake (Authenticated Origin Pulls). */
   clientAuth?: { mode: "cloudflare-global" | "custom"; ca?: string } | null;
+  /** App behind the site (preset app-<id>). */
+  app?: string;
+  /** The app asks for a login itself (security score). */
+  ownLogin?: boolean;
+  adminPaths?: { paths: string[]; allowLan?: boolean } | null;
+  maintenance?: Maintenance | null;
+  /** Leave the site out of the global error pages. */
+  noErrorPages?: boolean;
   /** Only requests with a valid Cloudflare Access token. */
   cfAccess?: { team: string; aud: string } | null;
   redirectTo: string;
@@ -306,6 +314,15 @@ export interface Site {
   cloudflare?: { proxied: boolean };
   enabled: boolean;
   updatedAt?: string;
+}
+
+/** Page shown instead of the site; auto = while the backend is down. */
+export interface Maintenance {
+  enabled: boolean;
+  text?: string;
+  until?: string;
+  noBypass?: boolean;
+  auto?: boolean;
 }
 
 export interface SiteWaf {
@@ -598,6 +615,8 @@ export interface SitesResponse {
   importOk: boolean;
   sitesDir: string;
   dnsProviders: { id: string; name: string; ready: boolean }[] | null;
+  /** Security score by site id; sites that cannot be rated are missing. */
+  scores?: Record<string, { grade: string; points: number }>;
 }
 
 export interface Session {
@@ -883,6 +902,14 @@ export interface GlobalOptions {
   cache: { enabled: boolean; ttl?: string };
   firewall?: Firewall;
   hardening?: Hardening;
+  wildcards?: Wildcard[] | null;
+  /** Pages for errors caddy raises itself. */
+  errorPages?: boolean;
+}
+/** One certificate for every name directly below domain. */
+export interface Wildcard {
+  domain: string;
+  provider: string;
 }
 export interface Hardening {
   enabled: boolean;
@@ -903,6 +930,8 @@ export interface Caps {
   cache: boolean;
   brotli: boolean;
   webdav: boolean;
+  /** Subdomains share a wildcard certificate (caddy ≥ 2.10). */
+  wildcard?: boolean;
   dns: Record<string, boolean> | null;
 }
 
@@ -910,6 +939,8 @@ export interface GlobalResponse {
   global: GlobalOptions;
   caps: Caps;
   dnsProviders: { id: string; name: string; ready: boolean }[];
+  /** Domains the sites use subdomains of, still without a wildcard. */
+  wildcardSuggestions?: string[];
   file: string;
   proxyProviders?: ProxyProviderState[];
 }

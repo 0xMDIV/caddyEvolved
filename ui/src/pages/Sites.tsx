@@ -8,8 +8,12 @@ import { DefenderFields, FEATURE_PLUGINS, ListArea, RateLimitFields, useCompiled
 import { Badge, ConfirmButton, ErrorBox, PageHead, Spinner, Switch, useAction, useLoad, useToast } from "../components/ui";
 import { formatTarget, FormSection, parseTarget, SiteHelp, Target, TargetEditor, TlsPicker, ToggleRow } from "../components/siteform";
 import { PanelTab, SitePanel } from "../components/sitecheck";
+import { MaintenanceFields } from "../components/maintenance";
+import { GRADE_KIND } from "../components/score";
+import { AppTemplate, takeDraft } from "../components/apps";
+import { navigate } from "../router";
 import { DeletedSites, HistoryPanel } from "../components/history";
-import { IconCertificate, IconExternalLink, IconHistory, IconStethoscope } from "@tabler/icons-react";
+import { IconCertificate, IconExternalLink, IconBarrierBlock, IconHistory, IconStethoscope } from "@tabler/icons-react";
 
 export default function Sites() {
   const list = useLoad(() => api.get<SitesResponse>("/api/sites"));
@@ -17,7 +21,10 @@ export default function Sites() {
     api.get<{ backends: { site: string; state: string; upstreams: { address: string; up: boolean; error?: string }[] }[] }>("/api/backends"),
   );
   const backendOf = (id: string) => backends.data?.backends?.find((b) => b.site === id);
-  const [editing, setEditing] = useState<{ site: Site; isNew: boolean } | null>(null);
+  const [editing, setEditing] = useState<{ site: Site; isNew: boolean } | null>(() => {
+    const draft = takeDraft();
+    return draft && { site: { ...emptySite(), ...draft }, isNew: true };
+  });
   const [panel, setPanel] = useState<{ site: Site; tab: PanelTab } | null>(null);
   const [historyOf, setHistoryOf] = useState<string | null>(null);
   const { t } = useT();
@@ -29,6 +36,11 @@ export default function Sites() {
       () => api.post(`/api/sites/${encodeURIComponent(site.id)}/enabled`, { enabled }),
       enabled ? `${site.id} aktiviert` : `${site.id} deaktiviert`,
     );
+    list.reload();
+  }
+
+  async function maintenance(site: Site, enabled: boolean) {
+    await run("maint-" + site.id, () => api.post(`/api/sites/${encodeURIComponent(site.id)}/maintenance`, { enabled }), t(enabled ? "maintenance.switchedOn" : "maintenance.switchedOff"));
     list.reload();
   }
 
@@ -60,6 +72,9 @@ export default function Sites() {
   return (
     <>
       <PageHead title="Sites" sub="Reverse-Proxy-Einträge. Jede Site ist eine eigene Datei, die Caddy per import lädt.">
+        <button className="btn" onClick={() => navigate("/docker")}>
+          {t("docker.fromDocker")}
+        </button>
         <button className="btn primary" onClick={() => setEditing({ site: emptySite(), isNew: true })}>
           + Neue Site
         </button>
@@ -125,7 +140,13 @@ export default function Sites() {
                     </td>
                     <td>
                       <div className="chips">
+                        {list.data?.scores?.[s.id] && (
+                          <button className="link-btn" title={t("score.badge", list.data.scores[s.id])} aria-label={t("score.badge", list.data.scores[s.id])} onClick={() => setPanel({ site: s, tab: "score" })}>
+                            <Badge kind={GRADE_KIND[list.data.scores[s.id].grade]}>{list.data.scores[s.id].grade}</Badge>
+                          </button>
+                        )}
                         <TlsBadge site={s} />
+                        {s.maintenance?.enabled && <Badge kind="warn">{t("maintenance.title")}</Badge>}
                         {(() => {
                           const b = backendOf(s.id);
                           if (!b || b.state === "unknown") return null;
@@ -156,6 +177,18 @@ export default function Sites() {
                             <IconCertificate size={16} />
                           </button>
                         )}
+                        {s.mode !== "redirect" && (
+                          <button
+                            className="btn ghost sm"
+                            disabled={busy === "maint-" + s.id}
+                            aria-pressed={!!s.maintenance?.enabled}
+                            title={t(s.maintenance?.enabled ? "maintenance.stop" : "maintenance.start")}
+                            aria-label={t(s.maintenance?.enabled ? "maintenance.stop" : "maintenance.start")}
+                            onClick={() => maintenance(s, !s.maintenance?.enabled)}
+                          >
+                            <IconBarrierBlock size={16} />
+                          </button>
+                        )}
                         <button className="btn ghost sm" title={t("history.title")} aria-label={t("history.title")} onClick={() => setHistoryOf(s.id)}>
                           <IconHistory size={16} />
                         </button>
@@ -176,7 +209,7 @@ export default function Sites() {
       </div>
       <DeletedSites key={sites.map((s) => s.id).join()} onRestored={list.reload} />
       {historyOf && <HistoryPanel site={historyOf} onClose={() => setHistoryOf(null)} onRestored={list.reload} />}
-      {panel && <SitePanel site={panel.site} tab={panel.tab} onTab={(tab) => setPanel({ ...panel, tab })} onClose={() => setPanel(null)} />}
+      {panel && <SitePanel site={panel.site} tab={panel.tab} onTab={(tab) => setPanel({ ...panel, tab })} onClose={() => setPanel(null)} onChanged={list.reload} />}
     </>
   );
 }
@@ -403,6 +436,10 @@ function SiteEditor({
 
           {site.mode === "proxy" && (
             <FormSection title="Weiterleiten an">
+              <AppTemplate
+                site={full}
+                onFill={(s) => setSite({ ...emptySite(), ...s, id: site.id, domains: site.domains, upstreams: site.upstreams })}
+              />
               <TargetEditor
                 targets={targets}
                 https={site.upstreamTls}
@@ -650,6 +687,27 @@ function SiteEditor({
                 </div>
               </details>
             )}
+            {site.mode === "proxy" && <ToggleRow checked={!!site.ownLogin} onChange={(v) => set("ownLogin", v)} label={t("site.ownLogin.label")} hint={t("site.ownLogin.hint")} />}
+            {site.mode !== "raw" && site.mode !== "redirect" && (
+              <label className="field">
+                {t("site.adminPaths.label")}
+                <ListArea
+                  value={site.adminPaths?.paths ?? []}
+                  onChange={(v) => set("adminPaths", v?.length ? { ...site.adminPaths, paths: v } : null)}
+                  placeholder="/admin*"
+                  rows={2}
+                />
+                <span className="hint">{t("site.adminPaths.hint")}</span>
+              </label>
+            )}
+            {site.adminPaths && (
+              <ToggleRow
+                checked={!!site.adminPaths.allowLan}
+                onChange={(v) => set("adminPaths", { ...site.adminPaths!, allowLan: v })}
+                label={t("site.adminPaths.lan")}
+                hint={t("site.adminPaths.lanHint")}
+              />
+            )}
             <label className="field">
               Access List
               <select value={site.accessList ?? ""} onChange={(e) => set("accessList", e.target.value)}>
@@ -701,6 +759,12 @@ function SiteEditor({
                   <span className="hint">Die Site lauscht dann nur im Tailnet. Als Domain name.dein-tailnet.ts.net eintragen – das Zertifikat kommt von Tailscale.</span>
                 </label>
               )}
+            </FormSection>
+          )}
+
+          {site.mode !== "redirect" && (
+            <FormSection title={t("maintenance.section")}>
+              <MaintenanceFields site={site} errorPages={!!g?.errorPages} set={set} />
             </FormSection>
           )}
 

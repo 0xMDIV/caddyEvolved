@@ -1,3 +1,4 @@
+import { ErrorPagesCard } from "../components/maintenance";
 import { EdgeOnlyCard } from "../components/edgeonly";
 import { ReactNode } from "react";
 import { api, Build as BuildT, BuildsResponse, GlobalResponse, PluginsResponse, PluginState, Site, SitesResponse } from "../api";
@@ -118,6 +119,7 @@ export default function PluginSettings({
           </div>
           <RealIPCard data={global.data} onSaved={reload} />
           <EdgeOnlyCard data={global.data} onSaved={reload} />
+          <ErrorPagesCard data={global.data} onSaved={reload} />
           <HardeningCard data={global.data} onSaved={reload} />
         </section>
       )}

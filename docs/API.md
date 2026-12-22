@@ -230,6 +230,20 @@ im JSON (ZIP wird entpackt).
 - `warnings`: übernehmbar, aber mit Abweichung (z. B. Pfad-Regel ignoriert, Plugin nötig, Passwort neu setzen).
 - `accessLists[].accessList.users` kann bcrypt-Hashes aus Traefik enthalten; unverändert zurückschicken.
 
+## Docker und App-Vorlagen
+
+| Aufruf | Zweck |
+|---|---|
+| `GET /api/docker/hosts` | Verbundene Docker-Hosts (ohne privaten Schlüssel), `socketFound` |
+| `PUT/DELETE /api/docker/hosts/{id}` | Host speichern/entfernen: `via` = `socket`, `tcp` (`url`, `ca`, `cert`, `key`) oder `ssh` (`ssh`, `hostKey`); nur im Browser |
+| `POST /api/docker/ssh-key` | Eigenen SSH-Schlüssel anlegen, Zeile für `authorized_keys`; nur im Browser |
+| `GET /api/docker/containers` | Laufende Container mit Ports, erkannter App und vorhandener Site; nur lesende Anfragen an Docker |
+| `GET /api/apps` | App-Vorlagen |
+| `POST /api/apps/{app}/site` | Site aus Vorlage füllen (Body: Site mit `domains`, `upstreams`), speichert nichts |
+| `POST /api/apps/detect` | `{upstream, https}` – App an der Startseite erkennen |
+
+Labels an Containern: `caddyevolved.domain`, `caddyevolved.profile` (Vorlage), `caddyevolved.port`. Sie füllen nur Vorschläge aus.
+
 ## API-Tokens
 
 Für Skripte und KI-Clients: `Authorization: Bearer cev_…`. Gespeichert wird nur der
@@ -335,6 +349,17 @@ Site-Felder dazu: `noCrowdsec`, `cache`, `tailnet`, Modus `webdav` (mit `root`),
 Speichern und alle 6 Stunden vom Anbieter geladen (bei Ausfall bleibt die alte). `client_ip_headers` setzt die
 Header der aktiven Anbieter vor `X-Forwarded-For`. Ältere Dateien mit `realIp.cloudflare: true` werden beim
 Lesen übernommen.
+
+`errorPages: true` zeigt eigene Seiten für Fehler, die Caddy selbst auslöst (403, 404, 429, 502–504); `noErrorPages` nimmt eine Site aus.
+`POST /api/sites/{id}/maintenance` `{enabled, text?, until? | minutes?, noBypass?, auto?}` schaltet den Wartungsmodus; weggelassene Felder
+bleiben. Nach `until` endet er von selbst. Nur Browser (`Accept: text/html`) bekommen Seiten, andere Clients nur den Statuscode.
+
+`GET /api/sites/{id}/score` bewertet die Einrichtung einer Site (`grade` A–F, `points` 0–100, `checks`). Prüfpunkte mit `fix` lassen sich mit
+`POST /api/sites/{id}/score/{check}/preview` ansehen und mit `…/apply` beheben (rückgängig wie bei Presets). Metrik: `cev_site_security_score`.
+Neue Site-Felder: `adminPaths {paths, allowLan}` (404 für Verwaltungsseiten), `ownLogin`, `app`.
+
+`wildcards: [{domain, provider}]` in den globalen Optionen: ein `*.domain`-Zertifikat per DNS-Challenge, das ab Caddy 2.10
+alle Sites direkt unter der Domain nutzen (`caps.wildcard`). Vorschläge aus den Sites stehen in `wildcardSuggestions`.
 
 ## Logs: IP-Herkunft, Lookup und Token-Schwärzung
 

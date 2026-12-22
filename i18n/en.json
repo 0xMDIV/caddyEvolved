@@ -9,7 +9,11 @@
     "language": "Language",
     "version": "Version {version}",
     "on": "on",
-    "off": "off"
+    "off": "off",
+    "add": "Add",
+    "remove": "Remove",
+    "saveApply": "Save & apply",
+    "edit": "Edit"
   },
   "login": {
     "subtitle": "Sign in to the Caddy management.",
@@ -45,7 +49,8 @@
     "updateTo": "Update to {version}",
     "pluginUpdates": "{count, plural, one {# plugin update} other {# plugin updates}}",
     "presets": "Recommended configs",
-    "agent": "Maintenance Agent"
+    "agent": "Maintenance Agent",
+    "docker": "Docker"
   },
   "theme": {
     "label": "Theme",
@@ -134,7 +139,8 @@
     "undoForce": "Undo anyway",
     "forceHint": "Also when the settings were edited since",
     "forceConfirm": "Overwrite changes made since then?",
-    "undoneAt": "undone {when}"
+    "undoneAt": "undone {when}",
+    "chooseSite": "Choose a site …"
   },
   "site": {
     "headers": {
@@ -157,6 +163,16 @@
       "hint": "caddyEvolved normally answers 404 for dot files and files like *.sql, *.log, *.key, *.bak on every site. Below the paths listed here that protection is lifted – for cloud sync where you store such files yourself (Nextcloud: /remote.php/dav). Only paths with at least two parts, never the whole site; your own blocked patterns still apply. The app itself must require a login there.",
       "nextcloud": "Insert Nextcloud paths",
       "warn": "Protection lifted below: "
+    },
+    "ownLogin": {
+      "label": "The app has its own login",
+      "hint": "Only counts for the security score."
+    },
+    "adminPaths": {
+      "label": "Blocked admin pages",
+      "hint": "These paths answer with 404, e.g. /admin*. One per line.",
+      "lan": "Allow from the LAN",
+      "lanHint": "Private addresses can still open these pages."
     }
   },
   "presetText": {
@@ -383,5 +399,183 @@
     "note": "Active blocks (auto-ban) with IP address stay until they expire. Backups contain the state of the day they were made.",
     "dailyRoll": "Caddy starts a new file every day for this.",
     "noDailyRoll": "This Caddy version changes the file by size only; daily files need Caddy 2.11."
+  },
+  "wildcard": {
+    "title": "Wildcard per domain",
+    "help": "Every single certificate is listed publicly in the Certificate Transparency logs, including its subdomain. One wildcard for the whole domain does not reveal your subdomains. The sites of the domain use it automatically.",
+    "oldCaddy": "This Caddy version does not use a wildcard for subdomains automatically. That needs Caddy 2.10 or newer; until then the setting has no effect.",
+    "needsDns": "Caddy needs a DNS plugin for this (DNS challenge).",
+    "toPlugins": "To Plugins & Build",
+    "suggested": "From your sites:",
+    "domain": "Domain",
+    "provider": "DNS provider",
+    "noCredentials": "credentials missing",
+    "note": "The domain itself (without subdomain) keeps its own certificate. Certificates issued earlier stay visible in the public logs."
+  },
+  "pages": {
+    "e403": {
+      "title": "Access denied",
+      "text": "This address is not allowed to open the page."
+    },
+    "e404": {
+      "title": "Not found",
+      "text": "There is nothing at this address."
+    },
+    "e429": {
+      "title": "Too many requests",
+      "text": "Please wait a moment, then reload the page."
+    },
+    "e502": {
+      "title": "Service unreachable",
+      "text": "The service behind this page is not answering right now. Try again in a few minutes."
+    },
+    "e503": {
+      "title": "Service unavailable",
+      "text": "The service is not available right now. Try again in a few minutes."
+    },
+    "e504": {
+      "title": "No answer",
+      "text": "The service behind this page took too long to answer. Try again in a few minutes."
+    },
+    "maintenance": {
+      "title": "Maintenance",
+      "text": "We are working on this page. It will be back soon.",
+      "until": "Expected back: {time}"
+    }
+  },
+  "maintenance": {
+    "title": "Maintenance mode",
+    "section": "Maintenance and error pages",
+    "start": "Switch maintenance mode on",
+    "stop": "Switch maintenance mode off",
+    "switchedOn": "Maintenance mode on",
+    "switchedOff": "Maintenance mode off",
+    "hint": "Visitors see a maintenance page instead of the site (status 503).",
+    "auto": "Maintenance page when the backend is down",
+    "autoHint": "Appears at once when the backend does not answer and disappears by itself.",
+    "text": "Text on the page",
+    "until": "Planned end",
+    "untilHint": "Shown on the page. After that the site comes back by itself. Empty = until you switch it off.",
+    "bypass": "Still reachable from your own network",
+    "bypassHint": "The LAN and your own public address see the real site, for testing. If visitors come through a tunnel or proxy in the LAN, it has to be listed under “Real visitor IPs” – otherwise they see the real site too."
+  },
+  "errorPages": {
+    "title": "Custom error pages",
+    "label": "Plain error pages for all sites",
+    "hint": "Replaces Caddy's empty error messages (403, 404, 429, 502, 503, 504) in the visitor's language. Error pages of the services themselves stay. Single sites can be left out.",
+    "siteHint": "Pages by caddyEvolved when Caddy itself reports an error."
+  },
+  "score": {
+    "tab": "Score",
+    "badge": "Security: {grade} ({points} of 100)",
+    "intro": "This rates only the setup in caddyEvolved, not the app itself.",
+    "none": "A site with its own configuration cannot be rated.",
+    "fix": "Fix …",
+    "applyFix": "Apply now",
+    "fixed": "Fixed and Caddy reloaded",
+    "build": "A plugin is missing in the Caddy binary.",
+    "points": "{points} of {max}",
+    "edit": "Change in the site settings",
+    "tls": {
+      "title": "HTTPS",
+      "ok": "Encrypted, server hardened.",
+      "partial": "Encrypted. Server hardening is off: it limits headers and drops connections that only keep the server busy.",
+      "missing": "HTTP only: passwords and content travel readable."
+    },
+    "headers": {
+      "title": "Security headers",
+      "ok": "Set.",
+      "missing": "The browser gets no protection rules, such as using HTTPS only or not guessing file types."
+    },
+    "waf": {
+      "title": "Web application firewall",
+      "ok": "Inspects and blocks.",
+      "partial": "Only logs attacks. If the WAF log shows no false alarms, it can block.",
+      "missing": "Requests are not checked for attack patterns (SQL injection, commands, path tricks)."
+    },
+    "rate-limit": {
+      "title": "Rate limit",
+      "ok": "Set.",
+      "missing": "One address may send any number of requests, for example to try passwords."
+    },
+    "origin": {
+      "title": "Reachable only through the CDN",
+      "ok": "Direct calls to the server address are refused.",
+      "missing": "Whoever knows the server address gets past the CDN and its protection. Fix this only if the domain really runs through the CDN."
+    },
+    "login": {
+      "title": "Login",
+      "ok": "Nobody gets in without a login or permission.",
+      "missing": "It is not known whether the app asks for a login. Either assign an access list or state in the site settings that the app has its own login."
+    },
+    "admin-paths": {
+      "title": "Admin pages",
+      "ok": "Blocked.",
+      "missing": "The admin pages of this app can be opened from the internet."
+    },
+    "health": {
+      "title": "Health check",
+      "ok": "Set.",
+      "missing": "A failure is only noticed when a visitor sees an error."
+    },
+    "wildcard": {
+      "title": "Subdomain not listed publicly",
+      "ok": "A wildcard covers the subdomain.",
+      "missing": "Its own certificate makes the subdomain visible in the public Certificate Transparency logs."
+    },
+    "file-guard": {
+      "title": "File guard partly off",
+      "missing": "Below the exempted paths, files such as .env or *.sql can be fetched too."
+    }
+  },
+  "apps": {
+    "label": "App template",
+    "none": "none",
+    "detect": "Detect app",
+    "filled": "Recommended settings filled in – please check and save",
+    "notDetected": "No known app detected",
+    "hint": "Fills in headers, WAF profile, health check and blocks for the app. Domains and target stay.",
+    "wafMissing": "The WAF plugin is missing in the Caddy binary, so the template comes without the WAF."
+  },
+  "docker": {
+    "title": "Docker containers",
+    "sub": "Running containers as suggestions for sites. Nothing is published until you save it.",
+    "fromDocker": "From Docker",
+    "refresh": "Refresh",
+    "addHost": "Connect Docker host",
+    "none": "No Docker host connected yet.",
+    "noContainers": "No running container publishes a port.",
+    "container": "Container",
+    "image": "Image",
+    "port": "Target for Caddy",
+    "create": "Create site",
+    "hasSite": "Site {site}",
+    "guessed": "Host network: the app's usual port, please check",
+    "localOnly": "Reachable only on the Docker host itself",
+    "removeConfirm": "Remove connection?",
+    "labels": "Containers can bring suggestions: labels caddyevolved.domain, caddyevolved.profile (e.g. vaultwarden) and caddyevolved.port.",
+    "confirmKey": "First connection: compare the fingerprint with the server's (there: ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub).",
+    "trustKey": "It matches, trust it",
+    "name": "Name",
+    "via": "Connection",
+    "viaSocket": "Local Docker socket",
+    "viaTcp": "TCP (socket proxy or TLS)",
+    "viaSsh": "SSH",
+    "risk": {
+      "socket": "Whoever has the Docker socket has the whole machine. caddyEvolved only asks for the container list. A socket proxy that allows listing only is safer – choose TCP then.",
+      "tcp": "Use http:// only for a socket proxy in your own network that allows listing only. The Docker API itself only with TLS and a client certificate.",
+      "ssh": "The SSH user has to be in the docker group and can then do anything on the Docker host. caddyEvolved only asks for the container list. Best create a separate user."
+    },
+    "socketMissing": "There is no Docker socket on this system. If caddyEvolved itself runs in a container, the socket has to be passed in (see docker-compose.yml).",
+    "url": "Address",
+    "ca": "CA (for TLS)",
+    "cert": "Client certificate (for TLS)",
+    "key": "Private key (for TLS)",
+    "keyStored": "stored – leave empty to keep it",
+    "ssh": "User and address",
+    "showKey": "Show caddyEvolved's key",
+    "keyInstall": "Add this line on the Docker host to the user's ~/.ssh/authorized_keys. It allows only the tunnel, no shell.",
+    "address": "Address of the containers for Caddy (optional)",
+    "addressHint": "Caddy reaches the published ports at this address. Empty = address of the Docker host."
   }
 }

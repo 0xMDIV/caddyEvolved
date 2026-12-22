@@ -9,7 +9,11 @@
     "language": "Sprache",
     "version": "Version {version}",
     "on": "an",
-    "off": "aus"
+    "off": "aus",
+    "add": "Hinzufügen",
+    "remove": "Entfernen",
+    "saveApply": "Speichern & übernehmen",
+    "edit": "Bearbeiten"
   },
   "login": {
     "subtitle": "Anmeldung an der Caddy-Verwaltung.",
@@ -45,7 +49,8 @@
     "updateTo": "Update auf {version}",
     "pluginUpdates": "{count, plural, one {# Plugin-Update} other {# Plugin-Updates}}",
     "presets": "Empfohlene Konfig.",
-    "agent": "Maintenance Agent"
+    "agent": "Maintenance Agent",
+    "docker": "Docker"
   },
   "theme": {
     "label": "Theme",
@@ -134,7 +139,8 @@
     "undoForce": "Trotzdem rückgängig",
     "forceHint": "Auch wenn die Einstellungen seitdem geändert wurden",
     "forceConfirm": "Seitdem gemachte Änderungen überschreiben?",
-    "undoneAt": "rückgängig gemacht {when}"
+    "undoneAt": "rückgängig gemacht {when}",
+    "chooseSite": "Site wählen …"
   },
   "site": {
     "headers": {
@@ -157,6 +163,16 @@
       "hint": "caddyEvolved beantwortet Punkt-Dateien und Dateien wie *.sql, *.log, *.key, *.bak auf jeder Site mit 404. Unter den hier eingetragenen Pfaden ist dieser Schutz aufgehoben – für Cloud-Sync, bei dem du solche Dateien selbst ablegst (Nextcloud: /remote.php/dav). Nur Pfade mit mindestens zwei Teilen, nie die ganze Site; deine eigenen Sperrmuster gelten weiter. Die App selbst muss dort eine Anmeldung verlangen.",
       "nextcloud": "Nextcloud-Pfade eintragen",
       "warn": "Schutz aufgehoben unter: "
+    },
+    "ownLogin": {
+      "label": "Die App hat einen eigenen Login",
+      "hint": "Zählt nur für die Sicherheitsbewertung."
+    },
+    "adminPaths": {
+      "label": "Gesperrte Verwaltungsseiten",
+      "hint": "Diese Pfade antworten mit 404, z. B. /admin*. Einer pro Zeile.",
+      "lan": "Aus dem LAN erlauben",
+      "lanHint": "Private Adressen kommen weiter auf diese Seiten."
     }
   },
   "presetText": {
@@ -383,5 +399,183 @@
     "note": "Dazu kommen aktive Sperren (Auto-Ban) mit IP-Adresse bis zu ihrem Ablauf. Backups enthalten den Stand vom Tag des Backups.",
     "dailyRoll": "Caddy beginnt dafür täglich eine neue Datei.",
     "noDailyRoll": "Diese Caddy-Version wechselt die Datei nur nach Größe; tägliche Dateien gibt es ab Caddy 2.11."
+  },
+  "wildcard": {
+    "title": "Wildcard pro Domain",
+    "help": "Jedes einzelne Zertifikat steht öffentlich in den Certificate-Transparency-Logs – samt Subdomain. Ein Wildcard für die ganze Domain verrät deine Subdomains nicht. Die Sites der Domain nutzen es automatisch.",
+    "oldCaddy": "Diese Caddy-Version nutzt ein Wildcard nicht automatisch für Subdomains. Dafür ist Caddy 2.10 oder neuer nötig; bis dahin bleibt die Einstellung wirkungslos.",
+    "needsDns": "Dafür braucht Caddy ein DNS-Plugin (DNS-Challenge).",
+    "toPlugins": "Zu Plugins & Build",
+    "suggested": "Aus deinen Sites:",
+    "domain": "Domain",
+    "provider": "DNS-Anbieter",
+    "noCredentials": "Zugangsdaten fehlen",
+    "note": "Die Domain selbst (ohne Subdomain) behält ein eigenes Zertifikat. Bereits ausgestellte Zertifikate bleiben in den öffentlichen Logs sichtbar."
+  },
+  "pages": {
+    "e403": {
+      "title": "Kein Zugriff",
+      "text": "Diese Adresse darf die Seite nicht öffnen."
+    },
+    "e404": {
+      "title": "Nicht gefunden",
+      "text": "Unter dieser Adresse gibt es nichts."
+    },
+    "e429": {
+      "title": "Zu viele Anfragen",
+      "text": "Bitte warte kurz und lade die Seite dann neu."
+    },
+    "e502": {
+      "title": "Dienst nicht erreichbar",
+      "text": "Der Dienst hinter dieser Seite antwortet gerade nicht. Versuche es in ein paar Minuten noch einmal."
+    },
+    "e503": {
+      "title": "Dienst nicht verfügbar",
+      "text": "Der Dienst ist gerade nicht verfügbar. Versuche es in ein paar Minuten noch einmal."
+    },
+    "e504": {
+      "title": "Keine Antwort",
+      "text": "Der Dienst hinter dieser Seite hat zu lange nicht geantwortet. Versuche es in ein paar Minuten noch einmal."
+    },
+    "maintenance": {
+      "title": "Wartung",
+      "text": "Hier wird gerade gearbeitet. Die Seite ist bald wieder da.",
+      "until": "Voraussichtlich wieder da: {time}"
+    }
+  },
+  "maintenance": {
+    "title": "Wartungsmodus",
+    "section": "Wartung und Fehlerseiten",
+    "start": "Wartungsmodus einschalten",
+    "stop": "Wartungsmodus ausschalten",
+    "switchedOn": "Wartungsmodus an",
+    "switchedOff": "Wartungsmodus aus",
+    "hint": "Besucher sehen eine Wartungsseite statt der Site (Status 503).",
+    "auto": "Wartungsseite, wenn das Backend ausfällt",
+    "autoHint": "Erscheint sofort, wenn das Backend nicht antwortet, und verschwindet von selbst.",
+    "text": "Text auf der Seite",
+    "until": "Geplantes Ende",
+    "untilHint": "Steht auf der Seite. Danach ist die Site von selbst wieder da. Leer = bis du ausschaltest.",
+    "bypass": "Aus dem eigenen Netz weiter erreichbar",
+    "bypassHint": "LAN und die eigene öffentliche Adresse sehen die echte Site, zum Testen. Kommen Besucher über einen Tunnel oder Proxy im LAN, muss dieser unter „Echte Besucher-IPs“ eingetragen sein – sonst sehen auch sie die echte Site."
+  },
+  "errorPages": {
+    "title": "Eigene Fehlerseiten",
+    "label": "Schlichte Fehlerseiten für alle Sites",
+    "hint": "Ersetzt leere Fehlermeldungen von Caddy (403, 404, 429, 502, 503, 504) in der Sprache des Besuchers. Fehlerseiten der Dienste selbst bleiben. Einzelne Sites lassen sich ausnehmen.",
+    "siteHint": "Seiten von caddyEvolved, wenn Caddy selbst einen Fehler meldet."
+  },
+  "score": {
+    "tab": "Bewertung",
+    "badge": "Sicherheit: {grade} ({points} von 100)",
+    "intro": "Bewertet wird nur die Einrichtung in caddyEvolved, nicht die App selbst.",
+    "none": "Eine Site mit eigener Konfiguration lässt sich nicht bewerten.",
+    "fix": "Beheben …",
+    "applyFix": "Jetzt anwenden",
+    "fixed": "Behoben und Caddy neu geladen",
+    "build": "Dafür fehlt ein Plugin im Caddy-Binary.",
+    "points": "{points} von {max}",
+    "edit": "In den Site-Einstellungen ändern",
+    "tls": {
+      "title": "HTTPS",
+      "ok": "Verschlüsselt, Server gehärtet.",
+      "partial": "Verschlüsselt. Die Server-Härtung ist aus: Sie begrenzt Header und trennt Verbindungen, die den Server nur offen halten.",
+      "missing": "Nur HTTP: Passwörter und Inhalte gehen lesbar durchs Netz."
+    },
+    "headers": {
+      "title": "Security-Header",
+      "ok": "Gesetzt.",
+      "missing": "Der Browser bekommt keine Schutzregeln, etwa nur HTTPS zu benutzen oder Dateitypen nicht zu raten."
+    },
+    "waf": {
+      "title": "Web Application Firewall",
+      "ok": "Prüft und blockiert.",
+      "partial": "Protokolliert Angriffe nur. Zeigt das WAF-Protokoll keine Fehlalarme, kann sie blockieren.",
+      "missing": "Anfragen werden nicht auf Angriffsmuster geprüft (SQL-Injection, Befehle, Pfad-Tricks)."
+    },
+    "rate-limit": {
+      "title": "Rate Limit",
+      "ok": "Gesetzt.",
+      "missing": "Eine Adresse darf beliebig viele Anfragen stellen, etwa um Passwörter durchzuprobieren."
+    },
+    "origin": {
+      "title": "Nur über das CDN erreichbar",
+      "ok": "Direkte Aufrufe der Server-Adresse werden abgewiesen.",
+      "missing": "Wer die Server-Adresse kennt, kommt am CDN und seinem Schutz vorbei. Nur beheben, wenn die Domain wirklich über das CDN läuft."
+    },
+    "login": {
+      "title": "Anmeldung",
+      "ok": "Ohne Anmeldung oder Freigabe kommt niemand hinein.",
+      "missing": "Nicht bekannt, ob die App nach einer Anmeldung fragt. Entweder eine Access List zuweisen oder in den Site-Einstellungen angeben, dass die App einen eigenen Login hat."
+    },
+    "admin-paths": {
+      "title": "Verwaltungsseiten",
+      "ok": "Gesperrt.",
+      "missing": "Die Verwaltungsseiten dieser App sind aus dem Internet aufrufbar."
+    },
+    "health": {
+      "title": "Health-Check",
+      "ok": "Gesetzt.",
+      "missing": "Ein Ausfall fällt erst auf, wenn ein Besucher einen Fehler sieht."
+    },
+    "wildcard": {
+      "title": "Subdomain nicht öffentlich gelistet",
+      "ok": "Ein Wildcard deckt die Subdomain ab.",
+      "missing": "Das eigene Zertifikat macht die Subdomain in den öffentlichen Certificate-Transparency-Logs sichtbar."
+    },
+    "file-guard": {
+      "title": "Dateischutz teilweise aus",
+      "missing": "Unter den ausgenommenen Pfaden sind auch Dateien wie .env oder *.sql abrufbar."
+    }
+  },
+  "apps": {
+    "label": "App-Vorlage",
+    "none": "keine",
+    "detect": "App erkennen",
+    "filled": "Empfohlene Einstellungen eingetragen – bitte prüfen und speichern",
+    "notDetected": "Keine bekannte App erkannt",
+    "hint": "Trägt Header, WAF-Profil, Health-Check und Sperren für die App ein. Domains und Ziel bleiben.",
+    "wafMissing": "Das WAF-Plugin fehlt im Caddy-Binary, die Vorlage kommt deshalb ohne WAF."
+  },
+  "docker": {
+    "title": "Docker-Container",
+    "sub": "Laufende Container als Vorschläge für Sites. Veröffentlicht wird erst, was du speicherst.",
+    "fromDocker": "Aus Docker",
+    "refresh": "Aktualisieren",
+    "addHost": "Docker-Host verbinden",
+    "none": "Noch kein Docker-Host verbunden.",
+    "noContainers": "Kein laufender Container veröffentlicht einen Port.",
+    "container": "Container",
+    "image": "Image",
+    "port": "Ziel für Caddy",
+    "create": "Site anlegen",
+    "hasSite": "Site {site}",
+    "guessed": "Host-Netz: üblicher Port der App, bitte prüfen",
+    "localOnly": "Nur auf dem Docker-Host selbst erreichbar",
+    "removeConfirm": "Verbindung entfernen?",
+    "labels": "Container können Vorschläge mitbringen: Label caddyevolved.domain, caddyevolved.profile (z. B. vaultwarden) und caddyevolved.port.",
+    "confirmKey": "Erste Verbindung: Vergleiche den Fingerabdruck mit dem des Servers (dort: ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub).",
+    "trustKey": "Stimmt überein, vertrauen",
+    "name": "Name",
+    "via": "Verbindung",
+    "viaSocket": "Lokaler Docker-Socket",
+    "viaTcp": "TCP (Socket-Proxy oder TLS)",
+    "viaSsh": "SSH",
+    "risk": {
+      "socket": "Wer den Docker-Socket hat, hat den ganzen Rechner. caddyEvolved fragt nur die Container-Liste ab. Sicherer ist ein Socket-Proxy, der nur das Auflisten erlaubt – dann TCP wählen.",
+      "tcp": "http:// nur für einen Socket-Proxy im eigenen Netz, der allein das Auflisten erlaubt. Die Docker-API selbst nur mit TLS und Client-Zertifikat.",
+      "ssh": "Der SSH-Benutzer muss zur Gruppe docker gehören und kann damit alles auf dem Docker-Host. caddyEvolved fragt nur die Container-Liste ab. Am besten einen eigenen Benutzer anlegen."
+    },
+    "socketMissing": "Auf diesem System gibt es keinen Docker-Socket. Läuft caddyEvolved selbst im Container, muss der Socket hineingereicht werden (siehe docker-compose.yml).",
+    "url": "Adresse",
+    "ca": "CA (bei TLS)",
+    "cert": "Client-Zertifikat (bei TLS)",
+    "key": "Privater Schlüssel (bei TLS)",
+    "keyStored": "gespeichert – leer lassen, um ihn zu behalten",
+    "ssh": "Benutzer und Adresse",
+    "showKey": "Schlüssel von caddyEvolved anzeigen",
+    "keyInstall": "Diese Zeile auf dem Docker-Host in ~/.ssh/authorized_keys des Benutzers eintragen. Sie erlaubt nur den Tunnel, keine Shell.",
+    "address": "Adresse der Container für Caddy (optional)",
+    "addressHint": "Unter dieser Adresse erreicht Caddy die veröffentlichten Ports. Leer = Adresse des Docker-Hosts."
   }
 }

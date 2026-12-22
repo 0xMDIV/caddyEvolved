@@ -21,6 +21,7 @@ interface Preset {
   risks?: string;
   recommended?: boolean;
   requires?: string[];
+  app?: unknown;
   includes?: string[];
   source: string;
   pluginState: PluginState[];
@@ -30,7 +31,7 @@ interface Preset {
   site?: unknown;
   global?: unknown;
 }
-interface Preview {
+export interface Preview {
   globalChanged: boolean;
   sites: string[];
   changes: { file: string; diff: string }[];
@@ -131,7 +132,7 @@ function PresetCard({ p: raw, sites, onApplied }: { p: Preset; sites: Site[]; on
         <div className="row">
           {p.site !== undefined && (
             <select value={site} onChange={(e) => (setSite(e.target.value), setPreview(null))} style={{ width: "auto" }}>
-              <option value="">{t("presets.allSites")}</option>
+              <option value="">{t(p.app ? "presets.chooseSite" : "presets.allSites")}</option>
               {sites.map((s) => (
                 <option key={s.id} value={s.id}>
                   {t("presets.onlySite", { site: s.domains[0] ?? s.id })}
@@ -139,7 +140,7 @@ function PresetCard({ p: raw, sites, onApplied }: { p: Preset; sites: Site[]; on
               ))}
             </select>
           )}
-          <button className="btn" onClick={doPreview} disabled={!!busy}>
+          <button className="btn" onClick={doPreview} disabled={!!busy || (!!p.app && !site)}>
             {busy === "preview" && <Spinner />} {t("presets.preview")}
           </button>
           {preview && !nothing && !preview.problems?.length && (

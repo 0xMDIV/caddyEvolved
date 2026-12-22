@@ -12,6 +12,8 @@ import {
   IconX,
 } from "@tabler/icons-react";
 import { api, fmtTime, Site } from "../api";
+import { useT } from "../i18n";
+import { ScoreView } from "./score";
 import { Badge, ErrorBox, Spinner } from "./ui";
 
 type Level = "ok" | "warn" | "fail" | "info";
@@ -65,9 +67,22 @@ const LEVEL_ICON: Record<Level, JSX.Element> = {
   info: <IconInfoCircle size={18} className="lvl-info" />,
 };
 
-export type PanelTab = "test" | "cert";
+export type PanelTab = "test" | "cert" | "score";
 
-export function SitePanel({ site, tab, onTab, onClose }: { site: Site; tab: PanelTab; onTab: (t: PanelTab) => void; onClose: () => void }) {
+export function SitePanel({
+  site,
+  tab,
+  onTab,
+  onClose,
+  onChanged,
+}: {
+  site: Site;
+  tab: PanelTab;
+  onTab: (t: PanelTab) => void;
+  onClose: () => void;
+  onChanged: () => void;
+}) {
+  const { t } = useT();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
@@ -93,8 +108,11 @@ export function SitePanel({ site, tab, onTab, onClose }: { site: Site; tab: Pane
           <button className={`seg-btn ${tab === "cert" ? "active" : ""}`} onClick={() => onTab("cert")}>
             <IconCertificate size={14} style={{ verticalAlign: "-2px" }} /> Zertifikat
           </button>
+          <button className={`seg-btn ${tab === "score" ? "active" : ""}`} onClick={() => onTab("score")}>
+            <IconShieldCheck size={14} style={{ verticalAlign: "-2px" }} /> {t("score.tab")}
+          </button>
         </div>
-        {tab === "test" ? <TestView site={site} /> : <CertView site={site} />}
+        {tab === "test" ? <TestView site={site} /> : tab === "cert" ? <CertView site={site} /> : <ScoreView site={site.id} onChanged={onChanged} />}
       </aside>
     </div>
   );

@@ -44,6 +44,7 @@ func (s *Server) caps() sites.Caps {
 	c := sites.CapsFromModules(mods)
 	if v, err := s.Caddy.Version(ctx); err == nil {
 		c.DailyRoll = sites.HasDailyRoll(v)
+		c.Wildcard = sites.ReusesWildcard(v)
 	}
 	return c
 }
@@ -81,8 +82,13 @@ func (s *Server) handleGlobalGet(w http.ResponseWriter, r *http.Request) {
 	g.Normalize() // old files still carry realIp.cloudflare
 	writeJSON(w, http.StatusOK, map[string]any{
 		"global": g, "caps": s.Sites.Options().Caps, "dnsProviders": dns, "file": s.Sites.GlobalFile(),
-		"proxyProviders": s.proxyInfo(),
+		"proxyProviders": s.proxyInfo(), "wildcardSuggestions": s.wildcardSuggestions(g),
 	})
+}
+
+func (s *Server) wildcardSuggestions(g sites.Global) []string {
+	list, _ := s.Sites.List()
+	return nonNil(sites.SuggestWildcards(list, g.Wildcards))
 }
 
 func hasMissing(p PluginState) bool {
@@ -150,6 +156,13 @@ func (s *Server) missingCredentials(g sites.Global) []string {
 	need := func(on bool, key, what string) {
 		if on && env[key] == "" {
 			out = append(out, what)
+		}
+	}
+	for _, wc := range g.Wildcards {
+		if e, ok := plugins.ByID(wc.Provider); ok {
+			for _, v := range e.Env {
+				need(v.Required, v.Name, "Wildcard-Zertifikat für "+wc.Domain+": "+e.Name+" braucht noch „"+firstNonEmptyStr(v.Label, v.Name)+"“ – in der Karte des DNS-Anbieters speichern")
+			}
 		}
 	}
 	need(g.CrowdSec.Enabled, "CROWDSEC_API_KEY", "CrowdSec: zuerst den Bouncer-API-Key in der CrowdSec-Karte speichern")

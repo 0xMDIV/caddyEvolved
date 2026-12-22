@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "id": "app-vaultwarden",
+  "name": "App: Vaultwarden",
+  "description": "Password vault: standard headers, tested WAF profile, health check, and the admin page blocked from everywhere.",
+  "level": "safe",
+  "risks": "The admin page (/admin) is then only reachable directly on the server.",
+  "includes": [
+    "waf-profile-vaultwarden"
+  ],
+  "app": {
+    "images": [
+      "vaultwarden/server",
+      "bitwardenrs/server"
+    ],
+    "ports": [
+      80,
+      8080
+    ],
+    "ownLogin": true,
+    "webSocket": true,
+    "match": [
+      "Vaultwarden"
+    ]
+  },
+  "site": {
+    "app": "vaultwarden",
+    "securityHeaders": "standard",
+    "compress": true,
+    "healthUri": "/alive",
+    "healthInterval": "30s",
+    "healthTimeout": "5s",
+    "adminPaths": {
+      "paths": [
+        "/admin*"
+      ]
+    }
+  }
+}

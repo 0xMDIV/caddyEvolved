@@ -129,34 +129,59 @@ type presetRequest struct {
 	Sites []string `json:"sites,omitempty"`
 }
 
-// presetPlan applies the preset to a copy of the configuration.
-func (s *Server) presetPlan(r *http.Request, id string) (presets.ConfigPreset, presets.Result, sites.Global, []sites.Site, int, error) {
+// presetPlan is the configuration before and after a preset.
+type presetPlan struct {
+	preset presets.ConfigPreset
+	res    presets.Result
+	global sites.Global
+	sites  []sites.Site
+}
+
+// planFor finds the preset of the request.
+func (s *Server) planFor(w http.ResponseWriter, r *http.Request) (presetPlan, bool) {
 	var req presetRequest
 	if r.ContentLength != 0 {
 		if err := decode(r, &req); err != nil {
-			return presets.ConfigPreset{}, presets.Result{}, sites.Global{}, nil, http.StatusBadRequest, err
+			writeErr(w, http.StatusBadRequest, "preset", errText(err))
+			return presetPlan{}, false
 		}
 	}
 	list, _ := s.loadPresets()
+	id := r.PathValue("id")
 	p, ok := presets.Find(list, id)
 	if !ok {
-		return p, presets.Result{}, sites.Global{}, nil, http.StatusNotFound, fmt.Errorf("Preset %q: %w", id, os.ErrNotExist)
-	}
-	g := s.loadGlobal()
-	cur, err := s.Sites.List()
-	if err != nil {
-		return p, presets.Result{}, g, nil, 0, err
+		writeErr(w, http.StatusNotFound, "preset", fmt.Sprintf("Preset %q: %v", id, os.ErrNotExist))
+		return presetPlan{}, false
 	}
 	var ids []string
 	if len(req.Sites) > 0 {
 		ids = req.Sites
 	}
-	res, err := presets.Apply(list, p, g, cur, ids)
-	status := http.StatusUnprocessableEntity
-	if errors.Is(err, os.ErrNotExist) {
-		status = http.StatusNotFound
+	if p.App != nil && ids == nil {
+		writeErr(w, http.StatusBadRequest, "preset", "App-Vorlage: Site angeben, zu der die App gehört")
+		return presetPlan{}, false
 	}
-	return p, res, g, cur, status, err
+	return s.planPreset(w, r, list, p, ids)
+}
+
+// planPreset applies p to a copy of the configuration; errors are answered.
+func (s *Server) planPreset(w http.ResponseWriter, r *http.Request, list []presets.ConfigPreset, p presets.ConfigPreset, ids []string) (presetPlan, bool) {
+	pl := presetPlan{preset: p, global: s.loadGlobal()}
+	cur, err := s.Sites.List()
+	if err != nil {
+		s.fail(w, r, err, 0)
+		return pl, false
+	}
+	pl.sites = cur
+	if pl.res, err = presets.Apply(list, p, pl.global, cur, ids); err != nil {
+		status := http.StatusUnprocessableEntity
+		if errors.Is(err, os.ErrNotExist) {
+			status = http.StatusNotFound
+		}
+		writeErr(w, status, "preset", errText(err))
+		return pl, false
+	}
+	return pl, true
 }
 
 type fileChange struct {
@@ -193,15 +218,13 @@ func (s *Server) previewFiles(g sites.Global, cur []sites.Site, res presets.Resu
 }
 
 func (s *Server) handlePresetPreview(w http.ResponseWriter, r *http.Request) {
-	p, res, g, cur, status, err := s.presetPlan(r, r.PathValue("id"))
-	if err != nil {
-		if status == 0 {
-			s.fail(w, r, err, 0)
-		} else {
-			writeErr(w, status, "preset", errText(err))
-		}
-		return
+	if pl, ok := s.planFor(w, r); ok {
+		s.previewPreset(w, r, pl)
 	}
+}
+
+func (s *Server) previewPreset(w http.ResponseWriter, r *http.Request, pl presetPlan) {
+	p, res, g, cur := pl.preset, pl.res, pl.global, pl.sites
 	plugins, missing := s.presetPluginStates(p, s.moduleSet(r.Context()))
 	out := map[string]any{
 		"preset": p.ID, "globalChanged": res.GlobalChanged, "sites": nonNil(res.ChangedSites),
@@ -307,15 +330,13 @@ func (s *Server) commitPresetConfig(ctx context.Context, g *sites.Global, replac
 }
 
 func (s *Server) handlePresetApply(w http.ResponseWriter, r *http.Request) {
-	p, res, g, cur, status, err := s.presetPlan(r, r.PathValue("id"))
-	if err != nil {
-		if status == 0 {
-			s.fail(w, r, err, 0)
-		} else {
-			writeErr(w, status, "preset", errText(err))
-		}
-		return
+	if pl, ok := s.planFor(w, r); ok {
+		s.applyPreset(w, r, pl)
 	}
+}
+
+func (s *Server) applyPreset(w http.ResponseWriter, r *http.Request, pl presetPlan) {
+	p, res, g, cur := pl.preset, pl.res, pl.global, pl.sites
 	if !res.GlobalChanged && len(res.ChangedSites) == 0 {
 		writeJSON(w, http.StatusOK, map[string]any{"changed": false})
 		return

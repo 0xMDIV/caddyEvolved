@@ -350,8 +350,21 @@ func (s *Server) routes() *http.ServeMux {
 	m.HandleFunc("PUT /api/sites/{id}", s.auth(s.handleSiteUpdate))
 	m.HandleFunc("DELETE /api/sites/{id}", s.auth(s.handleSiteDelete))
 	m.HandleFunc("POST /api/sites/{id}/enabled", s.auth(s.handleSiteEnabled))
+	m.HandleFunc("POST /api/sites/{id}/maintenance", s.auth(s.handleSiteMaintenance))
+	m.HandleFunc("GET /api/sites/{id}/score", s.auth(s.handleSiteScore))
+	m.HandleFunc("POST /api/sites/{id}/score/{check}/preview", s.auth(s.handleScoreFix(false)))
+	m.HandleFunc("POST /api/sites/{id}/score/{check}/apply", s.auth(s.handleScoreFix(true)))
 	m.HandleFunc("POST /api/sites/{id}/test", s.auth(s.handleSiteTest))
 	m.HandleFunc("GET /api/sites/{id}/certificate", s.auth(s.handleSiteCertificate))
+
+	m.HandleFunc("GET /api/docker/hosts", s.auth(s.handleDockerHosts))
+	m.HandleFunc("PUT /api/docker/hosts/{id}", s.auth(s.browserOnly(s.handleDockerSave)))
+	m.HandleFunc("DELETE /api/docker/hosts/{id}", s.auth(s.browserOnly(s.handleDockerDelete)))
+	m.HandleFunc("POST /api/docker/ssh-key", s.auth(s.browserOnly(s.handleDockerSSHKey)))
+	m.HandleFunc("GET /api/docker/containers", s.auth(s.handleDockerContainers))
+	m.HandleFunc("GET /api/apps", s.auth(s.handleApps))
+	m.HandleFunc("POST /api/apps/detect", s.auth(s.handleAppDetect))
+	m.HandleFunc("POST /api/apps/{app}/site", s.auth(s.handleAppSite))
 
 	m.HandleFunc("GET /api/history/deleted", s.auth(s.handleHistoryDeleted))
 	for _, base := range []string{"/api/sites/{id}/history", "/api/global/history"} {

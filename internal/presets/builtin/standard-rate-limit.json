@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "id": "standard-rate-limit",
+  "name": "Standard rate limit",
+  "description": "At most 600 requests per minute and visitor address on the chosen sites; more get status 429.",
+  "level": "medium",
+  "risks": "Many people behind one address (company, mobile network) share the limit. Photo galleries can load hundreds of thumbnails at once.",
+  "plugins": [
+    {
+      "id": "rate-limit"
+    }
+  ],
+  "site": {
+    "rateLimit": {
+      "enabled": true,
+      "events": 600,
+      "window": "1m"
+    }
+  }
+}

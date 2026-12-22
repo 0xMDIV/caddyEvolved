@@ -460,6 +460,38 @@ var mcpTools = []mcpTool{
 			id, err := needID(a)
 			return http.MethodPost, "/api/sites/" + id + "/enabled", map[string]any{"enabled": a["enabled"]}, err
 		}},
+	{Name: "list_containers", ReadOnly: true, Description: "Running containers of the connected Docker hosts with image, recognized app, the upstream address caddy can use and the site that already proxies them.",
+		Request: get("/api/docker/containers")},
+	{Name: "list_app_templates", ReadOnly: true, Description: "App templates (Vaultwarden, Immich, …) with what they set and what the app itself needs.",
+		Request: get("/api/apps")},
+	{Name: "site_from_template", ReadOnly: true, Description: "Fill a site object from an app template without saving it. Check it, then pass it to create_site.",
+		Schema: obj(map[string]any{"app": str("template id from list_app_templates"), "domains": strList("host names"), "upstreams": strList("host:port")}, "app", "domains", "upstreams"),
+		Request: func(a map[string]any) (string, string, any, error) {
+			app := argString(a, "app")
+			if app == "" {
+				return "", "", nil, fmt.Errorf("app is missing")
+			}
+			return http.MethodPost, "/api/apps/" + url.PathEscape(app) + "/site", map[string]any{"domains": a["domains"], "upstreams": a["upstreams"]}, nil
+		}},
+	{Name: "get_site_score", ReadOnly: true, Description: "Security score of a site (A–F, 0–100) with every check: what is fine, what is missing and why it matters. Checks with a fix name the preset or setting that repairs them.",
+		Schema: obj(map[string]any{"id": str("site id")}, "id"),
+		Request: func(a map[string]any) (string, string, any, error) {
+			id, err := needID(a)
+			return http.MethodGet, "/api/sites/" + id + "/score", nil, err
+		}},
+	{Name: "set_maintenance", Description: "Switch a site's maintenance page on or off. Visitors get a page with status 503; the LAN still reaches the site. Give minutes for a planned end (then it switches off by itself). Fields left out keep their value.",
+		Schema: obj(map[string]any{"id": str("site id"), "enabled": boolean(""), "text": str("text on the page; empty = standard text"), "minutes": integer("planned end in minutes from now; 0 = open end"),
+			"auto": boolean("show the page by itself while the backend is down")}, "id", "enabled"),
+		Request: func(a map[string]any) (string, string, any, error) {
+			id, err := needID(a)
+			body := map[string]any{}
+			for _, k := range []string{"enabled", "text", "minutes", "auto"} {
+				if v, ok := a[k]; ok {
+					body[k] = v
+				}
+			}
+			return http.MethodPost, "/api/sites/" + id + "/maintenance", body, err
+		}},
 	{Name: "delete_site", Destructive: true, Description: "Delete a site.",
 		Schema: obj(map[string]any{"id": str("site id")}, "id"),
 		Request: func(a map[string]any) (string, string, any, error) {
