@@ -33,6 +33,7 @@ import (
 	"caddyevolved/internal/geo"
 	"caddyevolved/internal/guests"
 	"caddyevolved/internal/history"
+	"caddyevolved/internal/hooks"
 	"caddyevolved/internal/neverban"
 	"caddyevolved/internal/sites"
 	"caddyevolved/internal/supervisor"
@@ -82,6 +83,8 @@ type Server struct {
 	hass      hassState
 	uptime    *uptime.Store
 	guestOnce sync.Once
+	hub       *hooks.Hub
+	hubState  hubState
 	offsiteMu sync.Mutex
 	// ctMu guards the CT watch files; ctURL and dnsServers are for tests.
 	ctMu       sync.Mutex
@@ -134,6 +137,9 @@ func New(s *Server) *Server {
 			s.raiseAlarm(kind, subject, ok, summary, detail)
 			s.agentEvent(kind, subject, ok, summary, detail)
 		}
+	}
+	if s.hub == nil {
+		s.startHub()
 	}
 	if s.alarms.send == nil {
 		s.alarms.send = sendAlarm
@@ -268,6 +274,10 @@ func (s *Server) routes() *http.ServeMux {
 	m.HandleFunc("POST /api/install/abort", s.auth(s.handleRunAbort))
 
 	m.HandleFunc("GET /api/events", s.auth(s.handleEvents))
+	m.HandleFunc("GET /api/stream", s.auth(s.handleStream))
+	m.HandleFunc("GET /api/webhooks", s.auth(s.browserOnly(s.handleWebhooks)))
+	m.HandleFunc("PUT /api/webhooks", s.auth(s.browserOnly(s.handleWebhooksSave)))
+	m.HandleFunc("POST /api/webhooks/{id}/test", s.auth(s.browserOnly(s.handleWebhookTest)))
 	m.HandleFunc("GET /api/events/stream", s.auth(s.handleEventStream))
 	m.HandleFunc("GET /api/logs", s.auth(s.handleLogs))
 	m.HandleFunc("GET /api/logs/access", s.auth(s.handleAccessLog))

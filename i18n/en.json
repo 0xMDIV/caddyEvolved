@@ -911,5 +911,35 @@
     "added": "new",
     "changed": "changed",
     "removed": "removed"
+  },
+  "webhooks": {
+    "title": "Webhooks",
+    "hint": "Sends events as signed JSON to your own tools such as n8n. If the receiver is unreachable, up to five more attempts follow over about four hours.",
+    "id": "Label",
+    "url": "Address",
+    "secret": "Signing secret",
+    "secretHint": "Leave empty to have one generated.",
+    "kept": "set",
+    "newSecret": "Secret for {id}, shown only now. Enter it at the receiver (Standard Webhooks):",
+    "add": "Add webhook",
+    "enabled": "Active",
+    "save": "Save",
+    "saved": "Webhooks saved",
+    "test": "Send test",
+    "testOk": "Test received",
+    "last": "Last received: {time}",
+    "pending": "{count, plural, one {# waiting} other {# waiting}}",
+    "types": {
+      "site_changed": "Site changed",
+      "block": "Requests refused (collected every 10 seconds)",
+      "ban": "Address banned",
+      "attack_start": "Attack detected",
+      "attack_end": "Attack over",
+      "backend_down": "Backend down",
+      "backend_up": "Backend back up",
+      "build_done": "Build finished",
+      "agent_run": "Agent run finished",
+      "alarm": "Other alarms"
+    }
   }
 }

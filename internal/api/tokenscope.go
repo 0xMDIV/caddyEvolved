@@ -44,6 +44,7 @@ var areaPaths = []struct{ prefix, area string }{
 	{"/api/ipspec", auth.AreaFirewall},
 
 	{"/api/analytics", auth.AreaAnalytics},
+	{"/api/stream", auth.AreaAnalytics},
 	{"/api/stats", auth.AreaAnalytics},
 	{"/api/logs", auth.AreaAnalytics},
 	{"/api/events", auth.AreaAnalytics},
@@ -68,6 +69,7 @@ var areaPaths = []struct{ prefix, area string }{
 	{"/api/observability", auth.AreaSystem},
 	{"/api/homeassistant", auth.AreaSystem},
 	{"/api/backups", auth.AreaSystem},
+	{"/api/webhooks", auth.AreaSystem},
 	{"/api/restore", auth.AreaSystem},
 	{"/api/agent", auth.AreaSystem},
 	{"/api/mcp", auth.AreaSystem},

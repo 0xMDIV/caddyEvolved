@@ -20,6 +20,7 @@ import (
 
 	"caddyevolved/internal/ai"
 	"caddyevolved/internal/events"
+	"caddyevolved/internal/hooks"
 	"caddyevolved/internal/probe"
 	"caddyevolved/internal/sites"
 )
@@ -484,6 +485,7 @@ func (s *Server) runAgent(ctx context.Context, cancel context.CancelFunc, cfg ag
 	s.Events.Record(events.Event{Kind: events.KindBackground, Step: "agent", OK: run.State == "done",
 		Summary: fmt.Sprintf("Maintenance Agent (%s): %s, %d Tokens, %d Änderungen", agentTriggerLabel(run.Trigger), run.State, run.Tokens.Total(), len(run.Changes)),
 		Error:   run.Error, Meta: map[string]any{"run": run.ID}})
+	s.hub.Publish(hooks.TypeAgent, "Maintenance Agent: "+run.State, map[string]any{"run": run.ID, "trigger": run.Trigger, "state": run.State, "changes": len(run.Changes), "error": run.Error})
 	if cfg.Notify && s.alarm != nil {
 		summary := "Agent-Bericht: " + agentTriggerLabel(run.Trigger)
 		if run.State == "budget" || run.State == "stopped" {

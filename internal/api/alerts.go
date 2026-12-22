@@ -195,6 +195,7 @@ func (a *alarmState) due(key string, ok bool, cooldown time.Duration, now time.T
 // raiseAlarm reports a state of an occasion; it decides itself whether
 // that is news. It never blocks the caller.
 func (s *Server) raiseAlarm(kind, subject string, ok bool, summary, detail string) {
+	s.publishAlarm(kind, subject, ok, summary, detail)
 	cfg := s.loadAlarms()
 	if !cfg.Occasions[kind] || len(cfg.Targets) == 0 {
 		return

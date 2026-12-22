@@ -911,5 +911,35 @@
     "added": "neu",
     "changed": "geändert",
     "removed": "entfernt"
+  },
+  "webhooks": {
+    "title": "Webhooks",
+    "hint": "Schickt Ereignisse als signiertes JSON an eigene Werkzeuge wie n8n. Ist der Empfänger nicht erreichbar, folgen bis zu fünf weitere Versuche über gut vier Stunden.",
+    "id": "Bezeichnung",
+    "url": "Adresse",
+    "secret": "Signatur-Schlüssel",
+    "secretHint": "Leer lassen, dann wird einer erzeugt.",
+    "kept": "gesetzt",
+    "newSecret": "Schlüssel für {id}, wird nur jetzt gezeigt. Trage ihn beim Empfänger ein (Standard Webhooks):",
+    "add": "Webhook hinzufügen",
+    "enabled": "Aktiv",
+    "save": "Speichern",
+    "saved": "Webhooks gespeichert",
+    "test": "Test senden",
+    "testOk": "Test angekommen",
+    "last": "Zuletzt angekommen: {time}",
+    "pending": "{count, plural, one {# wartet} other {# warten}}",
+    "types": {
+      "site_changed": "Site geändert",
+      "block": "Anfragen abgewehrt (alle 10 Sekunden gesammelt)",
+      "ban": "Adresse gesperrt",
+      "attack_start": "Angriff erkannt",
+      "attack_end": "Angriff vorbei",
+      "backend_down": "Backend ausgefallen",
+      "backend_up": "Backend wieder da",
+      "build_done": "Build fertig",
+      "agent_run": "Agent-Lauf beendet",
+      "alarm": "Andere Alarme"
+    }
   }
 }
