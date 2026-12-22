@@ -126,6 +126,15 @@ type Manager struct {
 	caddyfile string
 	opt       Options
 	mu        sync.Mutex
+	onChange  func(ctx context.Context, prev, next []Site)
+}
+
+// OnChange is called after every applied change of the site list, with the
+// manager locked: fn must not call back into it.
+func (m *Manager) OnChange(fn func(ctx context.Context, prev, next []Site)) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.onChange = fn
 }
 
 // New points at the definitions file, the snippet dir and the main Caddyfile.
@@ -405,6 +414,10 @@ func (m *Manager) applyDoc(ctx context.Context, prev, next document, commit Comm
 		restore()
 		return err
 	}
+	if err := m.syncPlaceholder(next); err != nil {
+		restore()
+		return err
+	}
 	if err := m.saveDoc(next); err != nil {
 		restore()
 		return err
@@ -414,6 +427,9 @@ func (m *Manager) applyDoc(ctx context.Context, prev, next document, commit Comm
 			restore()
 			return &ErrInvalid{Output: out, Err: err}
 		}
+	}
+	if m.onChange != nil {
+		m.onChange(ctx, prev.Sites, next.Sites)
 	}
 	return nil
 }

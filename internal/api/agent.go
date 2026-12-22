@@ -524,7 +524,7 @@ type agentExecutor struct {
 
 // agentForbidden are API paths the agent never calls, whatever the tool:
 // its own settings, the AI, logins and tokens, backups and updates.
-var agentForbidden = []string{"/api/agent", "/api/ai", "/api/auth", "/api/tokens", "/api/backup", "/api/restore", "/api/selfupdate", "/api/mcp"}
+var agentForbidden = []string{"/api/agent", "/api/ai", "/api/auth", "/api/password", "/api/sessions", "/api/tokens", "/api/webui", "/api/backup", "/api/restore", "/api/selfupdate", "/api/mcp"}
 
 func agentPathAllowed(path string) bool {
 	for _, p := range agentForbidden {
@@ -753,6 +753,7 @@ func (s *Server) rollbackAgentChange(ctx context.Context, tool string, args map[
 	if snap == nil {
 		return errors.New("kein Schnappschuss")
 	}
+	prev, _ := os.ReadFile(s.globalFile())
 	data, _ := json.MarshalIndent(snap.global, "", "  ")
 	if err := os.WriteFile(s.globalFile(), data, 0o644); err != nil {
 		return err
@@ -761,6 +762,9 @@ func (s *Server) rollbackAgentChange(ctx context.Context, tool string, args map[
 	var reloaded bool
 	_, err := s.Sites.Transform(ctx, func([]sites.Site) ([]sites.Site, error) { return slices.Clone(snap.sites), nil }, s.siteCommit(&reloaded))
 	s.Events.Record(events.Event{Kind: events.KindConfig, Step: "agent", OK: err == nil, Summary: "Agent-Änderung zurückgerollt (" + tool + ")", Error: errText(err)})
+	if err == nil {
+		s.recordGlobalChange(ctx, prev, snap.global)
+	}
 	return err
 }
 

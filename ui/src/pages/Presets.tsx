@@ -50,7 +50,7 @@ interface Applied {
 const LEVEL_KIND = { safe: "ok", medium: "warn", strict: "err" } as const;
 
 /** Diff renders a unified diff with added and removed lines colored. */
-function Diff({ text }: { text: string }) {
+export function Diff({ text }: { text: string }) {
   return (
     <pre className="diff">
       {text.split("\n").map((l, i) => (

@@ -41,7 +41,11 @@ func (s *Server) caps() sites.Caps {
 			mods[n] = true
 		}
 	}
-	return sites.CapsFromModules(mods)
+	c := sites.CapsFromModules(mods)
+	if v, err := s.Caddy.Version(ctx); err == nil {
+		c.DailyRoll = sites.HasDailyRoll(v)
+	}
+	return c
 }
 
 // resyncSites re-renders everything after a change outside the site list,
@@ -101,19 +105,7 @@ func (s *Server) handleGlobalSave(w http.ResponseWriter, r *http.Request) {
 	// The firewall has its own page and endpoint; this form does not send it.
 	g.Firewall = s.loadGlobal().Firewall
 	g.Normalize()
-	if err := g.Validate(); err != nil {
-		s.siteError(w, r, err)
-		return
-	}
-	if err := s.ensureProxyRanges(r.Context(), g, false); err != nil {
-		s.siteError(w, r, &sites.ValidationError{Problems: []string{"Adressliste nicht geladen: " + err.Error()}})
-		return
-	}
-	if missing := s.missingCredentials(g); len(missing) > 0 {
-		s.siteError(w, r, &sites.ValidationError{Problems: missing})
-		return
-	}
-	reloaded, err := s.applyGlobal(r.Context(), g, "Globale Optionen geändert")
+	reloaded, err := s.saveGlobal(r.Context(), g, "Globale Optionen geändert")
 	if err != nil {
 		s.siteError(w, r, err)
 		return
@@ -143,6 +135,7 @@ func (s *Server) applyGlobal(ctx context.Context, g sites.Global, summary string
 		return false, err
 	}
 	s.Events.Record(events.Event{Kind: events.KindConfig, Step: "global", OK: true, Summary: summary})
+	s.recordGlobalChange(ctx, prev, g)
 	return reloaded, nil
 }
 

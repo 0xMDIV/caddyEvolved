@@ -239,9 +239,13 @@ Token-Verwaltung (die geht nur mit Login-Session).
 
 | Route | Antwort |
 |---|---|
-| `GET /api/tokens` | `{tokens:[{id, name, scope, prefix, created, lastUsed, expires}]}` |
-| `POST /api/tokens` `{name, scope: read\|write, ttlDays: 0 = unbegrenzt}` | 201 `{token: "cev_…" (einmalig), info}` |
+| `GET /api/tokens` | `{tokens:[{id, name, scope, prefix, created, lastUsed, lastIp, expires, areas, ips}], areas}` |
+| `POST /api/tokens` `{name, scope: read\|write, ttlDays: 0 = unbegrenzt, areas: [], ips: []}` | 201 `{token: "cev_…" (einmalig), info}` |
 | `DELETE /api/tokens/{id}` | `{ok}` |
+
+`areas` beschränkt ein Token auf Bereiche (`status sites firewall analytics metrics build system`, leer = alle);
+außerhalb antwortet der Server 403 `token_area`, und `tools/list` (MCP) zeigt nur passende Werkzeuge. `ips` beschränkt die
+Adressen (`lan`, `home`, `192.168.10.*`, CIDR …); hinter Caddy muss **jede** Adresse aus `X-Forwarded-For` passen.
 
 Im Audit Log erscheinen Token-Aufrufe als `actor: "token <name>"`, über MCP als `"token <name> (mcp)"`.
 
@@ -376,7 +380,7 @@ als `ai (chat <id>, session <id>)`. Offene Vorschläge verfallen nach 1 Stunde o
 
 | Route | Antwort |
 |---|---|
-| `GET /api/ai/settings` | `{kind, baseUrl, model, keyHint, configured, presets[], defaultModel}` – der Key nie im Klartext |
+| `GET /api/ai/settings` | `{kind, baseUrl, model, keyHint, configured, templates[], defaultModel}` – der Key nie im Klartext |
 | `PUT /api/ai/settings` `{kind:"anthropic"\|"openai", baseUrl, model, apiKey?}` | speichert `/etc/caddyevolved/ai.json` (0600); ohne `apiKey` bleibt der alte |
 | `POST /api/ai/test` | `{reply, ms}` – kurze Testanfrage an den Anbieter |
 | `GET /api/ai/models` | `{models[]}` vom Anbieter |
@@ -395,3 +399,16 @@ vorigen. Es gibt keine Route zum Ändern oder Löschen.
 |---|---|
 | `GET /api/ai/audit?offset&limit&chat` | `{entries[], total, ok, brokenAt, sizeBytes}` neueste zuerst; `ok:false` mit der Nummer des ersten Eintrags, der nicht zur Kette passt |
 | `GET /api/ai/audit/export` | alle Dateien als JSONL-Download |
+
+## Änderungsverlauf
+
+Jede gespeicherte Version einer Site und der globalen Optionen (je 100) liegt unter `<state>/history/*.jsonl` (0600).
+
+| Endpunkt | Antwort |
+|---|---|
+| `GET /api/sites/{id}/history`, `GET /api/global/history` | `{versions:[{id, at, actor, action: before\|created\|changed\|deleted, current}], keep}` |
+| `GET …/history/{version}?against=prev\|now` | `{changes:[{file, diff}]}` – was die Version geändert hat bzw. was ein Zurücksetzen jetzt ändern würde |
+| `POST …/history/{version}/restore` | speichert die Version erneut (Prüfung + Reload wie jede Änderung) |
+| `GET /api/history/deleted` | gelöschte Sites, die sich über `restore` zurückholen lassen |
+
+MCP: `get_history`, `restore_version`.

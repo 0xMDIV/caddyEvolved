@@ -23,6 +23,7 @@ func (s *Server) handleVersion(w http.ResponseWriter, r *http.Request) {
 		"date":       buildinfo.Date,
 		"api":        1,
 		"setup":      !s.Auth.HasPassword(),
+		"totp":       s.Auth.TOTPEnabled(),
 		"serverTime": time.Now().UTC(),
 		// The login screen shows these before anyone is signed in.
 		"languages":       i18n.Default.Languages(),
@@ -34,6 +35,8 @@ type loginRequest struct {
 	Password string `json:"password"`
 	// KeepMeLoggedIn extends the session past the default lifetime.
 	KeepMeLoggedIn bool `json:"keepMeLoggedIn,omitempty"`
+	// Code is the TOTP or recovery code when two-factor login is on.
+	Code string `json:"code,omitempty"`
 }
 
 // handleLogin issues a session cookie. On a fresh install no password exists
@@ -48,7 +51,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	if req.KeepMeLoggedIn {
 		ttl = 30 * 24 * time.Hour
 	}
-	sess, err := s.Auth.Login(req.Password, r.UserAgent(), clientIP(r), ttl)
+	sess, err := s.Auth.LoginWithCode(req.Password, req.Code, r.UserAgent(), clientIP(r), ttl)
 	if err != nil {
 		s.Events.Record(events.Event{
 			Kind: events.KindAuth, Step: "login", OK: false,
@@ -138,13 +141,24 @@ func clientIP(r *http.Request) string {
 	if err != nil {
 		host = r.RemoteAddr
 	}
-	if isLoopback(host) {
+	if isLoopback(host) || sameMachine(r, host) {
 		if fwd := r.Header.Get("X-Forwarded-For"); fwd != "" {
 			first, _, _ := strings.Cut(fwd, ",")
 			return strings.TrimSpace(first)
 		}
 	}
 	return host
+}
+
+// sameMachine: the peer uses the very address it connected to, as our own
+// caddy does when the UI listens on one fixed address.
+func sameMachine(r *http.Request, peer string) bool {
+	local, ok := r.Context().Value(http.LocalAddrContextKey).(net.Addr)
+	if !ok {
+		return false
+	}
+	host, _, err := net.SplitHostPort(local.String())
+	return err == nil && host == peer
 }
 
 func isLoopback(host string) bool {

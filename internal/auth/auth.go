@@ -97,7 +97,11 @@ type Store struct {
 	Sessions map[string]Session    `json:"sessions"`
 	Failed   map[string]failRecord `json:"failed"`
 	Tokens   map[string]APIToken   `json:"tokens,omitempty"`
-	key      []byte                // hmac secret for session ids
+	// TwoFactor is the TOTP second factor (G3); PendingTOTP a secret being
+	// set up.
+	TwoFactor   *TOTP  `json:"totp,omitempty"`
+	PendingTOTP string `json:"pendingTotp,omitempty"`
+	key         []byte // hmac secret for session ids
 }
 
 type failRecord struct {
@@ -214,6 +218,12 @@ func (s *Store) Check(pw string) bool {
 
 // Login validates a password and issues a session, applying lockout.
 func (s *Store) Login(pw, userAgent, remote string, ttl time.Duration) (Session, error) {
+	return s.LoginWithCode(pw, "", userAgent, remote, ttl)
+}
+
+// LoginWithCode also checks the second factor when it is on; a wrong or
+// missing code counts like a wrong password.
+func (s *Store) LoginWithCode(pw, code, userAgent, remote string, ttl time.Duration) (Session, error) {
 	if ttl == 0 {
 		ttl = 12 * time.Hour
 	}
@@ -224,7 +234,12 @@ func (s *Store) Login(pw, userAgent, remote string, ttl time.Duration) (Session,
 	if f, ok := s.Failed[remote]; ok && now.Before(f.Until) {
 		return Session{}, fmt.Errorf("%w (gesperrt bis %s)", ErrTooManyAttempts, f.Until.Format(time.RFC3339))
 	}
-	if !s.Password.Verify(pw) {
+	secondErr := error(nil)
+	pwOK := s.Password.Verify(pw)
+	if pwOK {
+		secondErr = s.checkSecondLocked(code, now)
+	}
+	if !pwOK || secondErr != nil {
 		f := s.Failed[remote]
 		f.Count++
 		f.LastTry = now
@@ -239,6 +254,9 @@ func (s *Store) Login(pw, userAgent, remote string, ttl time.Duration) (Session,
 		}
 		s.Failed[remote] = f
 		s.saveLocked()
+		if s.TwoFactor != nil && s.TwoFactor.Enabled {
+			return Session{}, errors.New("Passwort oder Code falsch")
+		}
 		return Session{}, errors.New("Passwort falsch")
 	}
 	delete(s.Failed, remote)

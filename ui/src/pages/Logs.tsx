@@ -4,6 +4,7 @@ import { api, fmtTime } from "../api";
 import { ToggleRow } from "../components/siteform";
 import { IPCell, IPGeoMap, LOOKUP_PRESETS, Redacted, setLookupUrl } from "../components/ip";
 import { Badge, ErrorBox, PageHead, Spinner, useLoad, useToast } from "../components/ui";
+import { tr } from "../i18n";
 
 type Tab = "access" | "process" | "settings";
 
@@ -436,6 +437,8 @@ interface LoggingResp {
   path: string;
   files: { name: string; size: number; modTime: string; compressed: boolean; current: boolean }[];
   totalBytes: number;
+  /** This caddy can start a new file every day (≥ 2.11). */
+  dailyRoll?: boolean;
 }
 
 function LogSettings() {
@@ -466,7 +469,7 @@ function LogSettings() {
   }
 
   const upd = (p: Partial<LogSettingsT>) => v && setDraft({ ...v, ...p });
-  const worst = v ? (v.rotate ? v.sizeMb * (v.keep + 1) : null) : null;
+  const worst = v ? (v.rotate ? v.sizeMb * (v.keep + 1 + (data.data?.dailyRoll ? v.keepDays : 0)) : null) : null;
 
   return (
     <div className="grid grid-2" style={{ alignItems: "start" }}>
@@ -488,7 +491,9 @@ function LogSettings() {
               <label className="field">
                 Höchstens (Tage)
                 <input type="number" min={0} max={3650} disabled={!v.rotate} value={v.keepDays} onChange={(e) => upd({ keepDays: Number(e.target.value) })} />
-                <span className="hint">0 = unbegrenzt, nur Anzahl zählt</span>
+                <span className="hint">
+                  0 = unbegrenzt, nur Anzahl zählt. {v.keepDays > 0 && tr(data.data?.dailyRoll ? "privacy.dailyRoll" : "privacy.noDailyRoll")}
+                </span>
               </label>
             </div>
             <ToggleRow checked={v.compress} disabled={!v.rotate} onChange={(compress) => upd({ compress })} label="Alte Dateien komprimieren (gzip)" hint="Spart meist 85–95 % Platz. Die Log-Ansicht liest komprimierte Dateien mit." />

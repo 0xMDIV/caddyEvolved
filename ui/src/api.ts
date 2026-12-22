@@ -95,6 +95,8 @@ export interface VersionInfo {
   commit?: string;
   api: number;
   setup: boolean;
+  /** Two-factor login is on: the login asks for a code. */
+  totp?: boolean;
   serverTime: string;
   languages?: string[];
   defaultLanguage?: string;
@@ -765,6 +767,11 @@ export interface ApiTokenInfo {
   prefix: string;
   created: string;
   lastUsed?: string;
+  lastIp?: string;
+  /** Areas of the API it is limited to; missing = all. */
+  areas?: string[];
+  /** Addresses it may be used from (IP notation); missing = any. */
+  ips?: string[];
   expires?: string;
 }
 
@@ -917,7 +924,7 @@ export interface ProxyProviderState {
 
 // ---------- KI ----------
 
-export interface AIPreset {
+export interface AITemplate {
   id: string;
   label: string;
   kind: "anthropic" | "openai";
@@ -950,7 +957,7 @@ export interface AISettings {
   model: string;
   keyHint: string;
   configured: boolean;
-  presets?: AIPreset[];
+  templates?: AITemplate[];
   defaultModel?: string;
 }
 export interface AIDisplayItem {

@@ -8,7 +8,8 @@ import { DefenderFields, FEATURE_PLUGINS, ListArea, RateLimitFields, useCompiled
 import { Badge, ConfirmButton, ErrorBox, PageHead, Spinner, Switch, useAction, useLoad, useToast } from "../components/ui";
 import { formatTarget, FormSection, parseTarget, SiteHelp, Target, TargetEditor, TlsPicker, ToggleRow } from "../components/siteform";
 import { PanelTab, SitePanel } from "../components/sitecheck";
-import { IconCertificate, IconExternalLink, IconStethoscope } from "@tabler/icons-react";
+import { DeletedSites, HistoryPanel } from "../components/history";
+import { IconCertificate, IconExternalLink, IconHistory, IconStethoscope } from "@tabler/icons-react";
 
 export default function Sites() {
   const list = useLoad(() => api.get<SitesResponse>("/api/sites"));
@@ -18,6 +19,8 @@ export default function Sites() {
   const backendOf = (id: string) => backends.data?.backends?.find((b) => b.site === id);
   const [editing, setEditing] = useState<{ site: Site; isNew: boolean } | null>(null);
   const [panel, setPanel] = useState<{ site: Site; tab: PanelTab } | null>(null);
+  const [historyOf, setHistoryOf] = useState<string | null>(null);
+  const { t } = useT();
   const { busy, run } = useAction();
 
   async function toggle(site: Site, enabled: boolean) {
@@ -153,6 +156,9 @@ export default function Sites() {
                             <IconCertificate size={16} />
                           </button>
                         )}
+                        <button className="btn ghost sm" title={t("history.title")} aria-label={t("history.title")} onClick={() => setHistoryOf(s.id)}>
+                          <IconHistory size={16} />
+                        </button>
                         <button className="btn sm" onClick={() => setEditing({ site: { ...emptySite(), ...s }, isNew: false })}>
                           Bearbeiten
                         </button>
@@ -168,6 +174,8 @@ export default function Sites() {
           </div>
         )}
       </div>
+      <DeletedSites key={sites.map((s) => s.id).join()} onRestored={list.reload} />
+      {historyOf && <HistoryPanel site={historyOf} onClose={() => setHistoryOf(null)} onRestored={list.reload} />}
       {panel && <SitePanel site={panel.site} tab={panel.tab} onTab={(tab) => setPanel({ ...panel, tab })} onClose={() => setPanel(null)} />}
     </>
   );

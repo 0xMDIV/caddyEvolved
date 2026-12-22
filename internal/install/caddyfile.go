@@ -63,12 +63,7 @@ func (p *Plan) renderCaddyfile() (string, error) {
 		return b.String(), nil
 	}
 
-	b.WriteString("\n# Noch keine Site angelegt – in der WebUI unter \"Sites\" hinzufügen.\n")
-	b.WriteString(`:2015 {
-	# Platzhalter-Dienst, damit caddy mit leerer Konfiguration startet
-	respond "caddyEvolved: noch keine Site konfiguriert"
-}
-`)
+	b.WriteString(sites.Placeholder)
 	return b.String(), nil
 }
 

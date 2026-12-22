@@ -31,6 +31,7 @@ import (
 	"caddyevolved/internal/daystats"
 	"caddyevolved/internal/events"
 	"caddyevolved/internal/geo"
+	"caddyevolved/internal/history"
 	"caddyevolved/internal/neverban"
 	"caddyevolved/internal/sites"
 	"caddyevolved/internal/supervisor"
@@ -64,6 +65,8 @@ type Server struct {
 	AIAudit *aiaudit.Log
 	// AIChats keeps the conversations of the AI chat.
 	AIChats *ai.Store
+	// History keeps every version of the sites and global options.
+	History *history.Store
 	// Backends is the backend watch of the proxy sites.
 	Backends *backendWatch
 	// alarm forwards notable state changes (backend down …) to the
@@ -97,6 +100,8 @@ type Server struct {
 	modules    moduleCache
 	update     updateState
 	latestMods moduleLatestCache
+
+	tokenRefused sync.Map // token id -> last record of a forbidden address
 
 	mux *http.ServeMux
 	srv *http.Server
@@ -143,6 +148,10 @@ func New(s *Server) *Server {
 	if s.Sites == nil {
 		s.Sites = sites.New(s.Paths.SitesFile, s.Paths.SitesDir, s.Paths.Caddyfile)
 	}
+	if s.History == nil {
+		s.History = history.Open(filepath.Join(s.Paths.StateDir, "history"))
+	}
+	s.Sites.OnChange(s.recordSiteChanges)
 	if s.Builder == nil {
 		b, err := builder.New(builder.Config{
 			Dir: s.Paths.StateDir, CaddyBin: s.Paths.CaddyBin,
@@ -199,7 +208,11 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 			return fmt.Errorf("TLS-Schlüssel: %w", err)
 		}
 		s.srv.TLSConfig = &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}
-		fmt.Fprintf(os.Stderr, "caddyevolved: https://%s  (selbstsigniertes Zertifikat, Datei %s)\n", addr, s.certFile())
+		kind := "selbstsigniertes Zertifikat"
+		if s.hasCustomCert() {
+			kind = "eigenes Zertifikat"
+		}
+		fmt.Fprintf(os.Stderr, "caddyevolved: https://%s  (%s, Datei %s)\n", addr, kind, s.certFile())
 		if err := s.srv.ListenAndServeTLS("", ""); !errors.Is(err, http.ErrServerClosed) {
 			return err
 		}
@@ -308,6 +321,15 @@ func (s *Server) routes() *http.ServeMux {
 	m.HandleFunc("POST /api/logout", s.auth(s.handleLogout))
 	m.HandleFunc("GET /api/session", s.auth(s.handleSession))
 	m.HandleFunc("POST /api/password", s.auth(s.handleChangePassword))
+	m.HandleFunc("GET /api/auth/totp", s.auth(s.handleTOTPGet))
+	m.HandleFunc("GET /api/webui", s.auth(s.handleWebUIGet))
+	m.HandleFunc("PUT /api/webui/bind", s.auth(s.handleWebUIBind))
+	m.HandleFunc("PUT /api/webui/cert", s.auth(s.handleWebUICert))
+	m.HandleFunc("DELETE /api/webui/cert", s.auth(s.handleWebUICert))
+	m.HandleFunc("POST /api/webui/publish", s.auth(s.handleWebUIPublish))
+	m.HandleFunc("POST /api/auth/totp/setup", s.auth(s.handleTOTPSetup))
+	m.HandleFunc("POST /api/auth/totp/confirm", s.auth(s.handleTOTPConfirm))
+	m.HandleFunc("POST /api/auth/totp/disable", s.auth(s.handleTOTPDisable))
 	m.HandleFunc("GET /api/host", s.auth(s.handleHostStatus))
 	m.HandleFunc("POST /api/cert", s.auth(s.handleCert))
 
@@ -330,6 +352,13 @@ func (s *Server) routes() *http.ServeMux {
 	m.HandleFunc("POST /api/sites/{id}/enabled", s.auth(s.handleSiteEnabled))
 	m.HandleFunc("POST /api/sites/{id}/test", s.auth(s.handleSiteTest))
 	m.HandleFunc("GET /api/sites/{id}/certificate", s.auth(s.handleSiteCertificate))
+
+	m.HandleFunc("GET /api/history/deleted", s.auth(s.handleHistoryDeleted))
+	for _, base := range []string{"/api/sites/{id}/history", "/api/global/history"} {
+		m.HandleFunc("GET "+base, s.auth(s.handleHistoryList))
+		m.HandleFunc("GET "+base+"/{version}", s.auth(s.handleHistoryGet))
+		m.HandleFunc("POST "+base+"/{version}/restore", s.auth(s.handleHistoryRestore))
+	}
 
 	m.HandleFunc("GET /api/caddyfile", s.auth(s.handleCaddyfileGet))
 	m.HandleFunc("PUT /api/caddyfile", s.auth(s.handleCaddyfileSave))

@@ -191,6 +191,17 @@ func TestRenderLogRoll(t *testing.T) {
 			t.Errorf("missing %q in:\n%s", want, custom)
 		}
 	}
+	daily := renderLog("/x.log", LogRoll{Keep: 5, KeepDays: 14, Daily: true})
+	for _, want := range []string{"roll_interval 24h", "roll_keep 19", "roll_keep_for 336h"} {
+		if !strings.Contains(daily, want) {
+			t.Errorf("%q fehlt:\n%s", want, daily)
+		}
+	}
+	for v, want := range map[string]bool{"v2.11.7 h1:x": true, "2.12.0": true, "v2.10.2": false, "": false, "v3.0.0": true} {
+		if HasDailyRoll(v) != want {
+			t.Errorf("HasDailyRoll(%q) != %v", v, want)
+		}
+	}
 	off := renderLog("/x.log", LogRoll{Disabled: true, SizeMB: 10})
 	if !strings.Contains(off, "roll_disabled") || strings.Contains(off, "roll_size") {
 		t.Fatalf("disabled:\n%s", off)
