@@ -24,7 +24,11 @@ import (
 func startCaddy(t *testing.T, bin, dir, caddyfile string, port int) string {
 	t.Helper()
 	cfg := filepath.Join(dir, "Caddyfile")
-	os.WriteFile(cfg, []byte("{\n\tadmin off\n\tskip_install_trust\n}\n\n"+caddyfile), 0o644)
+	if full, ok := strings.CutPrefix(caddyfile, "\x00"); ok {
+		os.WriteFile(cfg, []byte(full), 0o644)
+	} else {
+		os.WriteFile(cfg, []byte("{\n\tadmin off\n\tskip_install_trust\n}\n\n"+caddyfile), 0o644)
+	}
 	cmd := exec.Command(bin, "run", "--config", cfg, "--adapter", "caddyfile")
 	cmd.Env = append(os.Environ(), "HOME="+dir, "XDG_DATA_HOME="+dir+"/data", "XDG_CONFIG_HOME="+dir+"/config")
 	out, _ := os.Create(filepath.Join(dir, "out"))

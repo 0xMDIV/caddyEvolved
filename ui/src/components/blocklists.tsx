@@ -47,7 +47,13 @@ export function Blocklists({ lists, f, onChange }: Props) {
           <a href={l.source} target="_blank" rel="noreferrer">
             {l.custom ? l.source : "Quelle"}
           </a>
+          {!!l.dropped && <> · {l.dropped.toLocaleString("de-DE")} ungültige/private Einträge verworfen</>}
         </span>
+        {l.error && active.has(l.id) && (
+          <span className="err-text small" style={{ display: "block" }}>
+            Letzte Aktualisierung abgelehnt: {l.error}
+          </span>
+        )}
       </span>
       {extra}
     </label>
@@ -112,6 +118,7 @@ function AddList({ taken, urls, onAdd }: { taken: Set<string>; urls: Set<string>
   const [url, setUrl] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<unknown>(null);
+  const [feed, setFeed] = useState<Pick<CustomList, "level" | "column" | "intervalHours" | "maxAgeHours" | "target">>({});
   const [test, setTest] = useState<{ url: string; entries: number; sample: string[]; limited: boolean } | null>(null);
 
   const check = async () => {
@@ -119,7 +126,7 @@ function AddList({ taken, urls, onAdd }: { taken: Set<string>; urls: Set<string>
     setErr(null);
     setTest(null);
     try {
-      const r = await api.post<{ entries: number; sample: string[]; limited: boolean }>("/api/firewall/lists/test", { url: url.trim() });
+      const r = await api.post<{ entries: number; sample: string[]; limited: boolean }>("/api/firewall/lists/test", { url: url.trim(), column: feed.column || 0 });
       setTest({ ...r, url: url.trim() });
       if (!name.trim()) {
         try {
@@ -141,7 +148,8 @@ function AddList({ taken, urls, onAdd }: { taken: Set<string>; urls: Set<string>
   const add = () => {
     let id = "eigene-" + slug(name);
     for (let i = 2; taken.has(id); i++) id = `eigene-${slug(name)}-${i}`;
-    onAdd({ id, name: name.trim(), url: url.trim() });
+    onAdd({ id, name: name.trim(), url: url.trim(), ...feed });
+    setFeed({});
     setName("");
     setUrl("");
     setTest(null);
@@ -160,6 +168,43 @@ function AddList({ taken, urls, onAdd }: { taken: Set<string>; urls: Set<string>
           + Hinzufügen
         </button>
       </div>
+      <details className="small">
+        <summary>Feed-Optionen (Spalte, Intervall, Ablauf, Ziel)</summary>
+        <div className="inline-fields" style={{ marginTop: 6, flexWrap: "wrap" }}>
+          <label className="field" style={{ width: 110 }}>
+            CSV-Spalte
+            <input type="number" min={1} max={50} value={feed.column || ""} placeholder="1" onChange={(e) => setFeed({ ...feed, column: Number(e.target.value) || 0 })} />
+          </label>
+          <label className="field" style={{ width: 140 }}>
+            Abruf alle (h)
+            <input type="number" min={1} max={168} value={feed.intervalHours || ""} placeholder="20" onChange={(e) => setFeed({ ...feed, intervalHours: Number(e.target.value) || 0 })} />
+          </label>
+          <label className="field" style={{ width: 180 }}>
+            Ablauf ohne Update (h)
+            <input type="number" min={0} value={feed.maxAgeHours || ""} placeholder="nie" onChange={(e) => setFeed({ ...feed, maxAgeHours: Number(e.target.value) || 0 })} />
+          </label>
+          <label className="field" style={{ width: 130 }}>
+            Stufe
+            <select value={feed.level ?? ""} onChange={(e) => setFeed({ ...feed, level: e.target.value as CustomList["level"] })}>
+              <option value="">–</option>
+              <option value="sicher">sicher</option>
+              <option value="mittel">mittel</option>
+              <option value="streng">streng</option>
+            </select>
+          </label>
+          <label className="field" style={{ width: 200 }}>
+            Ziel
+            <select value={feed.target ?? ""} onChange={(e) => setFeed({ ...feed, target: e.target.value as CustomList["target"] })}>
+              <option value="">caddyEvolved-Firewall</option>
+              <option value="crowdsec">CrowdSec-Entscheidungen</option>
+            </select>
+          </label>
+        </div>
+        <span className="hint">
+          Ablauf: Kann die Liste so lange nicht aktualisiert werden, wird sie nicht mehr angewendet. CrowdSec: Einträge gehen per cscli als Entscheidungen
+          (Dauer = 2 × Intervall) an CrowdSec statt in die Firewall – braucht eine lokale CrowdSec-Engine.
+        </span>
+      </details>
       {urls.has(url.trim()) && url.trim() && <span className="small muted">Diese Liste ist schon eingetragen.</span>}
       <ErrorBox error={err} />
       {tested && test && (

@@ -18,6 +18,8 @@ type proxyState struct {
 	Ranges  int       `json:"ranges"`
 	Builtin bool      `json:"builtin"` // no download yet, the built-in list is used
 	Updated time.Time `json:"updated,omitzero"`
+	// Error is the last refused or failed download; the old ranges stay.
+	Error string `json:"error,omitempty"`
 }
 
 func (s *Server) proxyDir() string { return filepath.Join(s.Paths.StateDir, "firewall") }
@@ -25,7 +27,7 @@ func (s *Server) proxyDir() string { return filepath.Join(s.Paths.StateDir, "fir
 func (s *Server) proxyInfo() []proxyState {
 	out := make([]proxyState, 0, len(blocklists.ProxyProviders))
 	for _, p := range blocklists.ProxyProviders {
-		st := proxyState{ID: p.ID, Label: p.Label, Ranges: len(blocklists.ProxyRanges(s.proxyDir(), p.ID))}
+		st := proxyState{ID: p.ID, Label: p.Label, Ranges: len(blocklists.ProxyRanges(s.proxyDir(), p.ID)), Error: blocklists.ProxyStatus(s.proxyDir(), p.ID).Error}
 		if fi, err := os.Stat(filepath.Join(s.proxyDir(), "proxy-"+p.ID+".txt")); err == nil {
 			st.Updated = fi.ModTime()
 		} else {

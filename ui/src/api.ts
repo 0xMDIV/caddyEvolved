@@ -421,6 +421,12 @@ export interface CustomList {
   id: string;
   name: string;
   url: string;
+  level?: "" | "sicher" | "mittel" | "streng";
+  /** CSV column (1 = first). */
+  column?: number;
+  intervalHours?: number;
+  maxAgeHours?: number;
+  target?: "" | "firewall" | "crowdsec";
 }
 export interface FirewallList {
   id: string;
@@ -432,6 +438,9 @@ export interface FirewallList {
   custom?: boolean;
   entries: number;
   updated?: string;
+  /** Last failed download; the stored list stays in use. */
+  error?: string;
+  dropped?: number;
 }
 export interface GeoInfo {
   path: string;
@@ -875,6 +884,7 @@ export interface ProxyProviderState {
   ranges: number;
   builtin: boolean;
   updated?: string;
+  error?: string;
 }
 
 // ---------- KI ----------

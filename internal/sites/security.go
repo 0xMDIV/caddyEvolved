@@ -455,7 +455,16 @@ func (s Site) crowdsec(opt Options) bool { return opt.crowdsecOn() && !s.NoCrowd
 func renderSecurity(s Site, opt Options) string {
 	var b strings.Builder
 	if s.crowdsec(opt) {
-		b.WriteString("\t\tcrowdsec\n")
+		// The bouncer names its decision in request vars; logged after the
+		// handler ran, so a refusal gets the block reason "crowdsec".
+		b.WriteString("\t\tlog_append cev_crowdsec {http.vars.crowdsec.origin}\n")
+		if len(opt.NeverBan) > 0 {
+			// The own networks never meet a CrowdSec decision (a community
+			// list may contain a reused home address).
+			fmt.Fprintf(&b, "\t\t@cev_cs_scope not client_ip %s\n\t\tcrowdsec @cev_cs_scope\n", strings.Join(opt.NeverBan, " "))
+		} else {
+			b.WriteString("\t\tcrowdsec\n")
+		}
 		if opt.Global.CrowdSec.AppSecURL != "" && opt.Caps.AppSec {
 			b.WriteString("\t\tappsec\n")
 		}

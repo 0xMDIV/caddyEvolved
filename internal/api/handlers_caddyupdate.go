@@ -210,7 +210,7 @@ func (s *Server) handleCaddyUpdateApply(w http.ResponseWriter, r *http.Request) 
 		}
 	}
 	ids := s.pluginsInBinary(r.Context())
-	b, notes, err := s.startBuild(r.Context(), req.CaddyVersion, ids, true)
+	b, notes, err := s.startBuild(r.Context(), req.CaddyVersion, ids, true, false)
 	if err != nil {
 		s.failBuildStart(w, r, err)
 		return

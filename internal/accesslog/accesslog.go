@@ -40,6 +40,7 @@ type line struct {
 	TS        float64 `json:"ts"`
 	Msg       string  `json:"msg"`
 	Block     string  `json:"cev_block"`
+	CrowdSec  any     `json:"cev_crowdsec"`
 	Status    int     `json:"status"`
 	Size      int64   `json:"size"`
 	BytesRead int64   `json:"bytes_read"`
@@ -93,6 +94,10 @@ func Parse(raw []byte) (Entry, bool) {
 	e.LongLived = l.Status == 101 || l.Request.Method == "CONNECT" ||
 		first(l.Request.Headers["Upgrade"]) != "" ||
 		strings.Contains(first(l.Request.Headers["Accept"]), "text/event-stream")
+	if cs, ok := l.CrowdSec.(string); ok && cs != "" && e.Block == "" && (l.Status == 403 || l.Status == 429) {
+		// The bouncer set its decision's origin (CAPI, cscli, crowdsec …).
+		e.Block = BlockCrowdSec
+	}
 	if e.Block == "" && l.Status == 429 {
 		e.Block = BlockRateLimit
 	}

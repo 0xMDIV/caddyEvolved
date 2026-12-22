@@ -230,6 +230,8 @@ func (s *Server) routes() *http.ServeMux {
 	m.HandleFunc("PUT /api/firewall", s.auth(s.handleFirewallSave))
 	m.HandleFunc("POST /api/firewall/quick", s.auth(s.handleFirewallQuick))
 	m.HandleFunc("POST /api/firewall/refresh", s.auth(s.handleFirewallRefresh))
+	m.HandleFunc("GET /api/crowdsec/status", s.auth(s.handleCrowdSecStatus))
+	m.HandleFunc("POST /api/crowdsec/setup", s.auth(s.handleCrowdSecSetup))
 	m.HandleFunc("POST /api/firewall/lists/test", s.auth(s.handleFirewallListTest))
 	m.HandleFunc("GET /api/firewall/log", s.auth(s.handleFirewallLog))
 	m.HandleFunc("GET /api/firewall/overview", s.auth(s.handleBlockedOverview))

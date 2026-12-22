@@ -510,8 +510,16 @@ var mcpTools = []mcpTool{
 			}
 			return m
 		}},
+	{Name: "get_crowdsec_status", ReadOnly: true, Description: "CrowdSec: plugin built in, engine reachable, when the caddyEvolved bouncer last pulled decisions, number of active decisions, whether setup is possible here.",
+		Request: func(map[string]any) (string, string, any, error) {
+			return http.MethodGet, "/api/crowdsec/status", nil, nil
+		}},
+	{Name: "setup_crowdsec", Destructive: true, Description: "Install the CrowdSec engine from its official package repository (Debian/Ubuntu, as root), add the caddy collection, read the access log, register the bouncer key and switch CrowdSec on. Takes minutes. Ask the user first.",
+		Request: func(map[string]any) (string, string, any, error) {
+			return http.MethodPost, "/api/crowdsec/setup", nil, nil
+		}},
 	{Name: "start_build", Description: "Compile caddy with plugins on the server (takes 1-3 minutes; poll get_build). Does not change the running binary.",
-		Schema: obj(map[string]any{"caddyVersion": str("e.g. v2.11.7 or latest"), "plugins": strList("catalog ids or go module paths")}, "plugins"),
+		Schema: obj(map[string]any{"caddyVersion": str("e.g. v2.11.7 or latest"), "plugins": strList("catalog ids or go module paths"), "updatePlugins": boolean("build the newest plugin versions; default keeps the versions of the running binary")}, "plugins"),
 		Request: func(a map[string]any) (string, string, any, error) {
 			return http.MethodPost, "/api/builds", a, nil
 		}},

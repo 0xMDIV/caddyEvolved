@@ -23,6 +23,7 @@ export const BLOCK_REASON: Record<string, string> = {
   waf: "WAF (403 ohne eigenen Grund – auch CrowdSec, Bot-Abwehr oder App)",
   "admin-path-blocked": "Admin-Pfad gesperrt",
   "scanner-user-agent": "Firewall: Scanner-Programm (User-Agent)",
+  crowdsec: "CrowdSec: bekannter Angreifer",
   "ai-crawler-user-agent": "Firewall: KI-/SEO-Crawler (User-Agent)",
 };
 

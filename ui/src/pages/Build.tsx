@@ -131,6 +131,7 @@ function NewBuild({ plugins, busy, onStarted }: { plugins: PluginsResponse; busy
   const [checking, setChecking] = useState(false);
   const [checkMsg, setCheckMsg] = useState<{ kind: "ok" | "err" | "warn"; text: string } | null>(null);
   const [version, setVersion] = useState("latest");
+  const [updatePlugins, setUpdatePlugins] = useState(false);
   const [starting, setStarting] = useState(false);
   const [startErr, setStartErr] = useState<unknown>(null);
   const [filter, setFilter] = useState("");
@@ -206,6 +207,7 @@ function NewBuild({ plugins, busy, onStarted }: { plugins: PluginsResponse; busy
         caddyVersion: version,
         plugins: [...Array.from(selected), ...custom],
         activate,
+        updatePlugins,
       });
       toast("info", "Build gestartet");
       onStarted(r.build);
@@ -312,6 +314,11 @@ function NewBuild({ plugins, busy, onStarted }: { plugins: PluginsResponse; busy
           </select>
           {v?.installed && <span className="hint">Installiert: v{v.installed.replace(/^v/, "")}</span>}
         </label>
+        <label className="check">
+          <input type="checkbox" checked={updatePlugins} onChange={(e) => setUpdatePlugins(e.target.checked)} /> Plugins auf die neueste Version
+          aktualisieren
+        </label>
+        <span className="hint">Aus: Plugins behalten die Version der laufenden Binary (gepinnt), neue Plugins kommen in der neuesten Version.</span>
         <div>
           <div className="small muted" style={{ marginBottom: 6 }}>
             {count} Plugin{count === 1 ? "" : "s"} ausgewählt
@@ -496,6 +503,8 @@ function BuildMonitor({ id, onClose, onFinished }: { id: string; onClose: () => 
       )}
       {build?.status === "succeeded" && (
         <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+          <span className="small muted">Build-Check:</span>
+          <Badge kind="ok">Module vollständig ({build.modules?.length ?? 0})</Badge>
           <Badge kind={build.validateOk === false ? "err" : "ok"}>Caddyfile {build.validateOk === false ? "abgelehnt" : "ok"}</Badge>
           {build.wafTest && <Badge kind={build.wafTest === "ok" ? "ok" : "err"}>WAF-Selbsttest {build.wafTest === "ok" ? "ok" : "fehlgeschlagen"}</Badge>}
         </div>

@@ -57,6 +57,12 @@ type CustomList struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
 	URL  string `json:"url"`
+	// Feed settings, see blocklists.List.
+	Level         string `json:"level,omitempty"`
+	Column        int    `json:"column,omitempty"`
+	IntervalHours int    `json:"intervalHours,omitempty"`
+	MaxAgeHours   int    `json:"maxAgeHours,omitempty"`
+	Target        string `json:"target,omitempty"`
 }
 
 var reCustomList = regexp.MustCompile(`^` + blocklists.CustomPrefix + `[a-z0-9-]{1,40}$`)
@@ -68,7 +74,8 @@ func (f Firewall) ListByID(id string) (blocklists.List, bool) {
 	}
 	for _, c := range f.CustomLists {
 		if c.ID == id {
-			return blocklists.List{ID: c.ID, Name: c.Name, URLs: []string{c.URL}, Source: c.URL, Custom: true}, true
+			return blocklists.List{ID: c.ID, Name: c.Name, URLs: []string{c.URL}, Source: c.URL, Custom: true, Level: c.Level,
+				Column: c.Column, IntervalHours: c.IntervalHours, MaxAgeHours: c.MaxAgeHours, Target: c.Target}, true
 		}
 	}
 	return blocklists.List{}, false
@@ -185,6 +192,16 @@ func (f Firewall) validate() []string {
 			problems = append(problems, "Firewall: eigene Sperrliste braucht einen Namen (bis 80 Zeichen)")
 		case !blocklists.ValidURL(c.URL):
 			problems = append(problems, fmt.Sprintf("Firewall: Sperrliste %q – Adresse muss mit https:// oder http:// beginnen", c.Name))
+		case c.Column < 0 || c.Column > 50:
+			problems = append(problems, fmt.Sprintf("Firewall: Sperrliste %q – Spalte 1 bis 50", c.Name))
+		case c.IntervalHours < 0 || c.IntervalHours > 168:
+			problems = append(problems, fmt.Sprintf("Firewall: Sperrliste %q – Intervall 1 bis 168 Stunden", c.Name))
+		case c.MaxAgeHours != 0 && (c.MaxAgeHours < 1 || c.MaxAgeHours > 24*90 || c.MaxAgeHours < c.IntervalHours):
+			problems = append(problems, fmt.Sprintf("Firewall: Sperrliste %q – Ablauf muss mindestens so lang wie das Intervall sein (höchstens 90 Tage)", c.Name))
+		case c.Target != "" && c.Target != "firewall" && c.Target != "crowdsec":
+			problems = append(problems, fmt.Sprintf("Firewall: Sperrliste %q – Ziel firewall oder crowdsec", c.Name))
+		case c.Level != "" && c.Level != "sicher" && c.Level != "mittel" && c.Level != "streng":
+			problems = append(problems, fmt.Sprintf("Firewall: Sperrliste %q – Stufe sicher, mittel oder streng", c.Name))
 		}
 		seen[c.ID] = true
 	}
