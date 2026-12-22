@@ -101,6 +101,11 @@ type Store struct {
 	// set up.
 	TwoFactor   *TOTP  `json:"totp,omitempty"`
 	PendingTOTP string `json:"pendingTotp,omitempty"`
+	// Passkeys log in without password and code (passkey.go); PasskeyUser is
+	// the random id they are stored under.
+	Passkeys    []Passkey `json:"passkeys,omitempty"`
+	PasskeyUser []byte    `json:"passkeyUser,omitempty"`
+	ceremonies  map[string]passkeyCeremony
 	key         []byte // hmac secret for session ids
 }
 
@@ -224,15 +229,12 @@ func (s *Store) Login(pw, userAgent, remote string, ttl time.Duration) (Session,
 // LoginWithCode also checks the second factor when it is on; a wrong or
 // missing code counts like a wrong password.
 func (s *Store) LoginWithCode(pw, code, userAgent, remote string, ttl time.Duration) (Session, error) {
-	if ttl == 0 {
-		ttl = 12 * time.Hour
-	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	now := time.Now()
-	if f, ok := s.Failed[remote]; ok && now.Before(f.Until) {
-		return Session{}, fmt.Errorf("%w (gesperrt bis %s)", ErrTooManyAttempts, f.Until.Format(time.RFC3339))
+	if err := s.lockedOut(remote, now); err != nil {
+		return Session{}, err
 	}
 	secondErr := error(nil)
 	pwOK := s.Password.Verify(pw)
@@ -240,27 +242,87 @@ func (s *Store) LoginWithCode(pw, code, userAgent, remote string, ttl time.Durat
 		secondErr = s.checkSecondLocked(code, now)
 	}
 	if !pwOK || secondErr != nil {
-		f := s.Failed[remote]
-		f.Count++
-		f.LastTry = now
-		if f.Count >= 5 {
-			// Exponential: 1 min, 5 min, 25 min, capped at 6 h.
-			backoff := time.Minute
-			for i := 1; i < f.Count-4 && backoff < 6*time.Hour; i++ {
-				backoff *= 5
-			}
-			f.Until = now.Add(backoff)
-			f.Count = 5
-		}
-		s.Failed[remote] = f
-		s.saveLocked()
+		s.failedLocked(remote, now)
 		if s.TwoFactor != nil && s.TwoFactor.Enabled {
 			return Session{}, errors.New("Passwort oder Code falsch")
 		}
 		return Session{}, errors.New("Passwort falsch")
 	}
 	delete(s.Failed, remote)
+	return s.issueLocked(userAgent, remote, ttl)
+}
 
+// lockedOut refuses key (an address, or reauthKey) after too many failures.
+func (s *Store) lockedOut(key string, now time.Time) error {
+	if f, ok := s.Failed[key]; ok && now.Before(f.Until) {
+		return fmt.Errorf("%w (gesperrt bis %s)", ErrTooManyAttempts, f.Until.Format(time.RFC3339))
+	}
+	return nil
+}
+
+func (s *Store) failedLocked(key string, now time.Time) {
+	f := s.Failed[key]
+	f.Count++
+	f.LastTry = now
+	if f.Count >= 5 {
+		// Exponential: 1 min, 5 min, 25 min, capped at 6 h.
+		backoff := time.Minute
+		for i := 1; i < f.Count-4 && backoff < 6*time.Hour; i++ {
+			backoff *= 5
+		}
+		f.Until = now.Add(backoff)
+		f.Count = 5
+	}
+	s.Failed[key] = f
+	s.saveLocked()
+}
+
+// reauthKey counts failures inside a session apart from the login: they
+// must not lock the login of the same address.
+const reauthKey = "reauth"
+
+// ErrBadPassword is a wrong password in Reauth.
+var ErrBadPassword = errors.New("Passwort falsch")
+
+// Reauth checks password and, when it is on, the second factor before a
+// change of the login itself: a stolen session or password is not enough.
+func (s *Store) Reauth(pw, code string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := time.Now()
+	if err := s.lockedOut(reauthKey, now); err != nil {
+		return err
+	}
+	err := ErrBadPassword
+	if s.HasPassword() && s.Password.Verify(pw) {
+		err = s.checkSecondLocked(code, now)
+	}
+	switch {
+	case err == nil:
+		delete(s.Failed, reauthKey)
+		return s.saveLocked()
+	case !errors.Is(err, ErrTOTPNeeded):
+		s.failedLocked(reauthKey, now)
+	}
+	return err
+}
+
+// ResetSecondFactor turns the code off and removes every passkey, for
+// someone who lost both (command line only). All sessions end.
+func (s *Store) ResetSecondFactor() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.TwoFactor, s.PendingTOTP, s.Passkeys = nil, "", nil
+	s.Sessions = map[string]Session{}
+	return s.saveLocked()
+}
+
+// issueLocked creates a session; the caller holds mu and checked the login.
+func (s *Store) issueLocked(userAgent, remote string, ttl time.Duration) (Session, error) {
+	if ttl == 0 {
+		ttl = 12 * time.Hour
+	}
+	now := time.Now()
 	id := s.newID()
 	sess := Session{ID: id, Created: now, Expires: now.Add(ttl), UserAgent: userAgent, Remote: remote}
 	s.pruneLocked(now)

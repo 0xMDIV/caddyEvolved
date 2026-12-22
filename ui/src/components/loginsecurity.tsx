@@ -1,6 +1,7 @@
-import { FormEvent, useState } from "react";
+import { SyntheticEvent, useState } from "react";
 import { api, fmtTime } from "../api";
 import { useT } from "../i18n";
+import { createPasskey, passkeyCancelled, passkeySupported } from "../passkey";
 import { Badge, ConfirmButton, CopyBlock, ErrorBox, Spinner, useAction, useLoad } from "./ui";
 
 interface TotpState {
@@ -14,12 +15,12 @@ export function TwoFactorCard() {
   const d = useLoad(() => api.get<TotpState>("/api/auth/totp"));
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
-  const [setup, setSetup] = useState<{ secret: string; uri: string } | null>(null);
+  const [setup, setSetup] = useState<{ secret: string; uri: string; qr: { size: number; path: string } } | null>(null);
   const [codes, setCodes] = useState<string[] | null>(null);
   const [err, setErr] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
 
-  async function step(e: FormEvent, fn: () => Promise<void>) {
+  async function step(e: SyntheticEvent, fn: () => Promise<void>) {
     e.preventDefault();
     setBusy(true);
     setErr(null);
@@ -32,7 +33,7 @@ export function TwoFactorCard() {
     }
   }
   const begin = async () => {
-    setSetup(await api.post("/api/auth/totp/setup", { password }));
+    setSetup(await api.post("/api/auth/totp/setup", { password, code: code.trim() }));
     setPassword("");
     setCode("");
   };
@@ -94,7 +95,19 @@ export function TwoFactorCard() {
       )}
       {setup && (
         <form className="stack" onSubmit={(e) => step(e, confirm)}>
-          <span className="small">{t("twoFactor.enterSecret")}</span>
+          <span className="small">{t("twoFactor.scan")}</span>
+          <svg
+            role="img"
+            aria-label={t("twoFactor.qr")}
+            width={220}
+            height={220}
+            viewBox={`-4 -4 ${setup.qr.size + 8} ${setup.qr.size + 8}`}
+            shapeRendering="crispEdges"
+            style={{ background: "#fff", borderRadius: 8 }}
+          >
+            <path d={setup.qr.path} fill="#000" />
+          </svg>
+          <span className="small muted">{t("twoFactor.enterSecret")}</span>
           <CopyBlock text={setup.secret.replace(/(.{4})(?=.)/g, "$1 ")} wrap />
           <a className="small" href={setup.uri}>
             {t("twoFactor.openApp")}
@@ -110,15 +123,124 @@ export function TwoFactorCard() {
           </div>
         </form>
       )}
-      {d.data?.enabled && (
-        <form className="stack" style={{ maxWidth: 360 }} onSubmit={(e) => step(e, disable)}>
+      {d.data?.enabled && !setup && (
+        <form className="stack" style={{ maxWidth: 360 }} onSubmit={(e) => step(e, begin)}>
           <span className={d.data.recoveryLeft < 3 ? "alert warn small" : "small"}>{t("twoFactor.recoveryLeft", { count: d.data.recoveryLeft })}</span>
           {pw}
           {codeField}
-          <button className="btn danger" type="submit" disabled={busy || !password || !code.trim()} style={{ alignSelf: "flex-start" }}>
-            {busy && <Spinner />} {t("twoFactor.disable")}
-          </button>
+          <span className="small muted">{t("twoFactor.replaceHelp")}</span>
+          <div className="row">
+            <button className="btn" type="submit" disabled={busy || !password || !code.trim()}>
+              {busy && <Spinner />} {t("twoFactor.replace")}
+            </button>
+            <button className="btn danger" type="button" disabled={busy || !password || !code.trim()} onClick={(e) => step(e, disable)}>
+              {t("twoFactor.disable")}
+            </button>
+          </div>
         </form>
+      )}
+      <ErrorBox error={err} />
+    </div>
+  );
+}
+
+interface PasskeyState {
+  passkeys: { id: string; name: string; host: string; created: string; lastUsed?: string }[];
+  /** Host name a new passkey is bound to; empty on an IP address. */
+  host: string;
+  possible: boolean;
+  totp: boolean;
+}
+
+/** Passkeys: log in with Bitwarden/Vaultwarden, the phone or a security key. */
+export function PasskeyCard() {
+  const { t } = useT();
+  const d = useLoad(() => api.get<PasskeyState>("/api/auth/passkeys"));
+  const [name, setName] = useState("");
+  const [password, setPassword] = useState("");
+  const [code, setCode] = useState("");
+  const [err, setErr] = useState<unknown>(null);
+  const [busy, setBusy] = useState(false);
+  const p = d.data;
+  const supported = passkeySupported();
+  const ready = !busy && !!password && (!p?.totp || !!code.trim());
+
+  async function act(fn: () => Promise<unknown>) {
+    setBusy(true);
+    setErr(null);
+    try {
+      await fn();
+      setPassword("");
+      setName("");
+    } catch (x) {
+      if (!passkeyCancelled(x)) setErr(x);
+    } finally {
+      setCode(""); // each code counts once
+      setBusy(false);
+      d.reload();
+    }
+  }
+
+  return (
+    <div className="card stack" style={{ marginTop: 16 }} id="passkeys">
+      <div className="row">
+        <h2 style={{ margin: 0 }}>{t("passkeys.title")}</h2>
+        {p && <Badge kind={p.passkeys.length ? "ok" : undefined}>{t(p.passkeys.length ? "common.on" : "common.off")}</Badge>}
+      </div>
+      <p className="small muted" style={{ margin: 0 }}>
+        {t("passkeys.help")}
+      </p>
+      <ErrorBox error={d.error} />
+      {p && (
+        <>
+          {!p.possible ? <div className="alert warn small">{t("passkeys.needsHost")}</div> : !supported && <div className="alert warn small">{t("passkeys.needsCert")}</div>}
+          {(p.passkeys.length > 0 || (p.possible && supported)) && (
+            <form
+              className="stack"
+              onSubmit={(e) => {
+                e.preventDefault();
+                act(() => createPasskey(name, password, code.trim()));
+              }}
+            >
+              <div className="stack" style={{ maxWidth: 360 }}>
+                <label className="field">
+                  {t("login.password")}
+                  <input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+                </label>
+                {p.totp && (
+                  <label className="field">
+                    {t("login.code")}
+                    <input className="mono" autoComplete="one-time-code" autoCapitalize="none" spellCheck={false} value={code} onChange={(e) => setCode(e.target.value)} />
+                  </label>
+                )}
+              </div>
+              {p.passkeys.map((k) => (
+                <div className="row" key={k.id}>
+                  <strong>{k.name}</strong>
+                  <span className="small muted">
+                    {k.host} · {k.lastUsed ? t("passkeys.used", { time: fmtTime(k.lastUsed) }) : t("passkeys.created", { time: fmtTime(k.created) })}
+                  </span>
+                  <span className="spacer" />
+                  <ConfirmButton className="btn sm" disabled={!ready} onConfirm={() => act(() => api.post(`/api/auth/passkeys/${k.id}/remove`, { password, code: code.trim() }))}>
+                    {t("common.remove")}
+                  </ConfirmButton>
+                </div>
+              ))}
+              {p.possible && supported && (
+                <>
+                  <label className="field" style={{ maxWidth: 360 }}>
+                    {t("passkeys.name")}
+                    <input value={name} maxLength={60} placeholder="Bitwarden" onChange={(e) => setName(e.target.value)} />
+                    <span className="small muted">{t("passkeys.bound", { host: p.host })}</span>
+                  </label>
+                  <button className="btn primary" type="submit" disabled={!ready} style={{ alignSelf: "flex-start" }}>
+                    {busy && <Spinner />} {t("passkeys.add")}
+                  </button>
+                </>
+              )}
+            </form>
+          )}
+        </>
       )}
       <ErrorBox error={err} />
     </div>

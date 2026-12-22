@@ -44,7 +44,8 @@
         "tinyauth": "Tinyauth und diese Site brauchen dieselbe Hauptdomain."
       },
       "extra": "Eigene handle- oder route-Blöcke im Feld „Zusatz“ laufen am Login vorbei."
-    }
+    },
+    "passkey": "Mit Passkey anmelden"
   },
   "nav": {
     "label": "Hauptnavigation",
@@ -363,16 +364,20 @@
   },
   "twoFactor": {
     "title": "Zwei-Faktor-Anmeldung",
-    "help": "Die Anmeldung verlangt zusätzlich zum Passwort einen Code aus einer Authenticator-App (TOTP). API-Tokens sind davon nicht betroffen.",
+    "help": "Die Anmeldung verlangt zusätzlich zum Passwort einen Code aus einer Authenticator-App. Es geht jede App mit zeitbasierten Codes (TOTP): Authy, Google oder Microsoft Authenticator, Aegis, 2FAS, Bitwarden, Vaultwarden. API-Tokens sind davon nicht betroffen.",
     "setup": "Einrichten",
-    "enterSecret": "Diesen Schlüssel in der Authenticator-App als neues Konto eintragen (zeitbasiert, 6 Stellen), dann den angezeigten Code bestätigen:",
+    "enterSecret": "Ohne Kamera diesen Schlüssel als neues Konto eintragen (zeitbasiert, 6 Stellen):",
     "openApp": "Auf diesem Gerät in der Authenticator-App öffnen",
     "confirm": "Bestätigen und einschalten",
     "disable": "Ausschalten",
     "recoveryTitle": "Wiederherstellungs-Codes – jetzt sicher aufbewahren!",
     "recoveryHelp": "Jeder Code ersetzt einmal den Code aus der App. Sie werden nur dieses eine Mal angezeigt.",
     "recoverySaved": "Gespeichert, ausblenden",
-    "recoveryLeft": "{count, plural, one {Noch # Wiederherstellungs-Code} other {Noch # Wiederherstellungs-Codes}}"
+    "recoveryLeft": "{count, plural, one {Noch # Wiederherstellungs-Code} other {Noch # Wiederherstellungs-Codes}}",
+    "scan": "Diesen QR-Code mit der Authenticator-App scannen, dann den angezeigten Code bestätigen.",
+    "qr": "QR-Code für die Authenticator-App",
+    "replace": "App wechseln",
+    "replaceHelp": "Beides braucht das Passwort und einen Code aus der bisherigen App oder einen Wiederherstellungs-Code. Beim Wechsel gilt die alte App, bis du den ersten Code der neuen bestätigst."
   },
   "webui": {
     "title": "WebUI-Zugang",
@@ -3049,7 +3054,11 @@
       "theAgentIsWorking": "Der Agent arbeitet gerade – erst nach diesem Lauf wieder",
       "savedButNotYetInEffect": "Gespeichert, aber noch nicht wirksam: caddy hat die Konfiguration nicht übernommen. caddyEvolved versucht es jede Minute erneut.",
       "openChangesCaughtUp": "Offene Änderungen nachgeholt",
-      "globalFileIsDamaged": "{a} ist beschädigt – Datei reparieren, löschen oder ein Backup einspielen: {b}"
+      "globalFileIsDamaged": "{a} ist beschädigt – Datei reparieren, löschen oder ein Backup einspielen: {b}",
+      "changeOfTheLoginRefused": "Änderung an der Anmeldung abgelehnt",
+      "passkeySetUp": "Passkey eingerichtet: {a}",
+      "passkeyNotFound": "Passkey nicht gefunden",
+      "passkeyRemoved": "Passkey entfernt"
     },
     "auth": {
       "passwordTooWeakAtLeast12": "Passwort zu schwach (mindestens 12 Zeichen)",
@@ -3064,7 +3073,14 @@
       "tokenNotFound": "Token nicht gefunden",
       "codeFromTheAuthenticatorAppIs": "Code aus der Authenticator-App fehlt",
       "noSetupStarted": "keine Einrichtung begonnen",
-      "wrongCode": "Code falsch"
+      "wrongCode": "Code falsch",
+      "passkeysNeedAHostName": "Passkeys brauchen einen Hostnamen: Browser erlauben sie nicht auf einer IP-Adresse",
+      "noPasskeyForThisAddress": "Für diese Adresse ist kein Passkey eingerichtet",
+      "passkeyNotAccepted": "Passkey nicht angenommen",
+      "atMostPasskeys": "Höchstens {a} Passkeys",
+      "requestExpired": "{a}: Anfrage abgelaufen, bitte noch einmal versuchen",
+      "alreadySetUp": "{a}: schon eingerichtet",
+      "counterRunsBackwards": "{a}: der Zähler des Geräts läuft rückwärts, der Schlüssel wurde möglicherweise kopiert"
     },
     "autoban": {
       "notFoundLast": "{a}× nicht gefunden, zuletzt {b}",
@@ -3379,7 +3395,7 @@
       "suggestion": "{a} – Vorschlag: {b}",
       "newUiPasswordOnceOnlyCannot": "Neues UI-Passwort (einmalig, nicht wiederholbar):",
       "allSessionsAreSignedOutThe": "Alle Sitzungen sind abgemeldet – die WebUI braucht einen neuen Login.",
-      "theServiceIsStillRunningSystemctl": "Der Dienst läuft noch: systemctl restart caddyevolved (ohne systemd: `caddyevolved serve` neu starten), sonst gilt das alte Passwort.",
+      "theServiceIsStillRunningSystemctl": "Der Dienst läuft noch: systemctl restart caddyevolved (ohne systemd: `caddyevolved serve` neu starten), sonst gilt die alte Anmeldung.",
       "inputIsVisible": "{a} (Eingabe ist sichtbar):",
       "theTwoInputsDiffer": "die beiden Eingaben unterscheiden sich",
       "bindAddressDefaultFromStateJson": "Bind-Adresse (Standard: aus state.json, sonst 0.0.0.0)",
@@ -3575,7 +3591,9 @@
       "caddyVersion": "Caddy-Version",
       "rootLiveSystem": "Root {a} (Live-System)",
       "stopCaddy": "caddy anhalten",
-      "virtualization": "{a} · {b} · Virtualisierung {c}"
+      "virtualization": "{a} · {b} · Virtualisierung {c}",
+      "turnOffSecondFactor": "zweiten Faktor ausschalten und alle Passkeys entfernen (Handy verloren)",
+      "twoFactorOffPasskeysRemoved": "Zwei-Faktor-Anmeldung ausgeschaltet, alle Passkeys entfernt."
     },
     "cloudflare": {
       "createdByCaddyevolved": "angelegt von caddyEvolved",
@@ -4262,5 +4280,16 @@
       "webuiEmbeddedAssetsAreMissing": "webui: embeddede Assets fehlen: {a}",
       "theWebuiIsNotEmbeddedRun": "WebUI ist nicht eingebettet – `npm run build` im Ordner ui/ und dann erneut bauen"
     }
+  },
+  "passkeys": {
+    "title": "Passkeys",
+    "help": "Anmelden ohne Passwort und Code: mit Bitwarden oder Vaultwarden, mit dem Fingerabdruck des Geräts oder einem Sicherheitsschlüssel. Das Passwort funktioniert weiterhin.",
+    "needsHost": "Browser erlauben Passkeys nicht auf einer IP-Adresse. Die WebUI unter „WebUI-Zugang“ mit einem Hostnamen veröffentlichen und dort öffnen.",
+    "needsCert": "Dieser Browser bietet hier keine Passkeys an. Nötig ist ein gültiges Zertifikat für diese Adresse, ein selbstsigniertes reicht nicht.",
+    "name": "Name",
+    "bound": "Gilt nur für {host}. Für eine andere Adresse einen eigenen Passkey anlegen.",
+    "add": "Passkey anlegen",
+    "used": "zuletzt benutzt {time}",
+    "created": "angelegt {time}"
   }
 }

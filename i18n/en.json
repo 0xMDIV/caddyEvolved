@@ -44,7 +44,8 @@
         "tinyauth": "Tinyauth and this site need the same parent domain."
       },
       "extra": "Your own handle or route blocks in the extra field bypass the login."
-    }
+    },
+    "passkey": "Sign in with a passkey"
   },
   "nav": {
     "label": "Main navigation",
@@ -363,16 +364,20 @@
   },
   "twoFactor": {
     "title": "Two-factor login",
-    "help": "Signing in asks for a code from an authenticator app (TOTP) on top of the password. API tokens are not affected.",
+    "help": "Signing in asks for a code from an authenticator app on top of the password. Any app with time-based codes (TOTP) works: Authy, Google or Microsoft Authenticator, Aegis, 2FAS, Bitwarden, Vaultwarden. API tokens are not affected.",
     "setup": "Set up",
-    "enterSecret": "Add this key as a new account in the authenticator app (time-based, 6 digits), then confirm the code it shows:",
+    "enterSecret": "Without a camera, enter this key as a new account (time-based, 6 digits):",
     "openApp": "Open in the authenticator app on this device",
     "confirm": "Confirm and turn on",
     "disable": "Turn off",
     "recoveryTitle": "Recovery codes – store them safely now!",
     "recoveryHelp": "Each code replaces the app's code once. They are shown only this one time.",
     "recoverySaved": "Saved, hide",
-    "recoveryLeft": "{count, plural, one {# recovery code left} other {# recovery codes left}}"
+    "recoveryLeft": "{count, plural, one {# recovery code left} other {# recovery codes left}}",
+    "scan": "Scan this QR code with the authenticator app, then confirm the code it shows.",
+    "qr": "QR code for the authenticator app",
+    "replace": "Change app",
+    "replaceHelp": "Both need the password and a code from the current app or a recovery code. When changing, the old app stays valid until you confirm the first code of the new one."
   },
   "webui": {
     "title": "WebUI access",
@@ -3049,7 +3054,11 @@
       "theAgentIsWorking": "The agent is working – try again after this run",
       "savedButNotYetInEffect": "Saved, but not in effect yet: caddy did not take the configuration. caddyEvolved tries again every minute.",
       "openChangesCaughtUp": "Open changes caught up",
-      "globalFileIsDamaged": "{a} is damaged – repair or delete the file, or restore a backup: {b}"
+      "globalFileIsDamaged": "{a} is damaged – repair or delete the file, or restore a backup: {b}",
+      "changeOfTheLoginRefused": "Change of the login refused",
+      "passkeySetUp": "Passkey set up: {a}",
+      "passkeyNotFound": "Passkey not found",
+      "passkeyRemoved": "Passkey removed"
     },
     "auth": {
       "passwordTooWeakAtLeast12": "Password too weak (at least 12 characters)",
@@ -3064,7 +3073,14 @@
       "tokenNotFound": "Token not found",
       "codeFromTheAuthenticatorAppIs": "Code from the authenticator app is missing",
       "noSetupStarted": "no setup started",
-      "wrongCode": "Wrong code"
+      "wrongCode": "Wrong code",
+      "passkeysNeedAHostName": "Passkeys need a host name: browsers do not allow them on an IP address",
+      "noPasskeyForThisAddress": "No passkey is set up for this address",
+      "passkeyNotAccepted": "Passkey not accepted",
+      "atMostPasskeys": "At most {a} passkeys",
+      "requestExpired": "{a}: Request expired, please try again",
+      "alreadySetUp": "{a}: already set up",
+      "counterRunsBackwards": "{a}: the device's counter runs backwards, the key may have been copied"
     },
     "autoban": {
       "notFoundLast": "{a}× not found, last {b}",
@@ -3379,7 +3395,7 @@
       "suggestion": "{a} – suggestion: {b}",
       "newUiPasswordOnceOnlyCannot": "New UI password (once only, cannot be shown again):",
       "allSessionsAreSignedOutThe": "All sessions are signed out – the WebUI needs a new login.",
-      "theServiceIsStillRunningSystemctl": "The service is still running: systemctl restart caddyevolved (without systemd: restart `caddyevolved serve`), otherwise the old password stays valid.",
+      "theServiceIsStillRunningSystemctl": "The service is still running: systemctl restart caddyevolved (without systemd: restart `caddyevolved serve`), otherwise the old login stays valid.",
       "inputIsVisible": "{a} (input is visible):",
       "theTwoInputsDiffer": "the two inputs differ",
       "bindAddressDefaultFromStateJson": "bind address (default: from state.json, otherwise 0.0.0.0)",
@@ -3575,7 +3591,9 @@
       "caddyVersion": "Caddy version",
       "rootLiveSystem": "Root {a} (live system)",
       "stopCaddy": "stop caddy",
-      "virtualization": "{a} · {b} · virtualization {c}"
+      "virtualization": "{a} · {b} · virtualization {c}",
+      "turnOffSecondFactor": "turn off the second factor and remove all passkeys (phone lost)",
+      "twoFactorOffPasskeysRemoved": "Two-factor login turned off, all passkeys removed."
     },
     "cloudflare": {
       "createdByCaddyevolved": "created by caddyEvolved",
@@ -4262,5 +4280,16 @@
       "webuiEmbeddedAssetsAreMissing": "webui: embedded assets are missing: {a}",
       "theWebuiIsNotEmbeddedRun": "The WebUI is not embedded – run `npm run build` in the folder ui/ and build again"
     }
+  },
+  "passkeys": {
+    "title": "Passkeys",
+    "help": "Sign in without password and code: with Bitwarden or Vaultwarden, the fingerprint of the device or a security key. The password keeps working.",
+    "needsHost": "Browsers do not allow passkeys on an IP address. Publish the WebUI with a host name under \"WebUI access\" and open it there.",
+    "needsCert": "This browser offers no passkeys here. A valid certificate for this address is needed, a self-signed one is not enough.",
+    "name": "Name",
+    "bound": "Only valid for {host}. Create a separate passkey for another address.",
+    "add": "Create passkey",
+    "used": "last used {time}",
+    "created": "created {time}"
   }
 }

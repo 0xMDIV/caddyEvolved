@@ -27,6 +27,12 @@ Container: im Log). Router, DNS und Übernahme bestehender Seiten:
 | **Sensible Dateien** | `.env`, `.git`, Schlüssel, Datenbank-Dumps, Backups, `docker-compose.yml` und Ähnliches sind bei jeder Site **immer gesperrt** (404), bevor die Anfrage den Dienst erreicht – nicht abschaltbar, eigene Muster ergänzbar. |
 | **Firewall** | Für alle Sites: Whitelist und Blacklist (IPs und Bereiche), 11 öffentliche Sperrlisten (Spamhaus, FireHOL, blocklist.de, CINS, IPsum, Tor-Exits …) nach Strenge sortiert plus eigene Listen per URL mit Test, Länder und Netzbetreiber (ASN) mit kostenlosen DB-IP-Geodaten ohne Account. Blockierte Anfragen mit Grund, WAF-Treffer mit Regel-ID – sperren, freigeben oder Regel ausschalten per Klick. **Auto-Bann:** Fallen-Pfade (z. B. `/phpmyadmin*`) und Zugriffe auf `.env` & Co. sperren sofort, zu viele Abweisungen oder 404-Scans ebenso; Sperrdauer mit Eskalation bis dauerhaft, IPv6 als /64. |
 | **Sprachen** | Oberfläche, Kommandozeile und Benachrichtigungen auf Deutsch und Englisch. Weitere Sprachen: [docs/translating.md](docs/translating.md). |
+| **Anmeldung** | Zweiter Faktor mit jeder Authenticator-App (Authy, Google Authenticator, Bitwarden, Vaultwarden …) per QR-Code, **Passkeys** (Bitwarden, Vaultwarden, Fingerabdruck, Sicherheitsschlüssel), eigenes Zertifikat und eigener Hostname für die WebUI. Handy verloren: `caddyevolved passwd --reset-2fa`. Passkeys brauchen einen Hostnamen mit gültigem Zertifikat. |
+| **Empfohlene Konfigurationen** | Presets und App-Vorlagen (Vaultwarden, Immich, Nextcloud, Home Assistant …) mit Vorschau und Rückgängig, WAF-Profile je App, Sicherheitsbewertung pro Site mit Korrektur per Klick. |
+| **Betrieb** | Backend-Überwachung, Verfügbarkeit und Statusseite, Wartungsmodus, eigene Fehlerseiten, Zeitfenster, Testadresse für Änderungen, Änderungsverlauf mit Zurücksetzen, Gast-Links mit Ablauf, Login-Portal (Authelia, authentik, tinyauth). |
+| **Cloudflare** | Herkunft nur über Cloudflare (Authenticated Origin Pulls, Edge-Zwang), Prüfung von Cloudflare Access, Sperren an Cloudflare spiegeln, Cache leeren. |
+| **Maintenance Agent** | KI, die nach Zeitplan oder bei Ereignissen prüft: nur beobachten, vorschlagen oder in Grenzen selbst handeln – mit Budget, Not-Aus und Zurückrollen. Schutz abschalten bleibt immer ein Vorschlag. Dazu Angriffserkennung mit befristeten Sperren, auch ohne KI. |
+| **Anbindungen** | Alarme per ntfy, Webhook und Push auf das Handy (WebUI als App), Prometheus/Grafana/Loki, Home Assistant (MQTT), signierte Webhooks, Docker-Container als Site-Vorschlag, mehrere caddyEvolved-Server in einer Oberfläche. |
 | **Access Lists** | IPs erlauben/sperren, Länder, Benutzer mit Passwort – pro Site. |
 | **Schutz** | WAF (Coraza + OWASP Core Rule Set) mit allen CRS-Optionen: Paranoia-Level, Schwellwerte, erlaubte Methoden und Content-Types, Body-Limit, Regelgruppen, Ausnahmen pro Regel und Pfad, eigene SecLang-Regeln. CrowdSec-Bouncer mit AppSec, Bot-Abwehr mit allen Reaktionen und Netzen, Rate Limit mit eigenen Grenzen pro Pfad. |
 | **Netzwerk** | Echte Besucher-IPs hinter Cloudflare, Fastly, Bunny CDN, AWS CloudFront (zum Anhaken, Adresslisten bleiben aktuell) oder eigenen Proxys (ein CDN gleichzeitig, `trusted_proxies_strict`), DynDNS für Anschlüsse ohne feste IP, Sites nur im Tailnet (Tailscale), Brotli, HTTP-Cache (Souin), WebDAV als Site-Art. |
@@ -35,7 +41,7 @@ Container: im Log). Router, DNS und Übernahme bestehender Seiten:
 | **Toolbox** | Netzwerk-Werkzeuge vom Server aus: CIDR-Rechner und IP-Bereich → CIDR, Ping, Traceroute, Port-Scan, IP-Scan des LANs (Name, MAC), mDNS-Browser, DNS-Abfrage. |
 | **Logs** | Zugriffe aller Sites mit Filtern (Zeitraum, Site, Status, IP, Pfad, User-Agent, Dauer, Freitext) und Markierungen für Torrent, KI-Crawler, Bots, Scanner, Geblockte und Fehler; liest auch rotierte, komprimierte Dateien. Rotation einstellbar. Neben jeder IP Land und Netzbetreiber (DB-IP, ohne externen Dienst), Kopieren und „IP prüfen“ (Lookup-Seite einstellbar). Tokens in URLs und API-Key-Header stehen nur gekürzt im Log. |
 | **Audit Log** | Wer hat wann was geändert – per Login, API-Token oder KI. |
-| **Backup** | Sites, Access Lists, Einstellungen, Zugangsdaten und optional Zertifikate – verschlüsselt mit Passwort, täglich automatisch, Wiederherstellung mit Vorschau und Rollback. |
+| **Backup** | Sites, Access Lists, Einstellungen, Zugangsdaten und optional Zertifikate – verschlüsselt mit Passwort, täglich automatisch, auf Wunsch auch auf S3, SFTP, NAS oder Git, Wiederherstellung mit Vorschau und Rollback. |
 | **Import** | aus Caddyfile, Zoraxy, Traefik (inkl. docker-compose-Labels) und Nginx Proxy Manager, mit Vorschau. |
 | **Diagnose & Update** | `caddyevolved doctor` prüft Ports, Firewall, Weiterleitung, DNS und Zertifikate mit Lösungshinweisen; Selbst-Update per Knopf oder `caddyevolved update` (im Container: neues Image). |
 | **API und KI** | REST-API mit Tokens (lesen/schreiben) und eingebauter **MCP-Server**: Claude & Co. können Sites anlegen, Logs lesen und Builds starten. **KI-Chat** direkt in der WebUI (Claude oder jeder OpenAI-kompatible Anbieter wie OpenRouter, Requesty, Ollama): eigene Seite und Chat-Knopf auf jeder Seite; die KI fragt vor jeder Änderung, ausgeführt wird nur, was du freigibst. Alles landet im nicht löschbaren **KI-Protokoll** mit Prüfsummen-Kette. |
@@ -180,7 +186,7 @@ unraid/               Unraid-Vorlage und Symbol
 - [ ] Zugangsdaten verschlüsselt ablegen (`systemd-creds`)
 - [ ] Caddyfile-Revisionsverlauf
 - [ ] Zertifikate manuell erneuern und hochladen
-- [ ] Mehrbenutzer, 2FA
+- [ ] Mehrbenutzer
 - [ ] `caddyevolved uninstall`
 
 ## Lizenz

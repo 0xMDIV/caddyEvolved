@@ -20,15 +20,16 @@ func (s *Server) handleTOTPSetup(w http.ResponseWriter, r *http.Request) {
 	if !tokenAdmin(w, r) {
 		return
 	}
+	// With 2FA on this replaces the second factor, so it needs the old one.
 	var in struct {
 		Password string `json:"password"`
+		Code     string `json:"code"`
 	}
 	if err := decode(r, &in); err != nil {
 		writeErr(w, http.StatusBadRequest, "bad_request", errText(err))
 		return
 	}
-	if !s.Auth.Check(in.Password) {
-		writeErr(w, http.StatusForbidden, "bad_password", "Passwort falsch")
+	if !s.reauth(w, r, in.Password, in.Code) {
 		return
 	}
 	host, _ := os.Hostname()
@@ -37,7 +38,13 @@ func (s *Server) handleTOTPSetup(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err, 0)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"secret": secret, "uri": uri})
+	code, err := qrCode(uri)
+	if err != nil {
+		s.fail(w, r, err, 0)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, map[string]any{"secret": secret, "uri": uri, "qr": code})
 }
 
 func (s *Server) handleTOTPConfirm(w http.ResponseWriter, r *http.Request) {
@@ -76,12 +83,7 @@ func (s *Server) handleTOTPDisable(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "bad_request", errText(err))
 		return
 	}
-	if !s.Auth.Check(in.Password) {
-		writeErr(w, http.StatusForbidden, "bad_password", "Passwort falsch")
-		return
-	}
-	if err := s.Auth.CheckSecond(in.Code); err != nil {
-		writeErr(w, http.StatusForbidden, "bad_code", errText(err))
+	if !s.reauth(w, r, in.Password, in.Code) {
 		return
 	}
 	if err := s.Auth.DisableTOTP(); err != nil {

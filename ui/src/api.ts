@@ -109,6 +109,8 @@ export interface VersionInfo {
   setup: boolean;
   /** Two-factor login is on: the login asks for a code. */
   totp?: boolean;
+  /** A passkey exists for the address the browser is on. */
+  passkeys?: boolean;
   serverTime: string;
   languages?: string[];
   defaultLanguage?: string;

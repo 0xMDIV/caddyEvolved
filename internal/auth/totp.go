@@ -156,17 +156,6 @@ func (s *Store) checkSecondLocked(code string, now time.Time) error {
 	return ErrTOTPWrong
 }
 
-// CheckSecond verifies a code outside the login (disabling 2FA).
-func (s *Store) CheckSecond(code string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	err := s.checkSecondLocked(code, time.Now())
-	if err == nil {
-		s.saveLocked()
-	}
-	return err
-}
-
 // RecoveryLeft counts the unused recovery codes.
 func (s *Store) RecoveryLeft() int {
 	s.mu.Lock()

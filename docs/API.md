@@ -11,8 +11,11 @@ Alle Routen unter `/api`. Antworten sind JSON. Fehler haben immer die Form
 
 | Route | Zweck |
 |---|---|
-| `GET /api/version` | öffentlich: `{name, version, commit, api, setup, serverTime}` |
-| `POST /api/login` `{password, keepMeLoggedIn}` | `{expires, sessionId}` + Cookie |
+| `GET /api/version` | öffentlich: `{name, version, commit, api, setup, totp, passkeys, serverTime}` (`passkeys`: für den aufgerufenen Hostnamen gibt es einen) |
+| `POST /api/login` `{password, code?, keepMeLoggedIn}` | `{expires, sessionId}` + Cookie; `code` bei eingeschaltetem zweitem Faktor (App oder Wiederherstellungs-Code) |
+| `POST /api/login/passkey/begin` → `{id, options}`, `POST …/finish` `{id, answer, keepMeLoggedIn}` | Anmelden mit Passkey (WebAuthn) |
+| `GET /api/auth/totp`, `POST …/setup` `{password, code?}` → `{secret, uri, qr}`, `POST …/confirm` `{code}`, `POST …/disable` `{password, code}` | Zweiter Faktor; ist er an, braucht auch `setup` einen gültigen Code |
+| `GET /api/auth/passkeys`, `POST …/begin` `{password, code?}`, `POST …/finish` `{id, name, answer}`, `POST …/{id}/remove` `{password, code?}` | Passkeys verwalten; nur im Browser |
 | `POST /api/logout` | |
 | `GET /api/session` | `{sessionId, remote, sessions[]}` |
 | `POST /api/password` `{current, new}` | |

@@ -265,6 +265,8 @@ func (s *Server) routes() *http.ServeMux {
 
 	m.HandleFunc("GET /api/version", s.handleVersion)
 	m.HandleFunc("POST /api/login", s.handleLogin)
+	m.HandleFunc("POST /api/login/passkey/begin", s.handlePasskeyLoginBegin)
+	m.HandleFunc("POST /api/login/passkey/finish", s.handlePasskeyLoginFinish)
 
 	m.HandleFunc("GET /api/status", s.auth(s.handleStatus))
 	m.HandleFunc("GET /api/state", s.auth(s.handleState))
@@ -361,6 +363,10 @@ func (s *Server) routes() *http.ServeMux {
 	m.HandleFunc("POST /api/logout", s.auth(s.handleLogout))
 	m.HandleFunc("GET /api/session", s.auth(s.handleSession))
 	m.HandleFunc("POST /api/password", s.auth(s.handleChangePassword))
+	m.HandleFunc("GET /api/auth/passkeys", s.auth(s.browserOnly(s.handlePasskeys)))
+	m.HandleFunc("POST /api/auth/passkeys/begin", s.auth(s.browserOnly(s.handlePasskeyBegin)))
+	m.HandleFunc("POST /api/auth/passkeys/finish", s.auth(s.browserOnly(s.handlePasskeyFinish)))
+	m.HandleFunc("POST /api/auth/passkeys/{id}/remove", s.auth(s.browserOnly(s.handlePasskeyRemove)))
 	m.HandleFunc("GET /api/auth/totp", s.auth(s.handleTOTPGet))
 	m.HandleFunc("GET /api/webui", s.auth(s.handleWebUIGet))
 	m.HandleFunc("PUT /api/webui/bind", s.auth(s.handleWebUIBind))
