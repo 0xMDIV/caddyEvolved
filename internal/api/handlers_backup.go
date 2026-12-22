@@ -171,7 +171,12 @@ func (s *Server) handleRestorePreview(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "bad_backup", errText(err))
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"manifest": m, "files": names})
+	changes, err := backup.Changes(s.Paths, data, pass)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, "bad_backup", errText(err))
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"manifest": m, "files": names, "changes": changes})
 }
 
 // handleRestore replaces the configuration with an archive. A safety backup

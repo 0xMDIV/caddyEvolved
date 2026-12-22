@@ -13,6 +13,7 @@ import (
 	"crypto/pbkdf2"
 	"crypto/rand"
 	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -55,6 +56,8 @@ type Manifest struct {
 	Certs     bool      `json:"certs"`
 	Encrypted bool      `json:"encrypted"`
 	Reason    string    `json:"reason,omitempty"`
+	// Digest identifies the content: same files, same digest.
+	Digest string `json:"digest,omitempty"`
 }
 
 // Options select what goes into an archive.
@@ -76,6 +79,7 @@ func Create(paths config.Paths, w io.Writer, o Options) (Manifest, error) {
 	var payload bytes.Buffer
 	gz := gzip.NewWriter(&payload)
 	tw := tar.NewWriter(gz)
+	sum := sha256.New()
 
 	add := func(prefix, root string, skip func(rel string) bool) error {
 		return filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
@@ -114,6 +118,8 @@ func Create(paths config.Paths, w io.Writer, o Options) (Manifest, error) {
 			if _, err := tw.Write(data); err != nil {
 				return err
 			}
+			fmt.Fprintf(sum, "%s %d\n", hdr.Name, len(data))
+			sum.Write(data)
 			m.Files++
 			m.Bytes += int64(len(data))
 			if prefix == prefixEtc && (rel == "env" || rel == "auth.json" || rel == "ai.json" || rel == "cloudflare.json") {
@@ -142,6 +148,7 @@ func Create(paths config.Paths, w io.Writer, o Options) (Manifest, error) {
 		}
 	}
 	m.Sites = countSites(paths.SitesFile)
+	m.Digest = hex.EncodeToString(sum.Sum(nil))
 
 	mdata, _ := json.MarshalIndent(m, "", "  ")
 	if err := tw.WriteHeader(&tar.Header{Name: manifestName, Mode: 0o600, Size: int64(len(mdata)), ModTime: m.CreatedAt, Typeflag: tar.TypeReg}); err != nil {

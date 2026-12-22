@@ -716,6 +716,10 @@
     "vuln": {
       "title": "Vulnerability in Caddy",
       "text": "A new build contains code with a known vulnerability."
+    },
+    "backup": {
+      "title": "Off-site backup",
+      "text": "A copy to S3, SFTP, NAS or Git failed."
     }
   },
   "domains": {
@@ -850,5 +854,62 @@
     "confirmDiscard": "Discard?",
     "outdated": "The site was changed since the test. Apply anyway? Those changes will be lost.",
     "edit": "Keep editing"
+  },
+  "offsite": {
+    "title": "Copies in other places",
+    "hint": "Regularly stores encrypted backups in S3 storage, via SFTP, in a mounted folder or in a Git repository.",
+    "passphrase": "Password for the copies",
+    "passphraseHint": "At least 12 characters. Keep it somewhere other than this server: without the password the copies are useless.",
+    "kept": "unchanged",
+    "name": "Name of this instance",
+    "nameHint": "Part of the file name. Several servers in the same place need different names.",
+    "hours": "Every … hours",
+    "certs": "Include certificates",
+    "add": "Add target",
+    "id": "Label",
+    "kind": "Type",
+    "kinds": {
+      "s3": "S3 storage",
+      "sftp": "SFTP",
+      "folder": "Folder (NAS)",
+      "git": "Git repository"
+    },
+    "s3Url": "Address",
+    "bucket": "Bucket",
+    "region": "Region",
+    "accessKey": "Access key",
+    "secretKey": "Secret key",
+    "host": "Server",
+    "user": "User",
+    "password": "Password (empty = key)",
+    "token": "Token or password",
+    "path": "Folder",
+    "folderHint": "The folder must already be mounted, in Docker as a volume. If it goes missing later, nothing is written to the local disk.",
+    "gitUrl": "Repository (https)",
+    "branch": "Branch",
+    "gitHint": "The Caddy files are readable in the folder caddy, without passwords and keys. Everything else is encrypted in config.cevbak. Use a private repository.",
+    "keep": "Keep",
+    "keepHint": "newest copies of this instance",
+    "key": "Add this line to ~/.ssh/authorized_keys on the SFTP server:",
+    "test": "Check connection",
+    "testOk": "Writing, reading and deleting works",
+    "trust": "Fingerprint matches, trust it",
+    "fingerprint": "Server fingerprint: {fp}",
+    "save": "Save",
+    "saved": "Saved",
+    "run": "Copy now",
+    "ran": "All copies created",
+    "last": "Last copy: {time}",
+    "never": "No copy yet",
+    "show": "Show copies",
+    "none": "No copies found",
+    "fetch": "Fetch",
+    "fetched": "Now listed with the stored backups, where you can restore it"
+  },
+  "restore": {
+    "changes": "{count, plural, =0 {No differences from the current state} one {# file would change} other {# files would change}}",
+    "added": "new",
+    "changed": "changed",
+    "removed": "removed"
   }
 }

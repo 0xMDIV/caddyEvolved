@@ -485,3 +485,15 @@ Jede gespeicherte Version einer Site und der globalen Optionen (je 100) liegt un
 | `GET /api/history/deleted` | gelöschte Sites, die sich über `restore` zurückholen lassen |
 
 MCP: `get_history`, `restore_version`.
+
+## Externe Kopien der Backups
+
+Nur für angemeldete Admins, nicht für API-Tokens. `GET/PUT /api/backups/offsite` → `{name, hours, certs, passphrase, targets: [{id, kind, keep, url,
+path, bucket, region, branch, user, secret, hostKey}]}`; `kind` ist `s3`, `sftp`, `folder` oder `git`. Geheimnisse kommen nie zurück
+(`hasPassphrase`, `hasSecret`), leer gelassen bleiben sie erhalten, solange die Adresse gleich bleibt.
+
+- `POST …/offsite/test` mit `{target}` prüft das Ziel; bei SFTP kommt der unbekannte Schlüssel als `{hostKey, fingerprint}` zurück.
+- `POST …/offsite/run` kopiert sofort an alle Ziele.
+- `GET …/offsite/{id}/files`, `POST …/offsite/{id}/fetch` mit `{name}` holt eine Kopie zu den gespeicherten Backups.
+
+`POST /api/restore/preview` nennt unter `changes` jede Datei, die sich ändern würde, bei Caddy-Dateien mit Diff.

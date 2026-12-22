@@ -41,10 +41,11 @@ const (
 	AlarmAttack   = "attack"   // attack detector: start and end (F7)
 
 	AlarmVuln        = "vuln"         // vulnerable code in a new caddy build (H7)
+	AlarmBackup      = "backup"       // a copy of the backup elsewhere failed (I7)
 	AlarmForeignCert = "foreign-cert" // certificate this caddy did not request (H2)
 )
 
-var alarmKinds = []string{AlarmReload, AlarmBackend, AlarmCert, AlarmLists, AlarmCrowdSec, AlarmSpike, AlarmErrors, AlarmDisk, AlarmAgent, AlarmAttack, AlarmForeignCert, AlarmVuln}
+var alarmKinds = []string{AlarmReload, AlarmBackend, AlarmCert, AlarmLists, AlarmCrowdSec, AlarmSpike, AlarmErrors, AlarmDisk, AlarmAgent, AlarmAttack, AlarmForeignCert, AlarmVuln, AlarmBackup}
 
 // AlarmTarget is where alarms go. The token stays on the server: reads
 // only say whether one is set.

@@ -82,6 +82,7 @@ type Server struct {
 	hass      hassState
 	uptime    *uptime.Store
 	guestOnce sync.Once
+	offsiteMu sync.Mutex
 	// ctMu guards the CT watch files; ctURL and dnsServers are for tests.
 	ctMu       sync.Mutex
 	ctURL      string
@@ -462,6 +463,12 @@ func (s *Server) routes() *http.ServeMux {
 	m.HandleFunc("GET /api/backups", s.auth(s.handleBackupList))
 	m.HandleFunc("POST /api/backups", s.auth(s.handleBackupCreate))
 	m.HandleFunc("PUT /api/backups/settings", s.auth(s.handleBackupSettings))
+	m.HandleFunc("GET /api/backups/offsite", s.auth(s.handleOffsite))
+	m.HandleFunc("PUT /api/backups/offsite", s.auth(s.handleOffsiteSave))
+	m.HandleFunc("POST /api/backups/offsite/test", s.auth(s.handleOffsiteTest))
+	m.HandleFunc("POST /api/backups/offsite/run", s.auth(s.handleOffsiteRun))
+	m.HandleFunc("GET /api/backups/offsite/{id}/files", s.auth(s.handleOffsiteFiles))
+	m.HandleFunc("POST /api/backups/offsite/{id}/fetch", s.auth(s.handleOffsiteFetch))
 	m.HandleFunc("GET /api/backups/{name}", s.auth(s.handleBackupDownload))
 	m.HandleFunc("DELETE /api/backups/{name}", s.auth(s.handleBackupDelete))
 	m.HandleFunc("POST /api/restore/preview", s.auth(s.handleRestorePreview))
