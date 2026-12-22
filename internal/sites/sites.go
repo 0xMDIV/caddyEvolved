@@ -79,6 +79,19 @@ type Site struct {
 	// MaxBodyMB caps request bodies for the whole site (413), independent
 	// of the WAF; 0 means no limit.
 	MaxBodyMB int `json:"maxBodyMb,omitempty"`
+	// GuardOpenPaths are path prefixes below which the built-in file guard
+	// (dot files, *.sql, *.log …) does not apply – for sync/WebDAV paths
+	// where users store such files themselves (Nextcloud). Opt-in, never
+	// the whole site; the operator's own patterns still apply.
+	GuardOpenPaths []string `json:"guardOpenPaths,omitempty"`
+	// EdgeOnly accepts only connections from the edge (D10); nil follows
+	// the global setting, enabled=false switches it off for this site.
+	EdgeOnly *EdgeOnly `json:"edgeOnly,omitempty"`
+	// ClientAuth requires a client certificate in the TLS handshake
+	// (Cloudflare Authenticated Origin Pulls, D18); nil = off.
+	ClientAuth *ClientAuth `json:"clientAuth,omitempty"`
+	// CFAccess requires a valid Cloudflare Access JWT (D18); nil = off.
+	CFAccess *CFAccess `json:"cfAccess,omitempty"`
 	// Tailnet serves the site on the tailnet only, as this node name.
 	Tailnet string `json:"tailnet,omitempty"`
 	// Cloudflare creates missing DNS records for the domains on save.

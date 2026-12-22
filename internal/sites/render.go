@@ -25,6 +25,9 @@ func (s *Site) Normalize() {
 	}
 	s.LBPolicy = strings.TrimSpace(s.LBPolicy)
 	s.HealthURI = strings.TrimSpace(s.HealthURI)
+	s.GuardOpenPaths = cleanGuardOpen(s.GuardOpenPaths)
+	s.EdgeOnly.normalize()
+	s.CFAccess.normalize()
 	s.HealthInterval, s.HealthTimeout, s.FailDuration = strings.TrimSpace(s.HealthInterval), strings.TrimSpace(s.HealthTimeout), strings.TrimSpace(s.FailDuration)
 	s.RedirectTo = strings.TrimSpace(s.RedirectTo)
 	s.Root = strings.TrimSpace(s.Root)
@@ -73,6 +76,10 @@ func (s Site) Validate() error {
 	if s.MaxBodyMB < 0 || s.MaxBodyMB > 102400 {
 		problems = append(problems, "Body-Limit: 0 (keins) bis 102400 MB")
 	}
+	problems = append(problems, validGuardOpen(s.GuardOpenPaths)...)
+	problems = append(problems, s.EdgeOnly.validate()...)
+	problems = append(problems, s.ClientAuth.validate(s.TLS)...)
+	problems = append(problems, s.CFAccess.validate()...)
 	switch s.SecurityHeaders {
 	case HeadersOff, HeadersStandard, HeadersStrict:
 	default:
@@ -166,6 +173,9 @@ type Options struct {
 	// GuardExtra are the operator's own path patterns refused on every site,
 	// on top of the built-in rules (guard.go).
 	GuardExtra []string
+	// CFAccessVerify is caddyEvolved's own base URL caddy asks about
+	// Cloudflare Access tokens (forward_auth), e.g. https://127.0.0.1:8484.
+	CFAccessVerify string
 	// Global are the host-wide options (global.go); Caps says which optional
 	// modules the running caddy has, so nothing unknown gets rendered.
 	Global Global
@@ -270,14 +280,19 @@ func RenderWith(s Site, acl *AccessList, opt Options) string {
 		fmt.Fprintf(&b, "\tbind tailscale/%s\n", s.Tailnet)
 	}
 
+	var tls string
 	switch s.TLS {
 	case TLSInternal:
-		b.WriteString("\ttls internal\n")
+		tls = "\ttls internal\n"
 	case TLSDNS:
 		if e, ok := plugins.ByID(s.DNSProvider); ok {
-			b.WriteString(plugins.DNSTLSBlock(e))
+			tls = plugins.DNSTLSBlock(e)
 		}
 	}
+	if s.ClientAuth != nil && s.TLS != TLSOff {
+		tls = withClientAuth(tls, s.ClientAuth)
+	}
+	b.WriteString(tls)
 	if s.Compress && s.Mode != ModeRedirect {
 		if opt.Caps.Brotli {
 			b.WriteString("\tencode zstd br gzip\n")
@@ -296,7 +311,9 @@ func RenderWith(s Site, acl *AccessList, opt Options) string {
 		b.WriteString(renderLog(opt.AccessLog, opt.Roll))
 	}
 
-	b.WriteString(renderGuard(opt.GuardExtra))
+	b.WriteString(renderEdgeOnly(s, opt))
+	b.WriteString(renderGuardOpen(opt.GuardExtra, s.GuardOpenPaths))
+	b.WriteString(renderCFAccess(s, opt))
 	if s.Cache && opt.cacheOn() && (s.Mode == ModeProxy || s.Mode == ModeStatic) {
 		b.WriteString("\tcache\n")
 	}

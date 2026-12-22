@@ -24,6 +24,7 @@ import (
 	"caddyevolved/internal/autoban"
 	"caddyevolved/internal/builder"
 	"caddyevolved/internal/caddyctl"
+	"caddyevolved/internal/cfaccess"
 	"caddyevolved/internal/cmdx"
 	"caddyevolved/internal/config"
 	"caddyevolved/internal/daystats"
@@ -73,6 +74,8 @@ type Server struct {
 	// loki buffers access log entries for Loki (D14, optional).
 	loki   lokiPusher
 	lokiOn atomic.Bool
+	// cfAccess verifies Cloudflare Access tokens for forward_auth (D18).
+	cfAccess *cfaccess.Verifier
 
 	aiProvider func(ai.Config) (ai.Provider, error) // tests swap the model
 	// Tests point Cloudflare at a fake and skip the public IP lookup.
@@ -98,6 +101,9 @@ type Server struct {
 func New(s *Server) *Server {
 	if s.Backends == nil {
 		s.Backends = newBackendWatch()
+	}
+	if s.cfAccess == nil {
+		s.cfAccess = cfaccess.New()
 	}
 	if s.alarm == nil {
 		s.alarm = s.raiseAlarm
@@ -253,6 +259,13 @@ func (s *Server) routes() *http.ServeMux {
 	m.HandleFunc("POST /api/firewall/refresh", s.auth(s.handleFirewallRefresh))
 	m.HandleFunc("GET /api/crowdsec/status", s.auth(s.handleCrowdSecStatus))
 	m.HandleFunc("GET /api/backends", s.auth(s.handleBackends))
+	m.HandleFunc("GET /api/cloudflare/status", s.auth(s.handleCloudflareStatus))
+	m.HandleFunc("GET /api/cloudflare/mirror", s.auth(s.handleCFMirrorGet))
+	m.HandleFunc("PUT /api/cloudflare/mirror", s.auth(s.handleCFMirrorSave))
+	m.HandleFunc("POST /api/cloudflare/mirror/sync", s.auth(s.handleCFMirrorSync))
+	// No login: caddy asks per request; the handler only answers loopback.
+	m.HandleFunc("GET /api/cf-access/verify", s.handleCFAccessVerify)
+	m.HandleFunc("POST /api/sites/{id}/cloudflare/purge", s.auth(s.handleCloudflarePurge))
 	m.HandleFunc("GET /metrics", s.auth(s.handleMetrics))
 	m.HandleFunc("GET /api/observability", s.auth(s.handleObservabilityGet))
 	m.HandleFunc("PUT /api/observability", s.auth(s.handleObservabilitySave))

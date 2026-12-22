@@ -97,12 +97,25 @@ func ValidGuardPattern(p string) error {
 
 // renderGuard emits the matchers and the handle block that refuses them.
 // A 404 tells a scanner nothing about whether the file exists.
-func renderGuard(extra []string) string {
+func renderGuard(extra []string) string { return renderGuardOpen(extra, nil) }
+
+// renderGuardOpen is renderGuard with the built-in rules lifted below the
+// open path prefixes (Site.GuardOpenPaths).
+func renderGuardOpen(extra, open []string) string {
 	var b strings.Builder
 	b.WriteString("\t# Schutz: Dateien mit Zugangsdaten sind über den Proxy nie erreichbar (caddyEvolved, nicht abschaltbar)\n")
-	fmt.Fprintf(&b, "\t@cev_hidden {\n\t\tpath %s /*\n\t\tpath_regexp %s\n\t\tnot path_regexp %s\n\t}\n", guardPad, guardDotSegment, guardWellKnown)
+	notOpen := ""
+	if len(open) > 0 {
+		var pats []string
+		for _, p := range open {
+			pats = append(pats, p, p+"/*")
+		}
+		b.WriteString("\t# Ausnahme (Site-Option „Dateischutz für Sync-/WebDAV-Pfade aus“): " + strings.Join(open, ", ") + "\n")
+		notOpen = "\t\tnot path " + strings.Join(pats, " ") + "\n"
+	}
+	fmt.Fprintf(&b, "\t@cev_hidden {\n\t\tpath %s /*\n\t\tpath_regexp %s\n\t\tnot path_regexp %s\n%s\t}\n", guardPad, guardDotSegment, guardWellKnown, notOpen)
 	fmt.Fprintf(&b, "\thandle @cev_hidden {\n\t\tlog_append cev_block protected-path\n\t\trespond 404\n\t}\n")
-	fmt.Fprintf(&b, "\t@cev_secret {\n\t\tpath %s /*\n\t\tpath_regexp %s\n\t}\n", guardPad, guardFiles)
+	fmt.Fprintf(&b, "\t@cev_secret {\n\t\tpath %s /*\n\t\tpath_regexp %s\n%s\t}\n", guardPad, guardFiles, notOpen)
 	fmt.Fprintf(&b, "\thandle @cev_secret {\n\t\tlog_append cev_block protected-path\n\t\trespond 404\n\t}\n")
 	if len(extra) > 0 {
 		fmt.Fprintf(&b, "\t@cev_custom {\n\t\tpath %s %s\n\t}\n", guardPad, strings.Join(extra, " "))
@@ -143,4 +156,54 @@ func matchCaddyPath(pat, p string) bool {
 		return ok
 	}
 	return pat == p
+}
+
+// NextcloudGuardOpen are the Nextcloud sync paths (WebDAV) users store
+// arbitrary files under; access needs a Nextcloud login.
+var NextcloudGuardOpen = []string{"/remote.php/dav", "/remote.php/webdav", "/public.php/webdav"}
+
+var reGuardOpen = regexp.MustCompile(`^(/[A-Za-z0-9._~-]+){2,8}$`)
+
+func cleanGuardOpen(list []string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, p := range list {
+		p = strings.TrimRight(strings.TrimSuffix(strings.TrimSpace(p), "/*"), "/")
+		if p != "" && !seen[p] {
+			seen[p] = true
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// validGuardOpen: plain prefixes with at least two segments, so neither
+// the whole site nor a top folder can be opened by mistake.
+func validGuardOpen(list []string) []string {
+	var problems []string
+	if len(list) > 10 {
+		problems = append(problems, "Dateischutz-Ausnahmen: höchstens 10 Pfade")
+	}
+	for _, p := range list {
+		if !reGuardOpen.MatchString(p) || strings.Contains(p, "/.") {
+			problems = append(problems, fmt.Sprintf("Dateischutz-Ausnahme %q: Pfad mit mindestens zwei Teilen wie /remote.php/dav, ohne * und ohne Punkt-Ordner", p))
+		}
+	}
+	return problems
+}
+
+// GuardBlocksSite is GuardBlocks for a site with open paths.
+func GuardBlocksSite(p string, extra, open []string) bool {
+	c := cleanURLPath(p)
+	for _, o := range open {
+		if c == o || strings.HasPrefix(c, o+"/") {
+			for _, pat := range extra {
+				if matchCaddyPath(strings.ToLower(pat), strings.ToLower(c)) {
+					return true
+				}
+			}
+			return false
+		}
+	}
+	return GuardBlocks(p, extra)
 }

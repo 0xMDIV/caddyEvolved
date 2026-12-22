@@ -25,6 +25,8 @@ export const BLOCK_REASON: Record<string, string> = {
   "scanner-user-agent": "Firewall: Scanner-Programm (User-Agent)",
   crowdsec: "CrowdSec: bekannter Angreifer",
   "ai-crawler-user-agent": "Firewall: KI-/SEO-Crawler (User-Agent)",
+  "edge-only": "Nur über Edge: direkte Verbindung getrennt",
+  "cf-access": "Cloudflare Access: nicht eingerichtet (AOP/Nur über Edge fehlt)",
 };
 
 /** Auto-ban reasons that are not also block reasons. */
@@ -171,7 +173,7 @@ export default function FirewallPage() {
                         <td className="nowrap">{fmtTime(b.ts)}</td>
                         <td>{BLOCK_REASON[b.block] ?? b.block}</td>
                         <td>
-                          <IPCell ip={b.ip} geo={log.data?.ipGeo?.[b.ip]} />
+                          <IPCell ip={b.ip} geo={log.data?.ipGeo?.[b.ip]} cdnCountry={b.countrySource === "cdn-header" ? b.country : undefined} />
                         </td>
                         <td className="mono" title={b.agent}>
                           {b.method} {b.host}

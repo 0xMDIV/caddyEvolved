@@ -345,3 +345,77 @@ func (c *Client) ensureOne(ctx context.Context, zones []Zone, name, target strin
 	r.Action, r.Type, r.Content, r.Proxied = "created", rec.Type, rec.Content, created.Proxied
 	return r
 }
+
+// PurgeHosts empties Cloudflare's cache for whole hostnames (all plans,
+// at most 100 per request).
+func (c *Client) PurgeHosts(ctx context.Context, zoneID string, hosts []string) error {
+	if len(hosts) > 100 {
+		hosts = hosts[:100]
+	}
+	_, err := c.do(ctx, http.MethodPost, "/zones/"+zoneID+"/purge_cache", map[string]any{"hosts": hosts}, nil)
+	return err
+}
+
+// ZoneSetting reads one zone setting's value, e.g. "tls_client_auth"
+// (Authenticated Origin Pulls on/off). Needs "Zone Settings: Read".
+func (c *Client) ZoneSetting(ctx context.Context, zoneID, name string) (string, error) {
+	var out struct {
+		Value any `json:"value"`
+	}
+	if _, err := c.do(ctx, http.MethodGet, "/zones/"+zoneID+"/settings/"+name, nil, &out); err != nil {
+		return "", err
+	}
+	return fmt.Sprint(out.Value), nil
+}
+
+// Account is a Cloudflare account the token can see.
+type Account struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// Accounts lists the token's accounts.
+func (c *Client) Accounts(ctx context.Context) ([]Account, error) {
+	var out []Account
+	_, err := c.do(ctx, http.MethodGet, "/accounts?per_page=50", nil, &out)
+	return out, err
+}
+
+// IPList is a custom list (WAF → Tools → Lists).
+type IPList struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Kind     string `json:"kind"`
+	NumItems int    `json:"num_items"`
+}
+
+// EnsureIPList finds the IP list by name or creates it.
+func (c *Client) EnsureIPList(ctx context.Context, account, name string) (IPList, error) {
+	var lists []IPList
+	if _, err := c.do(ctx, http.MethodGet, "/accounts/"+account+"/rules/lists", nil, &lists); err != nil {
+		return IPList{}, err
+	}
+	for _, l := range lists {
+		if l.Name == name {
+			if l.Kind != "ip" {
+				return IPList{}, fmt.Errorf("Liste %s ist keine IP-Liste", name)
+			}
+			return l, nil
+		}
+	}
+	var created IPList
+	_, err := c.do(ctx, http.MethodPost, "/accounts/"+account+"/rules/lists",
+		map[string]any{"kind": "ip", "name": name, "description": "Gesperrte Adressen aus caddyEvolved (wird überschrieben)"}, &created)
+	return created, err
+}
+
+// ReplaceIPListItems replaces every item of the list (asynchronous at
+// Cloudflare; one bulk operation per account at a time).
+func (c *Client) ReplaceIPListItems(ctx context.Context, account, listID string, ips []string) error {
+	items := make([]map[string]string, 0, len(ips))
+	for _, ip := range ips {
+		items = append(items, map[string]string{"ip": ip})
+	}
+	_, err := c.do(ctx, http.MethodPut, "/accounts/"+account+"/rules/lists/"+listID+"/items", items, nil)
+	return err
+}

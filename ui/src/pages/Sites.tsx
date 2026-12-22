@@ -3,7 +3,8 @@ import { AccessListsResponse, api, CloudflareSettings, DnsResult, emptySite, Plu
 import { CredentialFields } from "../components/plugins";
 import { useT } from "../i18n";
 import { useGlobal } from "../components/globalcards";
-import { DefenderFields, FEATURE_PLUGINS, RateLimitFields, useCompiledPlugins, WafFields } from "../components/features";
+import { EdgeOnlyFields } from "../components/edgeonly";
+import { DefenderFields, FEATURE_PLUGINS, ListArea, RateLimitFields, useCompiledPlugins, WafFields } from "../components/features";
 import { Badge, ConfirmButton, ErrorBox, PageHead, Spinner, Switch, useAction, useLoad, useToast } from "../components/ui";
 import { formatTarget, FormSection, parseTarget, SiteHelp, Target, TargetEditor, TlsPicker, ToggleRow } from "../components/siteform";
 import { PanelTab, SitePanel } from "../components/sitecheck";
@@ -377,6 +378,7 @@ function SiteEditor({
                   label="DNS-Eintrag bei Cloudflare anlegen"
                   hint={`Beim Speichern: fehlender Eintrag wird angelegt (Ziel ${cf.data.target || "öffentliche IP"}), ein vorhandener bleibt, nur Proxy an/aus wird angepasst.`}
                 />
+                {site.cloudflare?.proxied && !isNew && <PurgeButton id={site.id} />}
                 {site.cloudflare && (
                   <ToggleRow
                     checked={site.cloudflare.proxied}
@@ -540,6 +542,106 @@ function SiteEditor({
             <span className="hint">
               Dateien wie .env, .git, Schlüssel und Datenbank-Dumps sind bei jeder Site immer gesperrt – Liste und eigene Muster unter Access Lists.
             </span>
+            {site.mode !== "raw" && (
+              <label className="field">
+                Nur über Edge erreichbar
+                <select
+                  value={site.edgeOnly == null ? "global" : site.edgeOnly.enabled ? "on" : "off"}
+                  onChange={(e) =>
+                    set(
+                      "edgeOnly",
+                      e.target.value === "global" ? null : e.target.value === "off" ? { enabled: false } : { providers: global?.global.realIp.providers ?? [], ...(site.edgeOnly ?? {}), enabled: true },
+                    )
+                  }
+                >
+                  <option value="global">wie global ({global?.global.edgeOnly?.enabled ? "an" : "aus"})</option>
+                  <option value="on">an – eigene Quellen für diese Site</option>
+                  <option value="off">aus für diese Site</option>
+                </select>
+                <span className="hint">Nur Verbindungen vom CDN, eigenen Edge-Server und LAN; direkte Aufrufe der öffentlichen IP werden getrennt.</span>
+              </label>
+            )}
+            {site.edgeOnly?.enabled && <EdgeOnlyFields v={site.edgeOnly} onChange={(v) => set("edgeOnly", v)} data={global} />}
+            {site.mode !== "raw" && site.tls !== "off" && (
+              <label className="field">
+                Client-Zertifikat verlangen (mTLS vom Edge)
+                <select
+                  value={site.clientAuth?.mode ?? ""}
+                  onChange={(e) => set("clientAuth", e.target.value ? { mode: e.target.value as "cloudflare-global" | "custom", ca: site.clientAuth?.ca } : null)}
+                >
+                  <option value="">aus</option>
+                  {(cf.data?.configured || site.clientAuth?.mode === "cloudflare-global") && <option value="cloudflare-global">Cloudflare Authenticated Origin Pulls (globales Zertifikat)</option>}
+                  <option value="custom">eigene CA (z. B. zonen-spezifisches AOP-Zertifikat oder eigener Edge)</option>
+                </select>
+                {site.clientAuth?.mode === "custom" && (
+                  <textarea className="mono" rows={4} placeholder="-----BEGIN CERTIFICATE-----" value={site.clientAuth.ca ?? ""} onChange={(e) => set("clientAuth", { mode: "custom", ca: e.target.value })} />
+                )}
+                <span className="hint">
+                  Ohne gültiges Client-Zertifikat scheitert schon der TLS-Handshake.{" "}
+                  {site.clientAuth?.mode === "cloudflare-global" &&
+                    "Zuerst in Cloudflare „Authenticated Origin Pulls“ einschalten (SSL/TLS → Origin Server), sonst ist die Site auch über Cloudflare zu. Das globale Zertifikat teilen sich alle Cloudflare-Kunden – zonen-spezifisch (eigene CA) ist sicherer."}
+                </span>
+              </label>
+            )}
+            {site.mode !== "raw" && (cf.data?.configured || site.cfAccess) && (
+              <div className="stack" style={{ gap: 6 }}>
+                <ToggleRow
+                  checked={!!site.cfAccess}
+                  onChange={(v) => set("cfAccess", v ? { team: "", aud: "" } : null)}
+                  label="Nur mit Cloudflare-Access-Anmeldung (private Site)"
+                  hint="caddyEvolved prüft bei jeder Anfrage das Access-Token (Signatur, Team, Anwendung, Ablauf). Fehlt die Cloudflare-Einrichtung, ist die Site komplett zu – auch aus dem LAN."
+                />
+                {site.cfAccess && (
+                  <div className="form-grid">
+                    <label className="field">
+                      Team-Name
+                      <input className="mono" value={site.cfAccess.team} placeholder="homelab" onChange={(e) => set("cfAccess", { ...site.cfAccess!, team: e.target.value })} />
+                      <span className="hint">aus homelab.cloudflareaccess.com</span>
+                    </label>
+                    <label className="field">
+                      AUD-Tag der Anwendung
+                      <input className="mono" value={site.cfAccess.aud} placeholder="64 Hex-Zeichen" onChange={(e) => set("cfAccess", { ...site.cfAccess!, aud: e.target.value })} />
+                      <span className="hint">Zero Trust → Access → Anwendungen → Übersicht</span>
+                    </label>
+                  </div>
+                )}
+                {site.cfAccess && !site.clientAuth && !(site.edgeOnly?.enabled || (site.edgeOnly == null && global?.global.edgeOnly?.enabled)) && (
+                  <div className="alert warn small">
+                    Braucht „Client-Zertifikat verlangen“ (AOP) oder „Nur über Edge erreichbar“ – sonst könnte jeder den Header fälschen. Bis dahin bleibt die Site gesperrt.
+                  </div>
+                )}
+              </div>
+            )}
+            {site.mode !== "raw" && site.mode !== "redirect" && (
+              <details open={(site.guardOpenPaths ?? []).length > 0}>
+                <summary>{t("site.guardOpen.label")}</summary>
+                <div className="stack" style={{ gap: 6, marginTop: 6 }}>
+                  <ListArea
+                    key={(site.guardOpenPaths ?? []).join("|")}
+                    value={site.guardOpenPaths}
+                    onChange={(v) => set("guardOpenPaths", v)}
+                    placeholder="/remote.php/dav"
+                    rows={3}
+                  />
+                  <div className="row">
+                    <button
+                      type="button"
+                      className="btn sm"
+                      onClick={() => set("guardOpenPaths", Array.from(new Set([...(site.guardOpenPaths ?? []), "/remote.php/dav", "/remote.php/webdav", "/public.php/webdav"])))}
+                    >
+                      {t("site.guardOpen.nextcloud")}
+                    </button>
+                    {(site.guardOpenPaths ?? []).length > 0 && (
+                      <Badge kind="warn">
+                        {t("site.guardOpen.warn")}
+                        {(site.guardOpenPaths ?? []).join(", ")}
+                      </Badge>
+                    )}
+                  </div>
+                  <span className="hint">{t("site.guardOpen.hint")}</span>
+                </div>
+              </details>
+            )}
             <label className="field">
               Access List
               <select value={site.accessList ?? ""} onChange={(e) => set("accessList", e.target.value)}>
@@ -635,6 +737,19 @@ function ProviderSetup({ id, onSaved }: { id: string; onSaved: () => void }) {
       <div style={{ color: "var(--text)" }}>
         <CredentialFields plugin={p} compact onSaved={() => (plugins.reload(), onSaved())} />
       </div>
+    </div>
+  );
+}
+
+/** PurgeButton empties Cloudflare's cache for the site's hostnames. */
+function PurgeButton({ id }: { id: string }) {
+  const { busy, run } = useAction();
+  return (
+    <div className="row">
+      <button type="button" className="btn sm" disabled={!!busy} onClick={() => run("purge", () => api.post(`/api/sites/${encodeURIComponent(id)}/cloudflare/purge`), "Cloudflare-Cache geleert")}>
+        {busy && <Spinner />} Cloudflare-Cache dieser Site leeren
+      </button>
+      <span className="hint">Alle Hostnamen der Site (Token braucht „Cache Purge“).</span>
     </div>
   );
 }

@@ -517,6 +517,20 @@ var mcpTools = []mcpTool{
 		Request: func(a map[string]any) (string, string, any, error) {
 			return http.MethodPost, "/api/alerts/test", map[string]any{"target": a["target"]}, nil
 		}},
+	{Name: "get_cloudflare_status", ReadOnly: true, Description: "Cloudflare overview: token works, Cloudflare ranges, per site using Cloudflare: zone, proxied, Authenticated Origin Pulls (site and zone setting), only-via-edge, and warnings (origin reachable directly, AOP mismatch).",
+		Request: func(map[string]any) (string, string, any, error) {
+			return http.MethodGet, "/api/cloudflare/status", nil, nil
+		}},
+	{Name: "purge_cloudflare_cache", Destructive: true, Description: "Empty Cloudflare's cache for all hostnames of a site (needs the token permission Cache Purge). Ask the user first.",
+		Schema: obj(map[string]any{"id": str("site id")}, "id"),
+		Request: func(a map[string]any) (string, string, any, error) {
+			id, err := needID(a)
+			return http.MethodPost, "/api/sites/" + id + "/cloudflare/purge", nil, err
+		}},
+	{Name: "sync_cloudflare_mirror", Description: "Copy the blocked addresses (auto-bans, own blocks, block lists, up to the set maximum) into the Cloudflare IP list now. Needs the mirror switched on in the Cloudflare settings.",
+		Request: func(map[string]any) (string, string, any, error) {
+			return http.MethodPost, "/api/cloudflare/mirror/sync", nil, nil
+		}},
 	{Name: "get_backend_status", ReadOnly: true, Description: "Reachability of every proxy site's backends as caddyEvolved probes them every 20 s (health path or TCP), plus whether caddy's admin API answers.",
 		Request: func(map[string]any) (string, string, any, error) { return http.MethodGet, "/api/backends", nil, nil }},
 	{Name: "get_crowdsec_status", ReadOnly: true, Description: "CrowdSec: plugin built in, engine reachable, when the caddyEvolved bouncer last pulled decisions, number of active decisions, whether setup is possible here.",
@@ -643,5 +657,5 @@ var mcpTools = []mcpTool{
 
 // idHelp lists the tag and block-reason ids the log and statistics use.
 const idHelp = "Tags: torrent, ai-crawler, bot, scanner, blocked, error. " +
-	"Block reasons: firewall-ip, firewall-country, firewall-asn, acl-ip, acl-country, protected-path, trap, autoban, ratelimit, waf (untagged 403, usually Coraza), plus custom log_append cev_block values. " +
+	"Block reasons: firewall-ip, firewall-country, firewall-asn, acl-ip, acl-country, protected-path, edge-only (direct connection past the CDN/edge, dropped), trap, autoban, ratelimit, waf (untagged 403, usually Coraza), plus custom log_append cev_block values. " +
 	"Auto-ban reasons: trap, protected-path, repeated-violations, too-many-not-found. Older German names (geblockt, geschuetzt, falle …) are accepted in filters."

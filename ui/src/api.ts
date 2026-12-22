@@ -277,6 +277,14 @@ export interface Site {
   compress: boolean;
   securityHeaders?: "" | "standard" | "strict";
   maxBodyMb?: number;
+  /** Path prefixes below which the built-in file guard is lifted (sync/WebDAV). */
+  guardOpenPaths?: string[];
+  /** undefined = global setting; enabled false = off for this site. */
+  edgeOnly?: EdgeOnly | null;
+  /** Client certificate required in the TLS handshake (Authenticated Origin Pulls). */
+  clientAuth?: { mode: "cloudflare-global" | "custom"; ca?: string } | null;
+  /** Only requests with a valid Cloudflare Access token. */
+  cfAccess?: { team: string; aud: string } | null;
   redirectTo: string;
   root: string;
   extra: string;
@@ -384,6 +392,10 @@ export const WAF_GROUPS: { key: string; label: string; block: number }[] = [
 
 export interface Firewall {
   enabled: boolean;
+  countrySource?: "" | "cdn-header" | "cdn-header-with-maxmind-fallback";
+  countryHeaderProvider?: string;
+  countryHeader?: string;
+  countryHeaderNets?: string[];
   allow?: string[];
   block?: string[];
   neverBan?: string[];
@@ -472,6 +484,9 @@ export interface BlockedRequest {
   ip: string;
   agent?: string;
   block: string;
+  /** Set when a trusted CDN header named the country (D17). */
+  country?: string;
+  countrySource?: string;
 }
 export interface WafEvent {
   ts: string;
@@ -721,6 +736,8 @@ export interface RecentRequest {
   durationMs: number;
   ip: string;
   agent?: string;
+  country?: string;
+  countrySource?: string;
 }
 
 export interface AuditEntry extends CfEvent {
@@ -844,7 +861,14 @@ export interface BackupsResponse {
 
 // ---------- Global options (sites/global.go) ----------
 
+export interface EdgeOnly {
+  enabled: boolean;
+  providers?: string[] | null;
+  networks?: string[] | null;
+  noLan?: boolean;
+}
 export interface GlobalOptions {
+  edgeOnly?: EdgeOnly;
   realIp: { providers?: string[] | null; cloudflare?: boolean; proxies?: string[] | null };
   dynDns: { enabled: boolean; provider?: string; domains?: { zone: string; names: string[] }[] | null; interval?: string; ipv6: boolean };
   crowdsec: { enabled: boolean; apiUrl?: string; appsecUrl?: string };

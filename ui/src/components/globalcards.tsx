@@ -24,14 +24,14 @@ export function useGlobal() {
 }
 
 /** Local draft of one part of the options with a save button. */
-function useDraft<T>(value: T) {
+export function useDraft<T>(value: T) {
   const [draft, setDraft] = useState<T>(value);
   const key = JSON.stringify(value);
   useEffect(() => setDraft(value), [key]); // eslint-disable-line react-hooks/exhaustive-deps
   return [draft, setDraft, JSON.stringify(draft) !== key] as const;
 }
 
-function SaveRow({ dirty, onSave, err, label = "Speichern & übernehmen" }: { dirty: boolean; onSave: () => Promise<void>; err: unknown; label?: string }) {
+export function SaveRow({ dirty, onSave, err, label = "Speichern & übernehmen" }: { dirty: boolean; onSave: () => Promise<void>; err: unknown; label?: string }) {
   const [busy, setBusy] = useState(false);
   return (
     <>

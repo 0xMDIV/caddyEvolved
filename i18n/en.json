@@ -148,6 +148,12 @@
     "maxBody": {
       "label": "Max. request body (MB)",
       "hint": "0 = no limit (default). Larger uploads end with 413 before the app sees them. The WAF has its own limit (12.5 MB unless set in its options); its 'no files' limit is not enforced by Coraza."
+    },
+    "guardOpen": {
+      "label": "File protection off for sync/WebDAV paths",
+      "hint": "caddyEvolved normally answers 404 for dot files and files like *.sql, *.log, *.key, *.bak on every site. Below the paths listed here that protection is lifted – for cloud sync where you store such files yourself (Nextcloud: /remote.php/dav). Only paths with at least two parts, never the whole site; your own blocked patterns still apply. The app itself must require a login there.",
+      "nextcloud": "Insert Nextcloud paths",
+      "warn": "Protection lifted below: "
     }
   },
   "presetText": {
@@ -205,6 +211,21 @@
       "name": "WAF profile: DNS over HTTPS",
       "description": "Allows binary DNS queries (application/dns-message) by GET and POST; the binary body of /dns-query is not inspected.",
       "risks": "Replaces the methods, content types and exceptions of the site's WAF with the profile's; your own rule exclusions stay. Switches the WAF on."
+    },
+    "country-from-cdn-header": {
+      "name": "Country from the Cloudflare header",
+      "description": "The firewall's country rules use Cloudflare's CF-IPCountry header – but only for connections that really come from Cloudflare's ranges; everything else is looked up in the IP database as before.",
+      "risks": "Only useful when your sites run behind Cloudflare's proxy (orange cloud). Cloudflare's country can differ from the database's; Tor (T1) and unknown (XX) count as not allowed. Does not switch country rules on by itself."
+    },
+    "restrict-origin-to-cloudflare": {
+      "name": "Reachable only via Cloudflare",
+      "description": "Every site accepts connections only from Cloudflare's ranges and the LAN; a direct call to the public IP past Cloudflare gets no answer.",
+      "risks": "Only for setups where every site runs behind Cloudflare's proxy (orange cloud): a site with grey cloud (DNS only) becomes unreachable from outside. Single sites can be excluded in their settings. The LAN stays allowed."
+    },
+    "cloudflare-authenticated-origin-pulls": {
+      "name": "Cloudflare Authenticated Origin Pulls",
+      "description": "The site requires Cloudflare's client certificate in the TLS handshake: connections that do not come through Cloudflare fail before any HTTP is spoken.",
+      "risks": "First switch on Authenticated Origin Pulls in Cloudflare (SSL/TLS → Origin Server), otherwise the site is unreachable – also via Cloudflare. Uses Cloudflare's shared certificate: any Cloudflare customer's traffic could pass; a zone-specific certificate (own CA in the site settings) is stricter."
     }
   },
   "hardening": {

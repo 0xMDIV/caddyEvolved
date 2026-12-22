@@ -120,6 +120,9 @@ func TestIntegrationWAFProfiles(t *testing.T) {
 			{"Ordner lesen", "PROPFIND", "/remote.php/dav/files/anna/", "application/xml", []byte(`<?xml version="1.0"?><d:propfind xmlns:d="DAV:" xmlns:oc="http://owncloud.org/ns"><d:prop><d:getlastmodified/><d:getcontentlength/><oc:fileid/></d:prop></d:propfind>`), map[string]string{"Depth": "1"}},
 			{"Upload SQL-Text", "PUT", "/remote.php/dav/files/anna/Notizen/abfragen.txt", "application/octet-stream", append([]byte("SELECT * FROM users WHERE id='1' OR '1'='1'; DROP TABLE x;\n"), randBytes(4<<20)...), nil},
 			{"Upload Bild", "PUT", "/remote.php/dav/files/anna/Fotos/IMG_1.jpg", "image/jpeg", randBytes(2 << 20), nil},
+			// Only with the site option GuardOpenPaths (set below).
+			{"Upload Dump", "PUT", "/remote.php/dav/files/anna/Backup/db.sql", "application/octet-stream", []byte("INSERT INTO t VALUES (1);\n"), nil},
+			{"Dotfile lesen", "GET", "/remote.php/dav/files/anna/Code/.gitignore", "", nil, nil},
 			{"Ordner anlegen", "MKCOL", "/remote.php/dav/files/anna/Neu", "", nil, nil},
 			{"Verschieben", "MOVE", "/remote.php/dav/files/anna/Neu", "", nil, map[string]string{"Destination": "http://cloud.example.com/remote.php/dav/files/anna/Alt"}},
 			{"Capabilities", "GET", "/ocs/v2.php/cloud/capabilities?format=json", "", nil, map[string]string{"OCS-APIRequest": "true"}},
@@ -154,6 +157,9 @@ func TestIntegrationWAFProfiles(t *testing.T) {
 					defer backend.Close()
 					port := freePort(t)
 					s := Site{ID: "p", Domains: []string{fmt.Sprintf(":%d", port)}, Mode: ModeProxy, Upstreams: []string{strings.TrimPrefix(backend.URL, "http://")}, TLS: TLSOff, Enabled: true, WAF: w}
+					if profile == "nextcloud" {
+						s.GuardOpenPaths = NextcloudGuardOpen
+					}
 					s.Normalize()
 					if err := s.Validate(); err != nil {
 						t.Fatal(err)
@@ -184,6 +190,12 @@ func TestIntegrationWAFProfiles(t *testing.T) {
 					}
 					if got := do(appReq{method: "GET", path: "/api/assets?id=1'%20OR%20'1'='1"}); got != 403 {
 						t.Errorf("SQLi: %d, erwartet 403", got)
+					}
+					// Outside the open paths the guard still answers 404.
+					for _, p := range []string{"/backup.sql", "/.env", "/remote.php/dav/../../.env"} {
+						if got := do(appReq{method: "GET", path: p}); got != 404 {
+							t.Errorf("Dateischutz %s: %d, erwartet 404", p, got)
+						}
 					}
 				})
 			}

@@ -429,6 +429,9 @@ func (s *Server) firewallLoop(ctx context.Context) {
 		before := s.siteOptions()
 		rctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 		listsChanged, _ := s.refreshFirewallLists(rctx, g.Firewall, false)
+		if s.loadCFMirror().Enabled {
+			_, _ = s.syncCFMirror(rctx, false) // pushes only when the entries changed
+		}
 		_ = s.ensureGeoRules(rctx, geo, g.Firewall.UsesASN())
 		proxies := n%6 == 0 && len(g.RealIP.Providers) > 0
 		if proxies {

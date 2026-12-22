@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "id": "country-from-cdn-header",
+  "name": "Country from the Cloudflare header",
+  "description": "The firewall's country rules use Cloudflare's CF-IPCountry header – but only for connections that really come from Cloudflare's ranges; everything else is looked up in the IP database as before.",
+  "level": "medium",
+  "risks": "Only useful when your sites run behind Cloudflare's proxy (orange cloud). Cloudflare's country can differ from the database's; Tor (T1) and unknown (XX) count as not allowed. Does not switch country rules on by itself.",
+  "global": {
+    "firewall": {
+      "countrySource": "cdn-header-with-maxmind-fallback",
+      "countryHeaderProvider": "cloudflare"
+    }
+  }
+}
