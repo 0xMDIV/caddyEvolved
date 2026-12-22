@@ -12,7 +12,8 @@
     "off": "aus",
     "add": "Hinzufügen",
     "remove": "Entfernen",
-    "saveApply": "Speichern & übernehmen"
+    "saveApply": "Speichern & übernehmen",
+    "edit": "Bearbeiten"
   },
   "login": {
     "subtitle": "Anmeldung an der Caddy-Verwaltung.",
@@ -48,7 +49,8 @@
     "updateTo": "Update auf {version}",
     "pluginUpdates": "{count, plural, one {# Plugin-Update} other {# Plugin-Updates}}",
     "presets": "Empfohlene Konfig.",
-    "agent": "Maintenance Agent"
+    "agent": "Maintenance Agent",
+    "docker": "Docker"
   },
   "theme": {
     "label": "Theme",
@@ -137,7 +139,8 @@
     "undoForce": "Trotzdem rückgängig",
     "forceHint": "Auch wenn die Einstellungen seitdem geändert wurden",
     "forceConfirm": "Seitdem gemachte Änderungen überschreiben?",
-    "undoneAt": "rückgängig gemacht {when}"
+    "undoneAt": "rückgängig gemacht {when}",
+    "chooseSite": "Site wählen …"
   },
   "site": {
     "headers": {
@@ -524,5 +527,55 @@
       "title": "Dateischutz teilweise aus",
       "missing": "Unter den ausgenommenen Pfaden sind auch Dateien wie .env oder *.sql abrufbar."
     }
+  },
+  "apps": {
+    "label": "App-Vorlage",
+    "none": "keine",
+    "detect": "App erkennen",
+    "filled": "Empfohlene Einstellungen eingetragen – bitte prüfen und speichern",
+    "notDetected": "Keine bekannte App erkannt",
+    "hint": "Trägt Header, WAF-Profil, Health-Check und Sperren für die App ein. Domains und Ziel bleiben.",
+    "wafMissing": "Das WAF-Plugin fehlt im Caddy-Binary, die Vorlage kommt deshalb ohne WAF."
+  },
+  "docker": {
+    "title": "Docker-Container",
+    "sub": "Laufende Container als Vorschläge für Sites. Veröffentlicht wird erst, was du speicherst.",
+    "fromDocker": "Aus Docker",
+    "refresh": "Aktualisieren",
+    "addHost": "Docker-Host verbinden",
+    "none": "Noch kein Docker-Host verbunden.",
+    "noContainers": "Kein laufender Container veröffentlicht einen Port.",
+    "container": "Container",
+    "image": "Image",
+    "port": "Ziel für Caddy",
+    "create": "Site anlegen",
+    "hasSite": "Site {site}",
+    "guessed": "Host-Netz: üblicher Port der App, bitte prüfen",
+    "localOnly": "Nur auf dem Docker-Host selbst erreichbar",
+    "removeConfirm": "Verbindung entfernen?",
+    "labels": "Container können Vorschläge mitbringen: Label caddyevolved.domain, caddyevolved.profile (z. B. vaultwarden) und caddyevolved.port.",
+    "confirmKey": "Erste Verbindung: Vergleiche den Fingerabdruck mit dem des Servers (dort: ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub).",
+    "trustKey": "Stimmt überein, vertrauen",
+    "name": "Name",
+    "via": "Verbindung",
+    "viaSocket": "Lokaler Docker-Socket",
+    "viaTcp": "TCP (Socket-Proxy oder TLS)",
+    "viaSsh": "SSH",
+    "risk": {
+      "socket": "Wer den Docker-Socket hat, hat den ganzen Rechner. caddyEvolved fragt nur die Container-Liste ab. Sicherer ist ein Socket-Proxy, der nur das Auflisten erlaubt – dann TCP wählen.",
+      "tcp": "http:// nur für einen Socket-Proxy im eigenen Netz, der allein das Auflisten erlaubt. Die Docker-API selbst nur mit TLS und Client-Zertifikat.",
+      "ssh": "Der SSH-Benutzer muss zur Gruppe docker gehören und kann damit alles auf dem Docker-Host. caddyEvolved fragt nur die Container-Liste ab. Am besten einen eigenen Benutzer anlegen."
+    },
+    "socketMissing": "Auf diesem System gibt es keinen Docker-Socket. Läuft caddyEvolved selbst im Container, muss der Socket hineingereicht werden (siehe docker-compose.yml).",
+    "url": "Adresse",
+    "ca": "CA (bei TLS)",
+    "cert": "Client-Zertifikat (bei TLS)",
+    "key": "Privater Schlüssel (bei TLS)",
+    "keyStored": "gespeichert – leer lassen, um ihn zu behalten",
+    "ssh": "Benutzer und Adresse",
+    "showKey": "Schlüssel von caddyEvolved anzeigen",
+    "keyInstall": "Diese Zeile auf dem Docker-Host in ~/.ssh/authorized_keys des Benutzers eintragen. Sie erlaubt nur den Tunnel, keine Shell.",
+    "address": "Adresse der Container für Caddy (optional)",
+    "addressHint": "Unter dieser Adresse erreicht Caddy die veröffentlichten Ports. Leer = Adresse des Docker-Hosts."
   }
 }

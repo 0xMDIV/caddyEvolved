@@ -357,6 +357,15 @@ func (s *Server) routes() *http.ServeMux {
 	m.HandleFunc("POST /api/sites/{id}/test", s.auth(s.handleSiteTest))
 	m.HandleFunc("GET /api/sites/{id}/certificate", s.auth(s.handleSiteCertificate))
 
+	m.HandleFunc("GET /api/docker/hosts", s.auth(s.handleDockerHosts))
+	m.HandleFunc("PUT /api/docker/hosts/{id}", s.auth(s.browserOnly(s.handleDockerSave)))
+	m.HandleFunc("DELETE /api/docker/hosts/{id}", s.auth(s.browserOnly(s.handleDockerDelete)))
+	m.HandleFunc("POST /api/docker/ssh-key", s.auth(s.browserOnly(s.handleDockerSSHKey)))
+	m.HandleFunc("GET /api/docker/containers", s.auth(s.handleDockerContainers))
+	m.HandleFunc("GET /api/apps", s.auth(s.handleApps))
+	m.HandleFunc("POST /api/apps/detect", s.auth(s.handleAppDetect))
+	m.HandleFunc("POST /api/apps/{app}/site", s.auth(s.handleAppSite))
+
 	m.HandleFunc("GET /api/history/deleted", s.auth(s.handleHistoryDeleted))
 	for _, base := range []string{"/api/sites/{id}/history", "/api/global/history"} {
 		m.HandleFunc("GET "+base, s.auth(s.handleHistoryList))

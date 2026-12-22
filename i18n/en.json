@@ -12,7 +12,8 @@
     "off": "off",
     "add": "Add",
     "remove": "Remove",
-    "saveApply": "Save & apply"
+    "saveApply": "Save & apply",
+    "edit": "Edit"
   },
   "login": {
     "subtitle": "Sign in to the Caddy management.",
@@ -48,7 +49,8 @@
     "updateTo": "Update to {version}",
     "pluginUpdates": "{count, plural, one {# plugin update} other {# plugin updates}}",
     "presets": "Recommended configs",
-    "agent": "Maintenance Agent"
+    "agent": "Maintenance Agent",
+    "docker": "Docker"
   },
   "theme": {
     "label": "Theme",
@@ -137,7 +139,8 @@
     "undoForce": "Undo anyway",
     "forceHint": "Also when the settings were edited since",
     "forceConfirm": "Overwrite changes made since then?",
-    "undoneAt": "undone {when}"
+    "undoneAt": "undone {when}",
+    "chooseSite": "Choose a site …"
   },
   "site": {
     "headers": {
@@ -524,5 +527,55 @@
       "title": "File guard partly off",
       "missing": "Below the exempted paths, files such as .env or *.sql can be fetched too."
     }
+  },
+  "apps": {
+    "label": "App template",
+    "none": "none",
+    "detect": "Detect app",
+    "filled": "Recommended settings filled in – please check and save",
+    "notDetected": "No known app detected",
+    "hint": "Fills in headers, WAF profile, health check and blocks for the app. Domains and target stay.",
+    "wafMissing": "The WAF plugin is missing in the Caddy binary, so the template comes without the WAF."
+  },
+  "docker": {
+    "title": "Docker containers",
+    "sub": "Running containers as suggestions for sites. Nothing is published until you save it.",
+    "fromDocker": "From Docker",
+    "refresh": "Refresh",
+    "addHost": "Connect Docker host",
+    "none": "No Docker host connected yet.",
+    "noContainers": "No running container publishes a port.",
+    "container": "Container",
+    "image": "Image",
+    "port": "Target for Caddy",
+    "create": "Create site",
+    "hasSite": "Site {site}",
+    "guessed": "Host network: the app's usual port, please check",
+    "localOnly": "Reachable only on the Docker host itself",
+    "removeConfirm": "Remove connection?",
+    "labels": "Containers can bring suggestions: labels caddyevolved.domain, caddyevolved.profile (e.g. vaultwarden) and caddyevolved.port.",
+    "confirmKey": "First connection: compare the fingerprint with the server's (there: ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub).",
+    "trustKey": "It matches, trust it",
+    "name": "Name",
+    "via": "Connection",
+    "viaSocket": "Local Docker socket",
+    "viaTcp": "TCP (socket proxy or TLS)",
+    "viaSsh": "SSH",
+    "risk": {
+      "socket": "Whoever has the Docker socket has the whole machine. caddyEvolved only asks for the container list. A socket proxy that allows listing only is safer – choose TCP then.",
+      "tcp": "Use http:// only for a socket proxy in your own network that allows listing only. The Docker API itself only with TLS and a client certificate.",
+      "ssh": "The SSH user has to be in the docker group and can then do anything on the Docker host. caddyEvolved only asks for the container list. Best create a separate user."
+    },
+    "socketMissing": "There is no Docker socket on this system. If caddyEvolved itself runs in a container, the socket has to be passed in (see docker-compose.yml).",
+    "url": "Address",
+    "ca": "CA (for TLS)",
+    "cert": "Client certificate (for TLS)",
+    "key": "Private key (for TLS)",
+    "keyStored": "stored – leave empty to keep it",
+    "ssh": "User and address",
+    "showKey": "Show caddyEvolved's key",
+    "keyInstall": "Add this line on the Docker host to the user's ~/.ssh/authorized_keys. It allows only the tunnel, no shell.",
+    "address": "Address of the containers for Caddy (optional)",
+    "addressHint": "Caddy reaches the published ports at this address. Empty = address of the Docker host."
   }
 }

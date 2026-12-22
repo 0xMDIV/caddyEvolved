@@ -230,6 +230,20 @@ im JSON (ZIP wird entpackt).
 - `warnings`: übernehmbar, aber mit Abweichung (z. B. Pfad-Regel ignoriert, Plugin nötig, Passwort neu setzen).
 - `accessLists[].accessList.users` kann bcrypt-Hashes aus Traefik enthalten; unverändert zurückschicken.
 
+## Docker und App-Vorlagen
+
+| Aufruf | Zweck |
+|---|---|
+| `GET /api/docker/hosts` | Verbundene Docker-Hosts (ohne privaten Schlüssel), `socketFound` |
+| `PUT/DELETE /api/docker/hosts/{id}` | Host speichern/entfernen: `via` = `socket`, `tcp` (`url`, `ca`, `cert`, `key`) oder `ssh` (`ssh`, `hostKey`); nur im Browser |
+| `POST /api/docker/ssh-key` | Eigenen SSH-Schlüssel anlegen, Zeile für `authorized_keys`; nur im Browser |
+| `GET /api/docker/containers` | Laufende Container mit Ports, erkannter App und vorhandener Site; nur lesende Anfragen an Docker |
+| `GET /api/apps` | App-Vorlagen |
+| `POST /api/apps/{app}/site` | Site aus Vorlage füllen (Body: Site mit `domains`, `upstreams`), speichert nichts |
+| `POST /api/apps/detect` | `{upstream, https}` – App an der Startseite erkennen |
+
+Labels an Containern: `caddyevolved.domain`, `caddyevolved.profile` (Vorlage), `caddyevolved.port`. Sie füllen nur Vorschläge aus.
+
 ## API-Tokens
 
 Für Skripte und KI-Clients: `Authorization: Bearer cev_…`. Gespeichert wird nur der

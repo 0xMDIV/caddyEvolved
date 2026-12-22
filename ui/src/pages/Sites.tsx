@@ -10,6 +10,8 @@ import { formatTarget, FormSection, parseTarget, SiteHelp, Target, TargetEditor,
 import { PanelTab, SitePanel } from "../components/sitecheck";
 import { MaintenanceFields } from "../components/maintenance";
 import { GRADE_KIND } from "../components/score";
+import { AppTemplate, takeDraft } from "../components/apps";
+import { navigate } from "../router";
 import { DeletedSites, HistoryPanel } from "../components/history";
 import { IconCertificate, IconExternalLink, IconBarrierBlock, IconHistory, IconStethoscope } from "@tabler/icons-react";
 
@@ -19,7 +21,10 @@ export default function Sites() {
     api.get<{ backends: { site: string; state: string; upstreams: { address: string; up: boolean; error?: string }[] }[] }>("/api/backends"),
   );
   const backendOf = (id: string) => backends.data?.backends?.find((b) => b.site === id);
-  const [editing, setEditing] = useState<{ site: Site; isNew: boolean } | null>(null);
+  const [editing, setEditing] = useState<{ site: Site; isNew: boolean } | null>(() => {
+    const draft = takeDraft();
+    return draft && { site: { ...emptySite(), ...draft }, isNew: true };
+  });
   const [panel, setPanel] = useState<{ site: Site; tab: PanelTab } | null>(null);
   const [historyOf, setHistoryOf] = useState<string | null>(null);
   const { t } = useT();
@@ -67,6 +72,9 @@ export default function Sites() {
   return (
     <>
       <PageHead title="Sites" sub="Reverse-Proxy-Einträge. Jede Site ist eine eigene Datei, die Caddy per import lädt.">
+        <button className="btn" onClick={() => navigate("/docker")}>
+          {t("docker.fromDocker")}
+        </button>
         <button className="btn primary" onClick={() => setEditing({ site: emptySite(), isNew: true })}>
           + Neue Site
         </button>
@@ -428,6 +436,10 @@ function SiteEditor({
 
           {site.mode === "proxy" && (
             <FormSection title="Weiterleiten an">
+              <AppTemplate
+                site={full}
+                onFill={(s) => setSite({ ...emptySite(), ...s, id: site.id, domains: site.domains, upstreams: site.upstreams })}
+              />
               <TargetEditor
                 targets={targets}
                 https={site.upstreamTls}

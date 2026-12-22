@@ -157,6 +157,10 @@ func (s *Server) planFor(w http.ResponseWriter, r *http.Request) (presetPlan, bo
 	if len(req.Sites) > 0 {
 		ids = req.Sites
 	}
+	if p.App != nil && ids == nil {
+		writeErr(w, http.StatusBadRequest, "preset", "App-Vorlage: Site angeben, zu der die App gehört")
+		return presetPlan{}, false
+	}
 	return s.planPreset(w, r, list, p, ids)
 }
 

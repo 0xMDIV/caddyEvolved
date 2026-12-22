@@ -16,6 +16,7 @@ import PluginPage from "./pages/PluginPage";
 import Analytics from "./pages/Analytics";
 import Audit from "./pages/Audit";
 import Import from "./pages/Import";
+import Docker from "./pages/Docker";
 import Mcp from "./pages/Mcp";
 import Backup from "./pages/Backup";
 import System from "./pages/System";
@@ -30,6 +31,7 @@ import {
   Icon,
   IconArrowUpCircle,
   IconArrowsExchange,
+  IconBrandDocker,
   IconCertificate,
   IconCpu,
   IconDatabaseExport,
@@ -62,6 +64,7 @@ const NAV: { path: string; label: string; icon: Icon }[] = [
   { path: "/toolbox", label: "nav.toolbox", icon: IconTool },
   { path: "/sites", label: "nav.sites", icon: IconArrowsExchange },
   { path: "/import", label: "nav.import", icon: IconFileImport },
+  { path: "/docker", label: "nav.docker", icon: IconBrandDocker },
   { path: "/firewall", label: "nav.firewall", icon: IconShieldCheck },
   { path: "/presets", label: "nav.presets", icon: IconWand },
   { path: "/access-lists", label: "nav.accessLists", icon: IconShieldLock },
@@ -213,6 +216,9 @@ export default function App() {
       break;
     case "/import":
       page = <Import />;
+      break;
+    case "/docker":
+      page = <Docker />;
       break;
     case "/build":
       page = <Build />;
