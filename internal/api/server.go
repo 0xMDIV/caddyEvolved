@@ -35,6 +35,7 @@ import (
 	"caddyevolved/internal/history"
 	"caddyevolved/internal/hooks"
 	"caddyevolved/internal/neverban"
+	"caddyevolved/internal/sitelogin"
 	"caddyevolved/internal/sites"
 	"caddyevolved/internal/supervisor"
 	"caddyevolved/internal/sysstat"
@@ -94,10 +95,12 @@ type Server struct {
 	push      pushState
 	offsiteMu sync.Mutex
 	// ctMu guards the CT watch files; ctURL and dnsServers are for tests.
-	ctMu       sync.Mutex
-	ctURL      string
-	dnsServers []string
-	guestFile  *guests.Store
+	ctMu        sync.Mutex
+	ctURL       string
+	dnsServers  []string
+	guestFile   *guests.Store
+	siteLoginMu sync.Mutex
+	siteLogin   *sitelogin.Store
 	// metrics are the counters of GET /metrics (D14).
 	metrics promMetrics
 	// loki buffers access log entries for Loki (D14, optional).
@@ -421,6 +424,9 @@ func (s *Server) routes() *http.ServeMux {
 	// No login: the visitor holds the link; only caddy on this host may ask.
 	m.HandleFunc("GET /api/guest", s.handleGuestPage)
 	m.HandleFunc("POST /api/guest", s.handleGuestPage)
+	m.HandleFunc("GET /api/site-auth", s.handleSiteAuth)
+	m.HandleFunc("GET /api/site-login", s.handleSiteLogin)
+	m.HandleFunc("POST /api/site-login", s.handleSiteLogin)
 	m.HandleFunc("GET /api/homeassistant", s.auth(s.handleHassGet))
 	m.HandleFunc("PUT /api/homeassistant", s.auth(s.browserOnly(s.handleHassSave)))
 	m.HandleFunc("GET /api/docker/hosts", s.auth(s.handleDockerHosts))
@@ -447,6 +453,7 @@ func (s *Server) routes() *http.ServeMux {
 	m.HandleFunc("GET /api/access-lists", s.auth(s.handleACLList))
 	m.HandleFunc("POST /api/access-lists", s.auth(s.handleACLCreate))
 	m.HandleFunc("PUT /api/access-lists/{id}", s.auth(s.handleACLUpdate))
+	m.HandleFunc("POST /api/access-lists/{id}/users/{user}/reset-2fa", s.auth(s.browserOnly(s.handleACLReset2FA)))
 	m.HandleFunc("DELETE /api/access-lists/{id}", s.auth(s.handleACLDelete))
 
 	m.HandleFunc("GET /api/certificates", s.auth(s.handleCertificates))

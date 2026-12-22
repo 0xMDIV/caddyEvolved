@@ -595,7 +595,9 @@ export interface AccessList {
   allowCountries: string[] | null;
   denyCountries: string[] | null;
   geoDb: string;
-  users: { username: string; hasPassword: boolean }[] | null;
+  users: { username: string; hasPassword: boolean; enrolled: boolean }[] | null;
+  /** The users log in on a page with password and authenticator code. */
+  twoFactor?: boolean;
   usedBy: string[] | null;
   needsGeo: boolean;
   updatedAt?: string;

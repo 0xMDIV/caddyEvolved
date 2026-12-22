@@ -51,8 +51,8 @@ func TOTPCode(secret string, t time.Time) string {
 	return totpCode(key, t.Unix()/30)
 }
 
-// verifyTOTP accepts the code of the current step ±1 and returns its step.
-func verifyTOTP(secret, code string, now time.Time, last int64) (int64, bool) {
+// VerifyTOTP accepts the code of the current step ±1 and returns its step.
+func VerifyTOTP(secret, code string, now time.Time, last int64) (int64, bool) {
 	key, err := b32.DecodeString(strings.ToUpper(secret))
 	if err != nil || len(code) != 6 {
 		return 0, false
@@ -76,21 +76,27 @@ func (s *Store) TOTPEnabled() bool {
 	return s.TwoFactor != nil && s.TwoFactor.Enabled
 }
 
-// BeginTOTP creates a new secret (not active until ConfirmTOTP) and returns
-// it with the otpauth:// URI for the app.
-func (s *Store) BeginTOTP(issuer, account string) (secret, uri string, err error) {
+// NewTOTP creates a secret and the otpauth:// URI for the app.
+func NewTOTP(issuer, account string) (secret, uri string, err error) {
 	raw := make([]byte, 20)
 	if _, err := rand.Read(raw); err != nil {
 		return "", "", err
 	}
 	secret = b32.EncodeToString(raw)
-	s.mu.Lock()
-	s.PendingTOTP = secret
-	err = s.saveLocked()
-	s.mu.Unlock()
 	q := url.Values{"secret": {secret}, "issuer": {issuer}, "algorithm": {"SHA1"}, "digits": {"6"}, "period": {"30"}}
 	uri = "otpauth://totp/" + url.PathEscape(issuer+":"+account) + "?" + q.Encode()
-	return secret, uri, err
+	return secret, uri, nil
+}
+
+// BeginTOTP creates a new secret, not active until ConfirmTOTP.
+func (s *Store) BeginTOTP(issuer, account string) (secret, uri string, err error) {
+	if secret, uri, err = NewTOTP(issuer, account); err != nil {
+		return "", "", err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.PendingTOTP = secret
+	return secret, uri, s.saveLocked()
 }
 
 // ConfirmTOTP activates the pending secret when code matches and returns
@@ -101,7 +107,7 @@ func (s *Store) ConfirmTOTP(code string) ([]string, error) {
 	if s.PendingTOTP == "" {
 		return nil, ErrNoPending
 	}
-	step, ok := verifyTOTP(s.PendingTOTP, strings.TrimSpace(code), time.Now(), 0)
+	step, ok := VerifyTOTP(s.PendingTOTP, strings.TrimSpace(code), time.Now(), 0)
 	if !ok {
 		return nil, ErrTOTPWrong
 	}
@@ -143,7 +149,7 @@ func (s *Store) checkSecondLocked(code string, now time.Time) error {
 	if code == "" {
 		return ErrTOTPNeeded
 	}
-	if step, ok := verifyTOTP(t.Secret, code, now, t.LastStep); ok {
+	if step, ok := VerifyTOTP(t.Secret, code, now, t.LastStep); ok {
 		t.LastStep = step
 		return nil
 	}

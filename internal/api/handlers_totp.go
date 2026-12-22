@@ -76,14 +76,13 @@ func (s *Server) handleTOTPDisable(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
-		Password string `json:"password"`
-		Code     string `json:"code"`
+		Code string `json:"code"`
 	}
 	if err := decode(r, &in); err != nil {
 		writeErr(w, http.StatusBadRequest, "bad_request", errText(err))
 		return
 	}
-	if !s.reauth(w, r, in.Password, in.Code) {
+	if !s.reauthDone(w, r, s.Auth.CheckCode(in.Code)) {
 		return
 	}
 	if err := s.Auth.DisableTOTP(); err != nil {

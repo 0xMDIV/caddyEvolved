@@ -45,7 +45,7 @@ export function TwoFactorCard() {
     d.reload();
   };
   const disable = async () => {
-    await api.post("/api/auth/totp/disable", { password, code: code.trim() });
+    await api.post("/api/auth/totp/disable", { code: code.trim() });
     setPassword("");
     setCode("");
     setCodes(null);
@@ -124,19 +124,17 @@ export function TwoFactorCard() {
         </form>
       )}
       {d.data?.enabled && !setup && (
-        <form className="stack" style={{ maxWidth: 360 }} onSubmit={(e) => step(e, begin)}>
+        <form className="stack" style={{ maxWidth: 360 }} onSubmit={(e) => step(e, disable)}>
           <span className={d.data.recoveryLeft < 3 ? "alert warn small" : "small"}>{t("twoFactor.recoveryLeft", { count: d.data.recoveryLeft })}</span>
-          {pw}
           {codeField}
+          <button className="btn danger" type="submit" disabled={busy || !code.trim()} style={{ alignSelf: "flex-start" }}>
+            {busy && <Spinner />} {t("twoFactor.disable")}
+          </button>
           <span className="small muted">{t("twoFactor.replaceHelp")}</span>
-          <div className="row">
-            <button className="btn" type="submit" disabled={busy || !password || !code.trim()}>
-              {busy && <Spinner />} {t("twoFactor.replace")}
-            </button>
-            <button className="btn danger" type="button" disabled={busy || !password || !code.trim()} onClick={(e) => step(e, disable)}>
-              {t("twoFactor.disable")}
-            </button>
-          </div>
+          {pw}
+          <button className="btn" type="button" disabled={busy || !password || !code.trim()} onClick={(e) => step(e, begin)} style={{ alignSelf: "flex-start" }}>
+            {t("twoFactor.replace")}
+          </button>
         </form>
       )}
       <ErrorBox error={err} />

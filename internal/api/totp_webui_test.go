@@ -25,6 +25,7 @@ func TestTOTPFlowAPI(t *testing.T) {
 	if rc, _ := out["recoveryCodes"].([]any); code != 200 || len(rc) != 10 {
 		t.Fatalf("%d %v", code, out)
 	}
+	recovery := out["recoveryCodes"].([]any)
 	// The login screen learns that a code is needed; password alone fails.
 	_, info := do("GET", "/api/version", "")
 	if info["totp"] != true {
@@ -43,7 +44,7 @@ func TestTOTPFlowAPI(t *testing.T) {
 	if code, _ = do("POST", "/api/auth/totp/setup", `{"password":"Sehr-Geheim-123!"}`); code != 403 {
 		t.Errorf("zweiter Faktor ohne alten Code ersetzt: %d", code)
 	}
-	rec := out["recoveryCodes"].([]any)[0].(string)
+	rec := recovery[0].(string)
 	code, out = do("POST", "/api/auth/totp/setup", `{"password":"Sehr-Geheim-123!","code":"`+rec+`"}`)
 	q, _ := out["qr"].(map[string]any)
 	if code != 200 || q["size"] == nil || !strings.HasPrefix(q["path"].(string), "M0 0h7v1h-7z") {
@@ -55,6 +56,17 @@ func TestTOTPFlowAPI(t *testing.T) {
 	// The same for a passkey, which logs in without any code.
 	if code, _ = do("POST", "/api/auth/passkeys/begin", `{"password":"Sehr-Geheim-123!"}`); code != 403 {
 		t.Errorf("Passkey ohne zweiten Faktor: %d", code)
+	}
+	// Turning it off takes a code and no password; the session alone or the
+	// password alone do not.
+	for _, bad := range []string{`{}`, `{"code":"000000"}`, `{"password":"Sehr-Geheim-123!"}`} {
+		if code, _ = do("POST", "/api/auth/totp/disable", bad); code != 403 && code != 400 || !s.Auth.TOTPEnabled() {
+			t.Errorf("ausgeschaltet mit %s: %d", bad, code)
+		}
+	}
+	rec = recovery[1].(string)
+	if code, out = do("POST", "/api/auth/totp/disable", `{"code":"`+rec+`"}`); code != 200 || s.Auth.TOTPEnabled() {
+		t.Errorf("mit Code ausschalten: %d %v", code, out)
 	}
 }
 

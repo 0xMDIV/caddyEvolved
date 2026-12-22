@@ -377,7 +377,7 @@
     "scan": "Diesen QR-Code mit der Authenticator-App scannen, dann den angezeigten Code bestätigen.",
     "qr": "QR-Code für die Authenticator-App",
     "replace": "App wechseln",
-    "replaceHelp": "Beides braucht das Passwort und einen Code aus der bisherigen App oder einen Wiederherstellungs-Code. Beim Wechsel gilt die alte App, bis du den ersten Code der neuen bestätigst."
+    "replaceHelp": "Der Code kommt aus der bisherigen App oder ist ein Wiederherstellungs-Code. Zum Wechseln auf eine andere App oder ein anderes Handy zusätzlich das Passwort eingeben. Die alte App gilt, bis du den ersten Code der neuen bestätigst."
   },
   "webui": {
     "title": "WebUI-Zugang",
@@ -1785,7 +1785,13 @@
     "countryNotAllowedBlocked403": "Land nicht erlaubt / gesperrt → 403",
     "usersSetLoginPrompt": "Benutzer gesetzt → Login-Abfrage",
     "onlyThenTheRequestGoes": "Erst dann geht die Anfrage an die Site.",
-    "behindAnotherProxyEG": "Hinter einem weiteren Proxy (z. B. Cloudflare) sieht Caddy dessen IP. Dann im Caddyfile unter <0/> die <1/> setzen, sonst greifen IP-Regeln auf die falsche Adresse."
+    "behindAnotherProxyEG": "Hinter einem weiteren Proxy (z. B. Cloudflare) sieht Caddy dessen IP. Dann im Caddyfile unter <0/> die <1/> setzen, sonst greifen IP-Regeln auf die falsche Adresse.",
+    "loginPageAsks": "(Login-Seite mit Passwort und Code)",
+    "twoFactor": "Zweiter Faktor: Code aus einer Authenticator-App verlangen",
+    "twoFactorHelp": "Statt des Browser-Fensters (Basic Auth) erscheint eine Login-Seite. Bei der ersten Anmeldung scannt jeder Benutzer dort seinen QR-Code und bestätigt ihn mit einem Code. Die Anmeldung gilt 7 Tage. Apps und Programme, die Basic Auth senden, kommen dann nicht mehr durch.",
+    "withCode": "mit Code",
+    "resetApp": "App zurücksetzen",
+    "appReset": "App von {name} zurückgesetzt. Beim nächsten Login wird eine neue eingerichtet."
   },
   "agentPage": {
     "observe": "Beobachten",
@@ -3058,7 +3064,12 @@
       "changeOfTheLoginRefused": "Änderung an der Anmeldung abgelehnt",
       "passkeySetUp": "Passkey eingerichtet: {a}",
       "passkeyNotFound": "Passkey nicht gefunden",
-      "passkeyRemoved": "Passkey entfernt"
+      "passkeyRemoved": "Passkey entfernt",
+      "siteLoginsUnreadable": "Site-Anmeldungen nicht lesbar, jede Site mit Code-Abfrage bleibt gesperrt",
+      "siteLoginAt": "Anmeldung an {a}: {b}",
+      "siteLoginFailed": "Anmeldung an {a} fehlgeschlagen",
+      "noAppForThisUser": "Für diesen Benutzer ist keine App eingerichtet",
+      "appOfUserReset": "Authenticator-App von {a} zurückgesetzt"
     },
     "auth": {
       "passwordTooWeakAtLeast12": "Passwort zu schwach (mindestens 12 Zeichen)",
@@ -4212,7 +4223,8 @@
       "localFileInclusionSystemFiles": "Local File Inclusion (../, Systemdateien)",
       "botProtectionRedirectTargetLikeHttps": "Bot-Abwehr: Weiterleitungsziel wie https://example.com",
       "wafParanoiaLevel1To4": "WAF: Paranoia-Level 1 bis 4",
-      "siteAlreadyExists": "Site {a} existiert bereits"
+      "siteAlreadyExists": "Site {a} existiert bereits",
+      "twoFactorNeedsUser": "Zweiter Faktor braucht mindestens einen Benutzer"
     },
     "supervisor": {
       "caddyHadStoppedTheRestartFailed": "caddy lief nicht mehr, Neustart fehlgeschlagen: {a}",
@@ -4279,6 +4291,12 @@
       "webuiCaddyevolvedUiDistNotReadable": "webui: CADDYEVOLVED_UI_DIST={a} nicht lesbar, nutze eingebettete Assets",
       "webuiEmbeddedAssetsAreMissing": "webui: embeddede Assets fehlen: {a}",
       "theWebuiIsNotEmbeddedRun": "WebUI ist nicht eingebettet – `npm run build` im Ordner ui/ und dann erneut bauen"
+    },
+    "sitelogin": {
+      "wrongLogin": "Name oder Passwort falsch",
+      "wrongCode": "Code falsch",
+      "locked": "zu viele Fehlversuche – bitte später erneut versuchen",
+      "expired": "Anmeldung abgelaufen"
     }
   },
   "passkeys": {
@@ -4291,5 +4309,25 @@
     "add": "Passkey anlegen",
     "used": "zuletzt benutzt {time}",
     "created": "angelegt {time}"
+  },
+  "siteLoginPage": {
+    "title": "Anmelden",
+    "user": "Name",
+    "password": "Passwort",
+    "next": "Weiter",
+    "codeTitle": "Code eingeben",
+    "codeText": "Den aktuellen Code aus deiner Authenticator-App eingeben.",
+    "setupTitle": "Authenticator-App einrichten",
+    "setupText": "Diesen QR-Code mit einer App wie Authy, Google Authenticator oder Bitwarden scannen und den angezeigten Code eingeben.",
+    "qr": "QR-Code für die Authenticator-App",
+    "secret": "Ohne Kamera diesen Schlüssel eintragen:",
+    "code": "Code (6 Stellen)",
+    "login": "Anmelden",
+    "logout": "Abmelden",
+    "loggedIn": "Angemeldet als {name}.",
+    "wrong": "Name oder Passwort falsch.",
+    "wrongCode": "Der Code ist falsch oder schon benutzt. Bitte den nächsten Code eingeben.",
+    "locked": "Zu viele Fehlversuche. Bitte später erneut versuchen.",
+    "expired": "Die Anmeldung ist abgelaufen. Bitte neu anmelden."
   }
 }

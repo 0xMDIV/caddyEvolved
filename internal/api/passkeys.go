@@ -19,7 +19,11 @@ import (
 
 // reauth asks for password and second factor again and answers a refusal.
 func (s *Server) reauth(w http.ResponseWriter, r *http.Request, password, code string) bool {
-	err := s.Auth.Reauth(password, strings.TrimSpace(code))
+	return s.reauthDone(w, r, s.Auth.Reauth(password, strings.TrimSpace(code)))
+}
+
+// reauthDone answers a refused confirmation.
+func (s *Server) reauthDone(w http.ResponseWriter, r *http.Request, err error) bool {
 	if err == nil {
 		return true
 	}

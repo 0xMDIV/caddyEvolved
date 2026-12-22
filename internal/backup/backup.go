@@ -122,7 +122,7 @@ func Create(paths config.Paths, w io.Writer, o Options) (Manifest, error) {
 			sum.Write(data)
 			m.Files++
 			m.Bytes += int64(len(data))
-			if prefix == prefixEtc && (rel == "env" || rel == "auth.json" || rel == "ai.json" || rel == "cloudflare.json") {
+			if prefix == prefixEtc && (rel == "env" || rel == "auth.json" || rel == "ai.json" || rel == "site-logins.json" || rel == "cloudflare.json") {
 				m.Secrets = true
 			}
 			return nil

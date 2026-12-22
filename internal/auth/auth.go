@@ -307,6 +307,26 @@ func (s *Store) Reauth(pw, code string) error {
 	return err
 }
 
+// CheckCode checks only the second factor, for turning it off: the session
+// alone is not enough, but whoever has the app needs no password as well.
+func (s *Store) CheckCode(code string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := time.Now()
+	if err := s.lockedOut(reauthKey, now); err != nil {
+		return err
+	}
+	err := s.checkSecondLocked(code, now)
+	switch {
+	case err == nil:
+		delete(s.Failed, reauthKey)
+		return s.saveLocked()
+	case !errors.Is(err, ErrTOTPNeeded):
+		s.failedLocked(reauthKey, now)
+	}
+	return err
+}
+
 // ResetSecondFactor turns the code off and removes every passkey, for
 // someone who lost both (command line only). All sessions end.
 func (s *Store) ResetSecondFactor() error {

@@ -377,7 +377,7 @@
     "scan": "Scan this QR code with the authenticator app, then confirm the code it shows.",
     "qr": "QR code for the authenticator app",
     "replace": "Change app",
-    "replaceHelp": "Both need the password and a code from the current app or a recovery code. When changing, the old app stays valid until you confirm the first code of the new one."
+    "replaceHelp": "The code comes from the current app or is a recovery code. To change to another app or phone, enter the password as well. The old app stays valid until you confirm the first code of the new one."
   },
   "webui": {
     "title": "WebUI access",
@@ -1785,7 +1785,13 @@
     "countryNotAllowedBlocked403": "Country not allowed / blocked → 403",
     "usersSetLoginPrompt": "Users set → login prompt",
     "onlyThenTheRequestGoes": "Only then the request goes to the site.",
-    "behindAnotherProxyEG": "Behind another proxy (e.g. Cloudflare) Caddy sees the proxy's IP. In that case set <1/> under <0/> in the Caddyfile, otherwise IP rules use the wrong address."
+    "behindAnotherProxyEG": "Behind another proxy (e.g. Cloudflare) Caddy sees the proxy's IP. In that case set <1/> under <0/> in the Caddyfile, otherwise IP rules use the wrong address.",
+    "loginPageAsks": "(login page with password and code)",
+    "twoFactor": "Second factor: ask for a code from an authenticator app",
+    "twoFactorHelp": "A login page appears instead of the browser prompt (basic auth). At the first login each user scans their QR code there and confirms it with a code. The login lasts 7 days. Apps and programs that send basic auth no longer get through.",
+    "withCode": "with code",
+    "resetApp": "Reset app",
+    "appReset": "App of {name} reset. The next login sets up a new one."
   },
   "agentPage": {
     "observe": "Observe",
@@ -3058,7 +3064,12 @@
       "changeOfTheLoginRefused": "Change of the login refused",
       "passkeySetUp": "Passkey set up: {a}",
       "passkeyNotFound": "Passkey not found",
-      "passkeyRemoved": "Passkey removed"
+      "passkeyRemoved": "Passkey removed",
+      "siteLoginsUnreadable": "Site logins not readable, sites asking for a code stay closed",
+      "siteLoginAt": "Login at {a}: {b}",
+      "siteLoginFailed": "Login at {a} failed",
+      "noAppForThisUser": "No app is set up for this user",
+      "appOfUserReset": "Authenticator app of {a} reset"
     },
     "auth": {
       "passwordTooWeakAtLeast12": "Password too weak (at least 12 characters)",
@@ -4212,7 +4223,8 @@
       "localFileInclusionSystemFiles": "Local File Inclusion (../, system files)",
       "botProtectionRedirectTargetLikeHttps": "Bot protection: redirect target like https://example.com",
       "wafParanoiaLevel1To4": "WAF: paranoia level 1 to 4",
-      "siteAlreadyExists": "Site {a} already exists"
+      "siteAlreadyExists": "Site {a} already exists",
+      "twoFactorNeedsUser": "A second factor needs at least one user"
     },
     "supervisor": {
       "caddyHadStoppedTheRestartFailed": "caddy had stopped, the restart failed: {a}",
@@ -4279,6 +4291,12 @@
       "webuiCaddyevolvedUiDistNotReadable": "webui: CADDYEVOLVED_UI_DIST={a} not readable, using the embedded assets",
       "webuiEmbeddedAssetsAreMissing": "webui: embedded assets are missing: {a}",
       "theWebuiIsNotEmbeddedRun": "The WebUI is not embedded – run `npm run build` in the folder ui/ and build again"
+    },
+    "sitelogin": {
+      "wrongLogin": "Wrong name or password",
+      "wrongCode": "Wrong code",
+      "locked": "too many failed attempts – please try again later",
+      "expired": "Login expired"
     }
   },
   "passkeys": {
@@ -4291,5 +4309,25 @@
     "add": "Create passkey",
     "used": "last used {time}",
     "created": "created {time}"
+  },
+  "siteLoginPage": {
+    "title": "Log in",
+    "user": "Name",
+    "password": "Password",
+    "next": "Continue",
+    "codeTitle": "Enter code",
+    "codeText": "Enter the current code from your authenticator app.",
+    "setupTitle": "Set up your authenticator app",
+    "setupText": "Scan this QR code with an app such as Authy, Google Authenticator or Bitwarden and enter the code it shows.",
+    "qr": "QR code for the authenticator app",
+    "secret": "Without a camera, enter this key:",
+    "code": "Code (6 digits)",
+    "login": "Log in",
+    "logout": "Log out",
+    "loggedIn": "Logged in as {name}.",
+    "wrong": "Wrong name or password.",
+    "wrongCode": "The code is wrong or already used. Please enter the next code.",
+    "locked": "Too many failed attempts. Please try again later.",
+    "expired": "The login has expired. Please log in again."
   }
 }
