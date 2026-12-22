@@ -45,6 +45,11 @@ import (
 
 // Server holds the daemon's dependencies.
 type Server struct {
+	globalMu    sync.Mutex  // guards globalGood
+	globalGood  []byte      // last readable global.json
+	globalWrite sync.Mutex  // one change of the global options at a time
+	resyncOpen  atomic.Bool // a rewrite of the sites failed, see retryResync
+
 	Paths   config.Paths
 	Runner  cmdx.Runner
 	Auth    *auth.Store

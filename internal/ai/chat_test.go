@@ -181,6 +181,25 @@ func TestExpiredProposalNotRun(t *testing.T) {
 	}
 }
 
+// Nobody watches an agent run: its proposals live for days and across a
+// restart, and expired ones are no longer counted as open.
+func TestAgentProposalsLiveLonger(t *testing.T) {
+	_, _, _, st, _ := setup(t)
+	c, _ := st.Create()
+	c.Agent = true
+	c.Proposals = []Proposal{{ID: "a", State: StatePending, Created: time.Now().Add(-20 * time.Hour)}, {ID: "b", State: StatePending, Created: time.Now().Add(-100 * time.Hour)}}
+	st.Save(c)
+	later := NewStore(st.dir, time.Now())
+	c, _ = later.Get(c.ID)
+	if c.expired(c.Proposals[0]) || !c.expired(c.Proposals[1]) || c.Pending() != 1 {
+		t.Errorf("a %v b %v offen %d", c.expired(c.Proposals[0]), c.expired(c.Proposals[1]), c.Pending())
+	}
+	c.Agent = false
+	if c.Pending() != 0 {
+		t.Error("verfallene Vorschläge gelten als offen")
+	}
+}
+
 func TestSendAfterExpiryClosesOpenCalls(t *testing.T) {
 	e, p, _, st, _ := setup(t, Message{Role: RoleAssistant, Calls: []ToolCall{call("1", "delete_site", `{}`)}})
 	c, _ := st.Create()

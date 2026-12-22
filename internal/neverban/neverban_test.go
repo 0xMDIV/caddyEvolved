@@ -65,6 +65,12 @@ func TestGuardProtectsAndRecords(t *testing.T) {
 	if _, hit := g.Check("203.0.113.7"); !hit || changes != 1 {
 		t.Errorf("home nach fehlgeschlagener Abfrage vergessen (changes %d)", changes)
 	}
+	// Only the IPv4 lookup failed: the /64 comes from the interface.
+	g.det = fakeDet{home: p("2001:db8:932e:f900::/64")}
+	g.Refresh(context.Background(), true)
+	if _, hit := g.Check("203.0.113.7"); !hit || changes != 1 {
+		t.Errorf("IPv4 nach fehlgeschlagener Abfrage vergessen (changes %d)", changes)
+	}
 	st := g.StableRanges()
 	for _, x := range st {
 		if x == "198.51.100.22" || x == "198.51.100.80" {
