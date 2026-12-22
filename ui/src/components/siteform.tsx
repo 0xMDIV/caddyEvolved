@@ -161,7 +161,7 @@ export function TargetEditor({
       <div className="presets">
         <span className="small muted">{tr("siteform.quickChoice")}</span>
         {PRESETS.map((p) => (
-          <button key={p.name} type="button" className="preset" onClick={() => applyPreset(p)} title={`${p.https ? "HTTPS" : "HTTP"} · Port ${p.port}${p.insecure ? " · Zertifikat nicht prüfen" : ""}`}>
+          <button key={p.name} type="button" className="preset" onClick={() => applyPreset(p)} title={`${p.https ? "HTTPS" : "HTTP"} · Port ${p.port}${p.insecure ? tr("siteform.doNotCheckTheCertificate") : ""}`}>
             {p.name}
           </button>
         ))}

@@ -102,14 +102,19 @@ func (s *Server) pushAlarm(ctx context.Context, m alarmMessage) error {
 	if m.OK {
 		icon = "✅ "
 	}
-	msg := pushMessage{Title: icon + m.Summary, Body: clipRunes(strings.TrimSpace(m.Host+"\n"+m.Detail), 600), Tag: m.Kind + "|" + m.Subject, URL: "/"}
+	msg := pushMessage{Tag: m.Kind + "|" + m.Subject, URL: "/"}
 	switch m.Kind {
 	case AlarmAgent:
 		msg.URL = "/agent"
 	case AlarmAttack:
 		msg.URL = "/firewall"
 	}
-	return s.pushAll(ctx, func(string) pushMessage { return msg })
+	return s.pushAll(ctx, func(lang string) pushMessage {
+		msg := msg
+		msg.Title = icon + i18n.ServerText(lang, m.Summary)
+		msg.Body = clipRunes(strings.TrimSpace(m.Host+"\n"+i18n.ServerText(lang, m.Detail)), 600)
+		return msg
+	})
 }
 
 // pushAll sends to every device and forgets those that signed off.

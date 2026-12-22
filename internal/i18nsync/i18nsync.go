@@ -107,6 +107,20 @@ func LoadHashes(path string) Hashes {
 	return h
 }
 
+// Adopt notes the English text behind every translation that has no note
+// yet (a new language, keys added by hand): they count as current now and
+// as stale once the English text changes.
+func (h Hashes) Adopt(lang string, en, tr Flat) {
+	if h[lang] == nil {
+		h[lang] = map[string]string{}
+	}
+	for k := range tr {
+		if src, ok := en[k]; ok && h[lang][k] == "" {
+			h[lang][k] = Hash(src)
+		}
+	}
+}
+
 func (h Hashes) Save(path string) error {
 	data, _ := json.MarshalIndent(h, "", "  ")
 	return os.WriteFile(path, append(data, '\n'), 0o644)
@@ -309,10 +323,22 @@ func LintUI(root string) ([]HardCoded, error) {
 	return out, err
 }
 
+// sameEverywhere are product names, terms of the glossary and commands that
+// read the same in every language.
+var sameEverywhere = map[string]bool{
+	"Access Lists": true, "Audit Log": true, "Home Assistant": true, "Host : Port": true, "Let's Encrypt": true,
+	"Maintenance Agent": true, "Rate Limit": true, "Reverse Proxy": true,
+	"caddy validate": true, "caddyevolved passwd": true, "chmod 644": true, "systemctl restart caddyevolved": true,
+}
+
 func isSentence(t string) bool {
 	t = strings.TrimSpace(t)
 	words := strings.Fields(t)
-	if len(words) < 2 {
+	if len(words) < 2 || sameEverywhere[t] {
+		return false
+	}
+	// Paths, PEM markers, code, lists of country codes.
+	if strings.ContainsAny(t[:1], "/:-") || t == strings.ToUpper(t) {
 		return false
 	}
 	letters := 0

@@ -251,7 +251,10 @@ func (s *Server) internalCall(ctx context.Context, r *http.Request, method, path
 		req.Header.Set("X-CaddyEvolved-Chat", chat)
 	}
 	rec := httptest.NewRecorder()
-	s.mux.ServeHTTP(rec, req)
+	if l := r.Header.Get("X-CaddyEvolved-Lang"); l != "" {
+		req.Header.Set("X-CaddyEvolved-Lang", l)
+	}
+	s.mux.ServeHTTP(s.withLanguage(rec, req), req)
 	return rec.Code, rec.Body.Bytes()
 }
 
