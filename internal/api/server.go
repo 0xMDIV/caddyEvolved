@@ -93,6 +93,7 @@ type Server struct {
 	hubState  hubState
 	instances instanceState
 	push      pushState
+	mirrorMu  sync.Mutex
 	offsiteMu sync.Mutex
 	// ctMu guards the CT watch files; ctURL and dnsServers are for tests.
 	ctMu        sync.Mutex
@@ -327,9 +328,9 @@ func (s *Server) routes() *http.ServeMux {
 	m.HandleFunc("GET /api/backends", s.auth(s.handleBackends))
 	m.HandleFunc("GET /api/cloudflare/status", s.auth(s.handleCloudflareStatus))
 	m.HandleFunc("GET /api/agent", s.auth(s.handleAgentGet))
-	m.HandleFunc("PUT /api/agent", s.auth(s.handleAgentSave))
-	m.HandleFunc("POST /api/agent/run", s.auth(s.handleAgentRun))
-	m.HandleFunc("POST /api/agent/stop", s.auth(s.handleAgentStop))
+	m.HandleFunc("PUT /api/agent", s.auth(s.browserOnly(s.handleAgentSave)))
+	m.HandleFunc("POST /api/agent/run", s.auth(s.browserOnly(s.handleAgentRun)))
+	m.HandleFunc("POST /api/agent/stop", s.auth(s.browserOnly(s.handleAgentStop)))
 	m.HandleFunc("GET /api/agent/runs", s.auth(s.handleAgentRuns))
 	m.HandleFunc("GET /api/agent/runs/{id}", s.auth(s.handleAgentRunGet))
 	m.HandleFunc("GET /api/cloudflare/mirror", s.auth(s.handleCFMirrorGet))

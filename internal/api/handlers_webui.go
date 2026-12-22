@@ -230,10 +230,18 @@ func (s *Server) handleWebUIPublish(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	addr, withTLS := s.webUIUpstream()
-	site := sites.Site{ID: webUISiteID, Domains: []string{in.Host}, Mode: sites.ModeProxy,
-		Upstreams: []string{addr}, UpstreamTLS: withTLS, UpstreamInsecure: withTLS,
-		AccessList: lanOnlyACL, TLS: in.TLS, Enabled: true}
-	_, getErr := s.Sites.Get(webUISiteID)
+	site, getErr := s.Sites.Get(webUISiteID)
+	if errors.Is(getErr, os.ErrNotExist) {
+		site = sites.Site{ID: webUISiteID, Mode: sites.ModeProxy, AccessList: lanOnlyACL}
+	} else if getErr != nil {
+		s.fail(w, r, getErr, 0)
+		return
+	} else if site.Mode != sites.ModeProxy || site.AccessList != lanOnlyACL {
+		writeErr(w, http.StatusConflict, "site_conflict", "WebUI-Site hat eine andere Betriebsart oder Access List")
+		return
+	}
+	site.Domains, site.TLS, site.Enabled = []string{in.Host}, in.TLS, true
+	site.Upstreams, site.UpstreamTLS, site.UpstreamInsecure = []string{addr}, withTLS, withTLS
 	if _, err := s.Sites.Upsert(ctx, site, getErr != nil, s.siteCommit(&reloaded)); err != nil {
 		s.fail(w, r, err, 0)
 		return

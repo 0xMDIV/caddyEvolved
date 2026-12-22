@@ -7,7 +7,6 @@ import (
 	"os"
 	"time"
 
-	"caddyevolved/internal/events"
 	"caddyevolved/internal/sites"
 )
 
@@ -104,18 +103,31 @@ func (s *Server) changeMaintenance(ctx context.Context, id string, fn func(*site
 
 // endMaintenance switches off every site whose planned end has passed.
 func (s *Server) endMaintenance(ctx context.Context, now time.Time) {
+	s.retryMaintenance(ctx, now, nil)
+}
+
+func (s *Server) retryMaintenance(ctx context.Context, now time.Time, retry map[string]time.Time) {
 	list, err := s.Sites.List()
 	if err != nil {
 		return
 	}
 	for _, x := range list {
-		if x.Maintenance.Due(now) {
-			if _, _, err := s.changeMaintenance(ctx, x.ID, func(m *sites.Maintenance) {
-				if m.Due(now) {
-					m.Enabled, m.Until = false, time.Time{}
-				}
-			}); err != nil {
-				s.Events.Record(events.Event{Kind: events.KindProxy, Step: "maintenance", Summary: "Geplantes Ende der Wartung: " + x.ID, Error: errText(err)})
+		if !x.Maintenance.Due(now) {
+			delete(retry, x.ID)
+			continue
+		}
+		if now.Before(retry[x.ID]) {
+			continue
+		}
+		delete(retry, x.ID)
+
+		if _, _, err := s.changeMaintenance(ctx, x.ID, func(m *sites.Maintenance) {
+			if m.Due(now) {
+				m.Enabled, m.Until = false, time.Time{}
+			}
+		}); err != nil {
+			if retry != nil {
+				retry[x.ID] = now.Add(5 * time.Minute)
 			}
 		}
 	}
@@ -124,8 +136,9 @@ func (s *Server) endMaintenance(ctx context.Context, now time.Time) {
 func (s *Server) maintenanceLoop(ctx context.Context) {
 	tick := time.NewTicker(30 * time.Second)
 	defer tick.Stop()
+	retry := map[string]time.Time{}
 	for {
-		s.endMaintenance(ctx, time.Now())
+		s.retryMaintenance(ctx, time.Now(), retry)
 		select {
 		case <-ctx.Done():
 			return

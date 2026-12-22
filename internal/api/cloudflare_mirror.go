@@ -57,8 +57,7 @@ func (s *Server) loadCFMirror() cfMirror {
 }
 
 func (s *Server) saveCFMirror(m cfMirror) error {
-	data, _ := json.MarshalIndent(m, "", "  ")
-	return os.WriteFile(s.cfMirrorFile(), data, 0o600)
+	return writeFileAtomic(s.cfMirrorFile(), m)
 }
 
 // cfMirrorEntries collects what to mirror, in priority order, each once,
@@ -116,6 +115,8 @@ func (s *Server) cfMirrorEntries(max int) []string {
 
 // syncCFMirror pushes the entries when they changed (force: always).
 func (s *Server) syncCFMirror(ctx context.Context, force bool) (cfMirror, error) {
+	s.mirrorMu.Lock()
+	defer s.mirrorMu.Unlock()
 	m := s.loadCFMirror()
 	if !m.Enabled {
 		return m, errors.New("Spiegeln ist aus")
@@ -155,7 +156,9 @@ func (s *Server) syncCFMirror(ctx context.Context, force bool) (cfMirror, error)
 	} else {
 		m.LastError, m.LastCount, m.Hash = "", len(entries), hash
 	}
-	_ = s.saveCFMirror(m)
+	if saveErr := s.saveCFMirror(m); saveErr != nil {
+		return m, saveErr
+	}
 	s.Events.Record(events.Event{Kind: events.KindBackground, Step: "cloudflare-mirror", OK: err == nil,
 		Summary: "Sperren zu Cloudflare gespiegelt", Error: m.LastError, Meta: map[string]any{"entries": len(entries)}})
 	if err != nil {
@@ -175,6 +178,8 @@ func (s *Server) handleCFMirrorSave(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "bad_request", errText(err))
 		return
 	}
+	s.mirrorMu.Lock()
+	defer s.mirrorMu.Unlock()
 	m := s.loadCFMirror()
 	m.Enabled, m.AccountID = in.Enabled, strings.TrimSpace(in.AccountID)
 	if in.ListName != "" {

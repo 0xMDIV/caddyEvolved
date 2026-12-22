@@ -7,6 +7,9 @@ import { Badge, ErrorBox, Spinner, useAction } from "../components/ui";
 import { currentLanguage, tr, lazy } from "../i18n";
 
 export interface DefenseConfig {
+  spikeFactor: number;
+  patternIps: number;
+  perNetPerMin: number;
   perIpPerMin: number;
   deniedPerIpPerMin: number;
   netIps: number;
@@ -75,12 +78,12 @@ const levels: [AgentConfig["level"], string, string][] = lazy(() => ([
 
 const eventText: Record<string, string> = lazy(() => ({
   reload: tr("agentPage.reloadValidateFailed"),
-  backend: "Backend down",
+  backend: tr("alarms.backend.title"),
   cert: tr("agentPage.tlsCertificateExpires"),
   lists: tr("agentPage.blockListBrokenOutdated"),
   crowdsec: tr("agentPage.crowdsecSilent"),
   spike: tr("agentPage.jumpInRequestsBlocksE"),
-  errors: "viele 5xx",
+  errors: tr("alarms.errors.title"),
 }));
 
 const riskText: Record<string, [string, "ok" | "info" | "warn" | "err"]> = lazy(() => ({
@@ -156,6 +159,9 @@ export default function Agent() {
           <div className="form-grid">
             {(
               [
+                ["spikeFactor", tr("agentPage.spikeFactor"), ""],
+                ["patternIps", tr("agentPage.patternIps"), ""],
+                ["perNetPerMin", tr("agentPage.perNetPerMin"), ""],
                 ["perIpPerMin", tr("agentPage.requestsPerIpAndMinute"), tr("agentPage.aboveThatBan")],
                 ["deniedPerIpPerMin", tr("agentPage.refusalsPerIpAndMinute"), tr("agentPage.n401403404429Brute")],
                 ["netIps", tr("agentPage.bannedIpsPer2464"), tr("agentPage.thenTheWholeNetworkIs")],

@@ -1831,7 +1831,10 @@
     "atMostBansPerMinute": "at most bans per minute",
     "atMostNetworkBansPer": "at most network bans per attack",
     "banAtMostOfThe": "ban at most % of the visitors",
-    "shareOfTheAddressesOf": "share of the addresses of the last hour",
+    "spikeFactor": "Warning at multiple of average traffic",
+    "patternIps": "Warning at distinct IPs per denied path per minute",
+    "perNetPerMin": "Warning at requests per network per minute",
+    "shareOfTheAddressesOf": "share of addresses over the last seven days (since startup)",
     "bansAlwaysExpireAndGo": "Bans always expire and go through the never-ban list: LAN, the server's address and your own public IP are never banned, the report only warns. Against large volumetric DDoS attacks Caddy on a home server helps only a little, because the line is full before that. This takes a CDN (Cloudflare) or a VPS in front.",
     "theAgentNeedsAnAi": "The agent needs an AI (Settings → AI). A local model (Ollama) causes no running costs. The proactive defense below works without AI.",
     "on": "on",
@@ -2551,6 +2554,16 @@
     "private": "private"
   },
   "server": {
+    "safeguards": {
+      "newToken": "Enter a new token after changing the destination",
+      "factor": "Factor",
+      "pattern": "IPs per pattern",
+      "net": "Requests per network",
+      "conflict": "The WebUI site has a different mode or access list",
+      "queue": "Queue full: {a}",
+      "backup": "Offsite backup failed",
+      "signals": "Unusual request patterns"
+    },
     "accesslog": {
       "bittorrentClientsAndTrackerRequestsAnnounce": "BitTorrent clients and tracker requests (/announce, /scrape, info_hash)",
       "crawlersOfAiCompaniesGptbotClaudebot": "Crawlers of AI companies (GPTBot, ClaudeBot, CCBot, Bytespider, …)",
