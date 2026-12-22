@@ -1,6 +1,7 @@
 import { KeyboardEvent, useEffect, useState } from "react";
 import { api } from "../api";
 import { Badge, ErrorBox, PageHead, Spinner, useAction, useLoad, useToast } from "../components/ui";
+import { tr, Rich } from "../i18n";
 
 interface CaddyfileResp {
   path: string;
@@ -26,7 +27,7 @@ export default function Caddyfile() {
   async function validate() {
     setSaveErr(null);
     const r = await run("validate", () => api.post<{ ok: boolean; output: string }>("/api/caddyfile/validate", { content }));
-    if (r) setOutput({ ok: r.ok, text: r.output || (r.ok ? "Konfiguration ist gültig." : "") });
+    if (r) setOutput({ ok: r.ok, text: r.output || (r.ok ? tr("caddyfilePage.theConfigurationIsValid") : "") });
   }
 
   async function format() {
@@ -40,8 +41,8 @@ export default function Caddyfile() {
     setSaving(true);
     try {
       const r = await api.put<{ ok: boolean; output: string; reloaded: boolean }>("/api/caddyfile", { content });
-      toast("ok", "Caddyfile gespeichert");
-      setOutput({ ok: true, text: r.output || (r.reloaded ? "Gespeichert, Caddy neu geladen." : "Gespeichert.") });
+      toast("ok", tr("caddyfilePage.caddyfileSaved"));
+      setOutput({ ok: true, text: r.output || (r.reloaded ? tr("caddyfilePage.savedCaddyReloaded") : tr("caddyfilePage.saved")) });
       file.setData(file.data ? { ...file.data, content } : file.data);
     } catch (e) {
       setSaveErr(e);
@@ -70,25 +71,24 @@ export default function Caddyfile() {
   return (
     <>
       <PageHead title="Caddyfile" sub={file.data ? <span className="mono">{file.data.path}</span> : undefined}>
-        {dirty && <Badge kind="warn">ungespeichert</Badge>}
+        {dirty && <Badge kind="warn">{tr("caddyfilePage.unsaved")}</Badge>}
         <button className="btn" onClick={() => file.data && setContent(file.data.content)} disabled={!dirty}>
-          Verwerfen
+          {tr("caddyfilePage.discard")}
         </button>
         <button className="btn" onClick={format} disabled={!!busy}>
-          {busy === "fmt" && <Spinner />} Formatieren
+          {busy === "fmt" && <Spinner />}{" "}{tr("caddyfilePage.format")}
         </button>
         <button className="btn" onClick={validate} disabled={!!busy}>
-          {busy === "validate" && <Spinner />} Prüfen
+          {busy === "validate" && <Spinner />}{" "}{tr("ui.check")}
         </button>
         <button className="btn primary" onClick={save} disabled={!!busy || saving || !dirty}>
-          {saving && <Spinner />} Speichern & laden
+          {saving && <Spinner />}{" "}{tr("caddyfilePage.saveLoad")}
         </button>
       </PageHead>
       <ErrorBox error={file.error} />
       <div className="stack">
         <div className="alert info small">
-          Expertenmodus. Sites aus der Sites-Seite liegen separat in <code>{file.data?.sitesDir ?? "/etc/caddy/sites"}</code> und werden über die
-          import-Zeile eingebunden – diese Zeile bitte nicht entfernen. Ungültige Konfigurationen werden nicht übernommen.
+          <Rich k="caddyfilePage.expertModeSitesFromThe" tags={[<code>{file.data?.sitesDir ?? "/etc/caddy/sites"}</code>]} />
         </div>
         <textarea
           className="editor"
@@ -101,7 +101,7 @@ export default function Caddyfile() {
         <ErrorBox error={saveErr} />
         {output && !saveErr && (
           <div className={`alert ${output.ok ? "ok" : "err"}`}>
-            {output.ok ? "OK" : "Fehler"}
+            {output.ok ? "OK" : tr("ui.error2")}
             {output.text && <pre>{output.text}</pre>}
           </div>
         )}

@@ -4,6 +4,7 @@ import { AIChatSummary, api, fmtTime } from "../api";
 import { AIAuditView } from "../components/aiaudit";
 import { ChatView, openChat, useAIChat } from "../components/aichat";
 import { Badge, ConfirmButton, PageHead, useLoad } from "../components/ui";
+import { tr } from "../i18n";
 
 export default function Ai() {
   const [tab, setTab] = useState<"chat" | "audit">(() => (window.location.hash === "#protokoll" ? "audit" : "chat"));
@@ -18,38 +19,38 @@ export default function Ai() {
 
   return (
     <>
-      <PageHead title="KI-Chat" sub="Fragen stellen und Änderungen vorschlagen lassen – ausgeführt wird nur, was du freigibst." />
+      <PageHead title={tr("ui.aiChat")} sub={tr("aiPage.askQuestionsAndGetChanges")} />
       <div className="tabs">
         <button className={`tab ${tab === "chat" ? "active" : ""}`} onClick={() => setTab("chat")}>
           Chat
         </button>
         <button className={`tab ${tab === "audit" ? "active" : ""}`} onClick={() => setTab("audit")}>
-          Protokoll
+          {tr("aiPage.log")}
         </button>
       </div>
       {tab === "chat" && (
         <div className="ai-page">
           <div className="card ai-list">
             <button className="btn sm" style={{ width: "100%", justifyContent: "center" }} disabled={busy} onClick={() => openChat(null)}>
-              Neuer Chat
+              {tr("ui.newChat")}
             </button>
             <ul className="list-plain">
               {(list.data?.chats ?? []).map((c) => (
                 <li key={c.id} className={`ai-list-item ${chat?.id === c.id ? "active" : ""}`}>
                   <button className="link-btn" disabled={busy} onClick={() => openChat(c.id)}>
-                    {c.title || "Neuer Chat"}
+                    {c.title || tr("ui.newChat")}
                   </button>
                   <span className="small muted">
-                    {fmtTime(c.updated)} {c.pending > 0 && <Badge kind="warn">{c.pending} offen</Badge>}
+                    {fmtTime(c.updated)} {c.pending > 0 && <Badge kind="warn">{tr("aiPage.open", { pending: c.pending })}</Badge>}
                   </span>
-                  <ConfirmButton className="icon-btn" confirmText="Löschen?" onConfirm={() => remove(c.id)}>
+                  <ConfirmButton className="icon-btn" confirmText={tr("ui.delete")} onConfirm={() => remove(c.id)}>
                     <IconTrash size={14} />
                   </ConfirmButton>
                 </li>
               ))}
             </ul>
             <p className="small muted" style={{ marginBottom: 0 }}>
-              Chats lassen sich löschen, das KI-Protokoll nicht.
+              {tr("aiPage.chatsCanBeDeletedThe")}
             </p>
           </div>
           <div className="card" style={{ padding: 0 }}>

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, downloadFile } from "../api";
 import { Badge, ErrorBox, Spinner, Switch, useLoad, useToast } from "./ui";
+import { tr, Rich } from "../i18n";
 
 interface Metrics {
   enabled?: boolean;
@@ -56,32 +57,31 @@ export function ObservabilityCard() {
     run(
       "metrics",
       () => api.put("/api/global", { ...glob.data!.global, metrics: { ...m, allow: allow.split(/\s+/).filter(Boolean) } }),
-      "Caddy-Metriken gespeichert",
+      tr("observability.caddyMetricsSaved"),
     );
-  const saveLoki = () => run("loki", () => api.put("/api/observability", { loki }), "Loki gespeichert");
+  const saveLoki = () => run("loki", () => api.put("/api/observability", { loki }), tr("observability.lokiSaved"));
   const host = window.location.hostname;
 
   return (
     <div className="card stack">
-      <h2 style={{ margin: 0 }}>Grafana / Prometheus verbinden</h2>
+      <h2 style={{ margin: 0 }}>{tr("observability.connectGrafanaPrometheus")}</h2>
       <p className="small muted" style={{ margin: 0 }}>
-        caddyEvolved installiert Grafana und Prometheus nicht – es liefert nur die Daten. Drei Quellen, alle optional:
+        {tr("observability.caddyevolvedDoesNotInstallGrafana")}
       </p>
 
-      <h3 style={{ margin: "6px 0 0" }}>1. caddyEvolved-Metriken</h3>
+      <h3 style={{ margin: "6px 0 0" }}>{tr("observability.n1CaddyevolvedMetrics")}</h3>
       <p className="small" style={{ margin: 0 }}>
-        <span className="mono">https://{host}:{window.location.port || 443}/metrics</span> – Sperren nach Grund/Site/Land, Auto-Bans, WAF nach Regelgruppe, Sperrlisten, Zertifikate, Backends, Version. Braucht ein API-Token
-        (unten unter API-Tokens) als <span className="mono">Authorization: Bearer …</span>.
+        <span className="mono">https://{host}:{window.location.port || 443}/metrics</span>{" "}<Rich k="observability.blocksByReasonSiteCountry" tags={[(c) => <span className="mono">{c}</span>]} />
       </p>
 
-      <h3 style={{ margin: "6px 0 0" }}>2. Caddy-Metriken (nur LAN)</h3>
+      <h3 style={{ margin: "6px 0 0" }}>{tr("observability.n2CaddyMetricsLanOnly")}</h3>
       {m && (
         <>
           <label className="toggle-row">
-            <Switch checked={!!m.enabled} onChange={(v) => setM({ ...m, enabled: v })} label="Caddy-Metriken" />
+            <Switch checked={!!m.enabled} onChange={(v) => setM({ ...m, enabled: v })} label={tr("observability.caddyMetrics")} />
             <span>
-              <span className="toggle-label">Metriken je Site auf eigenem Port</span>
-              <span className="hint">Anfragen, Latenz, Fehler je Host. Nur die erlaubten Netze bekommen Antwort (direkte Verbindung, kein Header), alle anderen 403. Port in Firewall/Docker nicht nach außen öffnen.</span>
+              <span className="toggle-label">{tr("observability.metricsPerSiteOnA")}</span>
+              <span className="hint">{tr("observability.requestsLatencyAndErrorsPer")}</span>
             </span>
           </label>
           {m.enabled && (
@@ -92,59 +92,59 @@ export function ObservabilityCard() {
                 <span className="hint mono">http://{host}:{m.port ?? 9180}/metrics</span>
               </label>
               <label className="field">
-                Erlaubte Netze
-                <textarea className="mono" rows={4} value={allow} onChange={(e) => setAllow(e.target.value)} placeholder="leer = LAN (private Netze)" />
-                <span className="hint">Private Netze oder einzelne Hosts (mindestens /24).</span>
+                {tr("observability.allowedNetworks")}
+                <textarea className="mono" rows={4} value={allow} onChange={(e) => setAllow(e.target.value)} placeholder={tr("observability.emptyLanPrivateNetworks")} />
+                <span className="hint">{tr("observability.privateNetworksOrSingleHosts")}</span>
               </label>
             </div>
           )}
           <button className="btn" style={{ alignSelf: "flex-start" }} onClick={saveMetrics} disabled={!!busy}>
-            {busy === "metrics" && <Spinner />} Übernehmen
+            {busy === "metrics" && <Spinner />}{" "}{tr("ui.apply")}
           </button>
         </>
       )}
 
-      <h3 style={{ margin: "6px 0 0" }}>3. Logs nach Loki (optional)</h3>
+      <h3 style={{ margin: "6px 0 0" }}>{tr("observability.n3LogsToLokiOptional")}</h3>
       {loki && (
         <>
           <label className="toggle-row">
             <Switch checked={loki.enabled} onChange={(v) => setLoki({ ...loki, enabled: v })} label="Loki" />
             <span>
-              <span className="toggle-label">Access-Log an Loki schicken</span>
-              <span className="hint">Alle 5 Sekunden gebündelt. Labels nur host, status, block – die IP steht in der Zeile, nie im Label.</span>
+              <span className="toggle-label">{tr("observability.sendTheAccessLogTo")}</span>
+              <span className="hint">{tr("observability.bundledEvery5SecondsLabels")}</span>
             </span>
           </label>
           {loki.enabled && (
             <div className="form-grid">
               <label className="field">
-                Loki-Adresse
+                {tr("observability.lokiAddress")}
                 <input className="mono" value={loki.url} placeholder="http://192.168.10.5:3100" onChange={(e) => setLoki({ ...loki, url: e.target.value })} />
               </label>
               <label className="field">
-                Benutzer (optional, z. B. Grafana Cloud)
+                {tr("observability.userOptionalEGGrafana")}
                 <input value={loki.user ?? ""} onChange={(e) => setLoki({ ...loki, user: e.target.value })} />
               </label>
               <label className="field">
-                Token/Passwort (optional)
-                <input type="password" placeholder={loki.tokenSet ? "gesetzt" : ""} value={loki.token ?? ""} onChange={(e) => setLoki({ ...loki, token: e.target.value })} />
+                {tr("observability.tokenPasswordOptional")}
+                <input type="password" placeholder={loki.tokenSet ? tr("observability.set") : ""} value={loki.token ?? ""} onChange={(e) => setLoki({ ...loki, token: e.target.value })} />
               </label>
               <label className="field">
-                Tenant (X-Scope-OrgID, optional)
+                {tr("observability.tenantXScopeOrgidOptional")}
                 <input value={loki.tenant ?? ""} onChange={(e) => setLoki({ ...loki, tenant: e.target.value })} />
               </label>
             </div>
           )}
           <div className="row">
             <button className="btn" onClick={saveLoki} disabled={!!busy}>
-              {busy === "loki" && <Spinner />} Speichern
+              {busy === "loki" && <Spinner />}{" "}{tr("ui.save")}
             </button>
-            {obs.data?.loki.lastOk && <Badge kind="ok">zuletzt angenommen</Badge>}
+            {obs.data?.loki.lastOk && <Badge kind="ok">{tr("observability.lastAccepted")}</Badge>}
             {obs.data?.loki.lastError && <Badge kind="err">{obs.data.loki.lastError}</Badge>}
           </div>
         </>
       )}
 
-      <h3 style={{ margin: "6px 0 0" }}>Dateien zum Import</h3>
+      <h3 style={{ margin: "6px 0 0" }}>{tr("observability.filesToImport")}</h3>
       <div className="row" style={{ flexWrap: "wrap" }}>
         {(obs.data?.files ?? []).map((f) => (
           <button key={f} className="btn sm" onClick={() => downloadFile(`/api/observability/files/${f}`, f)}>
@@ -153,7 +153,7 @@ export function ObservabilityCard() {
         ))}
       </div>
       <span className="hint">
-        Dashboard: Grafana → Dashboards → Neu → Importieren, Prometheus als Datenquelle wählen. Scrape-Beispiel und Alarmregeln in die Prometheus-Konfiguration übernehmen.
+        {tr("observability.dashboardGrafanaDashboardsNewImport")}
       </span>
       <ErrorBox error={err ?? obs.error ?? glob.error} />
     </div>

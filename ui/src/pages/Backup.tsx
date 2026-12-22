@@ -2,16 +2,16 @@ import { useRef, useState } from "react";
 import { IconDownload, IconLock, IconRestore, IconTrash, IconUpload } from "@tabler/icons-react";
 import { api, ApiError, BackupEntry, BackupManifest, BackupsResponse, fmtTime, VersionInfo } from "../api";
 import { OffsiteCard } from "../components/offsite";
-import { useT } from "../i18n";
+import { useT, tr, Rich, lazy } from "../i18n";
 import { Diff } from "./Presets";
 import { ToggleRow } from "../components/siteform";
 import { Badge, ConfirmButton, ErrorBox, PageHead, Spinner, useAction, useLoad, useToast } from "../components/ui";
 
-const KIND: Record<BackupEntry["kind"], { label: string; kind: "ok" | "info" | "warn" }> = {
-  manual: { label: "manuell", kind: "info" },
-  auto: { label: "automatisch", kind: "ok" },
-  "pre-restore": { label: "vor Wiederherstellung", kind: "warn" },
-};
+const KIND: Record<BackupEntry["kind"], { label: string; kind: "ok" | "info" | "warn" }> = lazy(() => ({
+  manual: { label: tr("backupPage.manual"), kind: "info" },
+  auto: { label: tr("ui.automatic"), kind: "ok" },
+  "pre-restore": { label: tr("backupPage.beforeARestore"), kind: "warn" },
+}));
 
 function fmtSize(n: number) {
   if (n < 1024) return `${n} B`;
@@ -48,12 +48,12 @@ export default function Backup() {
   async function create() {
     setCreateErr(null);
     if (encrypt && (pass.length < 8 || pass !== pass2)) {
-      setCreateErr(new Error(pass.length < 8 ? "Passwort: mindestens 8 Zeichen" : "Die Passwörter stimmen nicht überein"));
+      setCreateErr(new Error(pass.length < 8 ? tr("backupPage.passwordAtLeast8Characters") : tr("backupPage.thePasswordsDoNotMatch")));
       return;
     }
     try {
       const r = await api.post<{ backup: BackupEntry }>("/api/backups", { certs, passphrase: encrypt ? pass : "" });
-      toast("ok", "Backup erstellt – Download startet");
+      toast("ok", tr("backupPage.backupCreatedTheDownloadStarts"));
       setPass("");
       setPass2("");
       list.reload();
@@ -66,34 +66,34 @@ export default function Backup() {
   const st = list.data?.settings;
   return (
     <>
-      <PageHead title="Backup" sub="Sichert Sites, Access Lists, Einstellungen, Zugangsdaten und auf Wunsch die Zertifikate – und stellt sie wieder her." />
+      <PageHead title="Backup" sub={tr("backupPage.savesSitesAccessListsSettings")} />
       <ErrorBox error={list.error} />
       <div className="grid grid-2" style={{ alignItems: "start" }}>
         <div className="card stack">
-          <h2 style={{ margin: 0 }}>Backup erstellen</h2>
-          <ToggleRow checked={certs} onChange={setCerts} label="Zertifikate mitsichern" hint="Zertifikate, Schlüssel, ACME-Konten und die interne CA. Ohne holt Caddy sie nach einer Wiederherstellung neu." />
+          <h2 style={{ margin: 0 }}>{tr("backupPage.createBackup")}</h2>
+          <ToggleRow checked={certs} onChange={setCerts} label={tr("backupPage.includeCertificates")} hint={tr("backupPage.tlsCertificatesKeysAcmeAccounts")} />
           <ToggleRow
             checked={encrypt}
             onChange={setEncrypt}
-            label="Mit Passwort verschlüsseln"
-            hint="Empfohlen: Das Backup enthält Zugangsdaten (z. B. DNS-API-Token) und den Passwort-Hash der WebUI."
+            label={tr("backupPage.encryptWithAPassword")}
+            hint={tr("backupPage.recommendedTheBackupContainsCredentials")}
           />
           {encrypt && (
             <div className="form-grid">
               <label className="field">
-                Passwort
+                {tr("backupPage.password")}
                 <input type="password" autoComplete="new-password" value={pass} onChange={(e) => setPass(e.target.value)} />
               </label>
               <label className="field">
-                Wiederholen
+                {tr("ui.repeat")}
                 <input type="password" autoComplete="new-password" value={pass2} onChange={(e) => setPass2(e.target.value)} />
               </label>
-              <span className="hint full">Ohne dieses Passwort lässt sich das Backup nicht wiederherstellen – es gibt keinen Weg zurück.</span>
+              <span className="hint full">{tr("backupPage.withoutThisPasswordTheBackup")}</span>
             </div>
           )}
           <ErrorBox error={createErr} />
           <button className="btn primary" style={{ alignSelf: "flex-start" }} disabled={busy !== null} onClick={() => run("create", create)}>
-            {busy === "create" ? <Spinner /> : <IconDownload size={16} />} Backup erstellen und herunterladen
+            {busy === "create" ? <Spinner /> : <IconDownload size={16} />}{" "}{tr("backupPage.createAndDownloadBackup")}
           </button>
         </div>
 
@@ -105,22 +105,22 @@ export default function Backup() {
       <RestoreCard />
 
       <div className="card" style={{ marginTop: 16 }}>
-        <h2>Auf dem Server gespeichert</h2>
+        <h2>{tr("backupPage.storedOnTheServer")}</h2>
         <p className="small muted" style={{ marginTop: 0 }}>
-          Ablage: <span className="mono">{list.data?.dir}</span>. Vor jeder Wiederherstellung wird der aktuelle Stand hier automatisch gesichert.
+          <Rich k="backupPage.folderBeforeEveryRestoreThe" p={{ dir: list.data?.dir }} tags={[(c) => <span className="mono">{c}</span>]} />
         </p>
         {list.loading && !list.data ? (
           <Spinner />
         ) : (list.data?.backups ?? []).length === 0 ? (
-          <div className="empty">Noch keine Backups.</div>
+          <div className="empty">{tr("backupPage.noBackupsYet")}</div>
         ) : (
           <div className="table-wrap">
             <table>
               <thead>
                 <tr>
-                  <th>Erstellt</th>
-                  <th>Art</th>
-                  <th>Größe</th>
+                  <th>{tr("ui.created")}</th>
+                  <th>{tr("ui.type")}</th>
+                  <th>{tr("ui.size")}</th>
                   <th></th>
                 </tr>
               </thead>
@@ -151,7 +151,7 @@ function StoredRow({ b, onChange }: { b: BackupEntry; onChange: () => void }) {
             <Badge kind={KIND[b.kind].kind}>{KIND[b.kind].label}</Badge>
             {b.encrypted && (
               <Badge>
-                <IconLock size={12} /> verschlüsselt
+                <IconLock size={12} />{" "}{tr("backupPage.encrypted")}
               </Badge>
             )}
           </div>
@@ -159,14 +159,14 @@ function StoredRow({ b, onChange }: { b: BackupEntry; onChange: () => void }) {
         <td className="small">{fmtSize(b.size)}</td>
         <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
           <span className="row" style={{ justifyContent: "flex-end" }}>
-            <a className="btn ghost sm" href={"/api/backups/" + encodeURIComponent(b.name)} title="Herunterladen" aria-label="Herunterladen">
+            <a className="btn ghost sm" href={"/api/backups/" + encodeURIComponent(b.name)} title={tr("backupPage.download")} aria-label={tr("backupPage.download")}>
               <IconDownload size={16} />
             </a>
             <button className="btn ghost sm" onClick={() => setRestoring((v) => !v)}>
-              <IconRestore size={16} /> Wiederherstellen
+              <IconRestore size={16} />{" "}{tr("backupPage.restore")}
             </button>
             <ConfirmButton
-              confirmText="Löschen?"
+              confirmText={tr("ui.delete")}
               onConfirm={async () => {
                 await api.del(`/api/backups/${encodeURIComponent(b.name)}`);
                 onChange();
@@ -196,7 +196,7 @@ function AutoBackupCard({ settings, lastAuto, onSaved }: { settings?: { daily: b
   async function save() {
     try {
       await api.put("/api/backups/settings", v);
-      toast("ok", "Gespeichert");
+      toast("ok", tr("ui.saved"));
       setDraft(null);
       onSaved();
     } catch (e) {
@@ -205,21 +205,20 @@ function AutoBackupCard({ settings, lastAuto, onSaved }: { settings?: { daily: b
   }
   return (
     <div className="card stack">
-      <h2 style={{ margin: 0 }}>Automatische Sicherung</h2>
-      <ToggleRow checked={v.daily} onChange={(d) => setDraft({ ...v, daily: d })} label="Täglich sichern" hint={`Letzte: ${fmtTime(lastAuto)}`} />
-      <ToggleRow checked={v.certs} onChange={(c) => setDraft({ ...v, certs: c })} label="Zertifikate mitsichern" disabled={!v.daily} />
+      <h2 style={{ margin: 0 }}>{tr("backupPage.automaticBackup")}</h2>
+      <ToggleRow checked={v.daily} onChange={(d) => setDraft({ ...v, daily: d })} label={tr("backupPage.backUpDaily")} hint={tr("backupPage.last", { lastAuto: fmtTime(lastAuto) })} />
+      <ToggleRow checked={v.certs} onChange={(c) => setDraft({ ...v, certs: c })} label={tr("backupPage.includeCertificates")} disabled={!v.daily} />
       <label className="field" style={{ maxWidth: 220 }}>
-        Aufbewahren
+        {tr("backupPage.keep")}
         <input type="number" min={1} max={365} value={v.keep} onChange={(e) => setDraft({ ...v, keep: Number(e.target.value) })} />
-        <span className="hint">neueste automatische Backups; ältere werden gelöscht</span>
+        <span className="hint">{tr("backupPage.latestAutomaticBackupsOlderOnes")}</span>
       </label>
       <p className="small muted" style={{ margin: 0 }}>
-        Automatische Backups liegen unverschlüsselt auf dem Server (nur root lesbar). Für eine Kopie außerhalb: herunterladen oder per{" "}
-        <span className="mono">caddyevolved backup --encrypt --out …</span> wegsichern.
+        <Rich k="backupPage.automaticBackupsAreStoredUnencrypted" tags={[(c) => <span className="mono">{c}</span>]} />
       </p>
       <ErrorBox error={err} />
       <button className="btn" style={{ alignSelf: "flex-start" }} disabled={!draft} onClick={save}>
-        Speichern
+        {tr("ui.save")}
       </button>
     </div>
   );
@@ -230,7 +229,7 @@ function RestoreCard() {
   const [file, setFile] = useState<File | null>(null);
   return (
     <div className="card stack" style={{ marginTop: 16 }}>
-      <h2 style={{ margin: 0 }}>Aus Datei wiederherstellen</h2>
+      <h2 style={{ margin: 0 }}>{tr("backupPage.restoreFromAFile")}</h2>
       <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
         <input
           ref={fileRef}
@@ -240,7 +239,7 @@ function RestoreCard() {
           onChange={(e) => setFile(e.target.files?.[0] ?? null)}
         />
         <button className="btn" onClick={() => fileRef.current?.click()}>
-          <IconUpload size={16} /> Backup-Datei wählen
+          <IconUpload size={16} />{" "}{tr("backupPage.chooseBackupFile")}
         </button>
         {file && (
           <span className="small mono">
@@ -310,22 +309,22 @@ function RestoreFlow({ source, encrypted }: { source: { name?: string; file?: Fi
     <div className="stack" style={{ gap: 10 }}>
       {needPass && !preview && (
         <label className="field" style={{ maxWidth: 320 }}>
-          Passwort des Backups
+          {tr("backupPage.passwordOfTheBackup")}
           <input type="password" autoComplete="off" value={pass} onChange={(e) => setPass(e.target.value)} />
         </label>
       )}
       {!preview && (
         <button className="btn" style={{ alignSelf: "flex-start" }} disabled={phase !== "" || (needPass && !pass)} onClick={loadPreview}>
-          {phase === "preview" && <Spinner />} Inhalt prüfen
+          {phase === "preview" && <Spinner />}{" "}{tr("backupPage.checkContent")}
         </button>
       )}
       {m && (
         <div className="restore-preview">
           <div>
-            <b>Stand vom {fmtTime(m.createdAt)}</b> · {m.host} · caddyEvolved {m.version || "?"}
+            <b>{tr("backupPage.stateOf", { createdAt: fmtTime(m.createdAt) })}</b> · {m.host} · caddyEvolved {m.version || "?"}
           </div>
           <div className="small">
-            {m.sites} Sites · {m.files} Dateien {m.secrets && "· mit Zugangsdaten"} {m.certs && "· mit Zertifikaten"} {m.encrypted && "· verschlüsselt"}
+            {tr("backupPage.sitesFiles", { sites: m.sites, files: m.files })}{" "}{m.secrets && tr("backupPage.withCredentials")} {m.certs && tr("backupPage.withTlsCertificates")} {m.encrypted && tr("backupPage.encrypted2")}
           </div>
           <details>
             <summary>{t("restore.changes", { count: preview.changes.length })}</summary>
@@ -336,14 +335,13 @@ function RestoreFlow({ source, encrypted }: { source: { name?: string; file?: Fi
               </div>
             ))}
           </details>
-          {m.certs && <ToggleRow checked={certs} onChange={setCerts} label="Zertifikate auch wiederherstellen" />}
+          {m.certs && <ToggleRow checked={certs} onChange={setCerts} label={tr("backupPage.alsoRestoreCertificates")} />}
           <div className="alert warn" style={{ margin: 0 }}>
-            Ersetzt die aktuelle Konfiguration. Sites, die es im Backup nicht gibt, werden entfernt. Der jetzige Stand wird vorher automatisch gesichert; lehnt
-            Caddy die Konfiguration ab, kommt er sofort zurück. Danach startet die WebUI neu – evtl. neu anmelden.
+            {tr("backupPage.replacesTheCurrentConfigurationSites")}
           </div>
-          <ConfirmButton className="btn primary" confirmText="Jetzt wiederherstellen?" disabled={phase !== ""} onConfirm={restore}>
+          <ConfirmButton className="btn primary" confirmText={tr("backupPage.restoreNow")} disabled={phase !== ""} onConfirm={restore}>
             {phase === "restore" || phase === "restart" ? <Spinner /> : <IconRestore size={16} />}{" "}
-            {phase === "restart" ? "Startet neu …" : "Wiederherstellen"}
+            {phase === "restart" ? tr("ui.restarting") : tr("backupPage.restore")}
           </ConfirmButton>
         </div>
       )}

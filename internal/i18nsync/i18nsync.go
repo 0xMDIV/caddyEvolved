@@ -13,8 +13,10 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
+	"sync"
 
 	"caddyevolved/i18n"
 )
@@ -197,26 +199,39 @@ func sortedKeys(f Flat) []string {
 	return out
 }
 
+var wordRes sync.Map // term → compiled pattern
+
 // containsWord: term as a whole word (letters/digits around it end it).
 func containsWord(text, term string) bool {
-	re := regexp.MustCompile(`(^|[^\pL\pN])` + regexp.QuoteMeta(term) + `($|[^\pL\pN])`)
-	return re.MatchString(text)
+	if !strings.Contains(text, term) {
+		return false
+	}
+	re, ok := wordRes.Load(term)
+	if !ok {
+		re, _ = wordRes.LoadOrStore(term, regexp.MustCompile(`(^|[^\pL\pN])`+regexp.QuoteMeta(term)+`($|[^\pL\pN])`))
+	}
+	return re.(*regexp.Regexp).MatchString(text)
 }
 
-// GlossaryTerms reads i18n/glossary.json.
-func GlossaryTerms(dir string) []string {
+// GlossaryTerms reads the terms of i18n/glossary.json that stay English in
+// lang (a term lists the languages that have a word of their own for it).
+func GlossaryTerms(dir, lang string) []string {
 	data, err := os.ReadFile(filepath.Join(dir, "glossary.json"))
 	if err != nil {
 		return nil
 	}
 	var g struct {
 		Terms []struct {
-			Term string `json:"term"`
+			Term       string   `json:"term"`
+			Translated []string `json:"translated"`
 		} `json:"terms"`
 	}
 	_ = json.Unmarshal(data, &g)
 	var out []string
 	for _, t := range g.Terms {
+		if slices.Contains(t.Translated, lang) {
+			continue
+		}
 		// "Certificate/TLS" names two terms.
 		for _, p := range strings.Split(t.Term, "/") {
 			if p = strings.TrimSpace(p); p != "" {

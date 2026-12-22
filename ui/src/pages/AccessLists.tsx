@@ -3,6 +3,7 @@ import { AccessList, AccessListsResponse, api } from "../api";
 import { navigate } from "../router";
 import { Badge, ConfirmButton, ErrorBox, PageHead, Spinner, useLoad, useToast } from "../components/ui";
 import { ProtectCard } from "../components/protect";
+import { tr, Rich } from "../i18n";
 
 const lines = (s: string) =>
   s
@@ -12,10 +13,10 @@ const lines = (s: string) =>
 
 function summary(a: AccessList): string[] {
   const out: string[] = [];
-  if ((a.allow ?? []).length) out.push(`erlaubt: ${(a.allow ?? []).join(", ")}`);
-  if ((a.deny ?? []).length) out.push(`gesperrt: ${(a.deny ?? []).join(", ")}`);
-  if ((a.allowCountries ?? []).length) out.push(`Länder erlaubt: ${(a.allowCountries ?? []).join(" ")}`);
-  if ((a.denyCountries ?? []).length) out.push(`Länder gesperrt: ${(a.denyCountries ?? []).join(" ")}`);
+  if ((a.allow ?? []).length) out.push(tr("ui.allowed2", { allow: (a.allow ?? []).join(", ") }));
+  if ((a.deny ?? []).length) out.push(tr("ui.blocked2", { deny: (a.deny ?? []).join(", ") }));
+  if ((a.allowCountries ?? []).length) out.push(tr("ui.countriesAllowed", { allowCountries: (a.allowCountries ?? []).join(" ") }));
+  if ((a.denyCountries ?? []).length) out.push(tr("ui.countriesBlocked", { denyCountries: (a.denyCountries ?? []).join(" ") }));
   return out;
 }
 
@@ -29,7 +30,7 @@ export default function AccessLists() {
     setDelErr(null);
     try {
       const r = await api.del<{ reloaded: boolean }>(`/api/access-lists/${encodeURIComponent(a.id)}`);
-      toast("ok", r.reloaded ? `${a.name} gelöscht, Caddy neu geladen` : `${a.name} gelöscht`);
+      toast("ok", r.reloaded ? tr("accesslistsPage.deletedCaddyReloaded", { name: a.name }) : tr("accesslistsPage.deleted", { name: a.name }));
       list.reload();
     } catch (e) {
       setDelErr(e);
@@ -54,10 +55,10 @@ export default function AccessLists() {
     <>
       <PageHead
         title="Access Lists"
-        sub="Wer eine Site erreichen darf: IP-Bereiche, Länder und Benutzer mit Passwort. Einer Site zuweisen unter Sites → Bearbeiten."
+        sub={tr("accesslistsPage.whoMayReachASite")}
       >
         <button className="btn primary" onClick={() => setEditing({ acl: null })}>
-          + Neue Access List
+          {tr("accesslistsPage.newAccessList")}
         </button>
       </PageHead>
       <ErrorBox error={list.error} />
@@ -70,11 +71,10 @@ export default function AccessLists() {
           </div>
         ) : acls.length === 0 ? (
           <div className="empty">
-            Noch keine Access Lists. Typische erste Liste: „Nur LAN“ mit <code>private_ranges</code>, damit interne Dienste nicht aus dem
-            Internet erreichbar sind.
+            <Rich k="accesslistsPage.noAccessListsYetTypical" tags={[<code>private_ranges</code>]} />
             <div style={{ marginTop: 12 }}>
               <button className="btn primary" onClick={() => setEditing({ acl: null })}>
-                Erste Access List anlegen
+                {tr("accesslistsPage.createTheFirstAccessList")}
               </button>
             </div>
           </div>
@@ -84,9 +84,9 @@ export default function AccessLists() {
               <thead>
                 <tr>
                   <th>Name</th>
-                  <th>Regeln</th>
-                  <th>Benutzer</th>
-                  <th>Benutzt von</th>
+                  <th>{tr("ui.rules")}</th>
+                  <th>{tr("accesslistsPage.users")}</th>
+                  <th>{tr("accesslistsPage.usedBy")}</th>
                   <th></th>
                 </tr>
               </thead>
@@ -98,10 +98,10 @@ export default function AccessLists() {
                       <div className="small muted mono">{a.id}</div>
                     </td>
                     <td className="small">
-                      {summary(a).length === 0 ? <span className="muted">nur Login</span> : summary(a).map((l, i) => <div key={i}>{l}</div>)}
+                      {summary(a).length === 0 ? <span className="muted">{tr("accesslistsPage.loginOnly")}</span> : summary(a).map((l, i) => <div key={i}>{l}</div>)}
                       {a.needsGeo && !list.data?.geoAvailable && (
                         <div style={{ marginTop: 4 }}>
-                          <Badge kind="warn">Geo-Plugin fehlt</Badge>
+                          <Badge kind="warn">{tr("accesslistsPage.geoPluginMissing")}</Badge>
                         </div>
                       )}
                     </td>
@@ -130,16 +130,16 @@ export default function AccessLists() {
                             {s}
                           </a>
                         ))}
-                        {(a.usedBy ?? []).length === 0 && <span className="muted small">keiner Site zugewiesen</span>}
+                        {(a.usedBy ?? []).length === 0 && <span className="muted small">{tr("ui.notAssignedToASite")}</span>}
                       </div>
                     </td>
                     <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
                       <span className="row" style={{ justifyContent: "flex-end" }}>
                         <button className="btn sm" onClick={() => setEditing({ acl: a })}>
-                          Bearbeiten
+                          {tr("ui.edit")}
                         </button>
-                        <ConfirmButton onConfirm={() => remove(a)} confirmText="Löschen?">
-                          Löschen
+                        <ConfirmButton onConfirm={() => remove(a)} confirmText={tr("ui.delete")}>
+                          {tr("ui.delete2")}
                         </ConfirmButton>
                       </span>
                     </td>
@@ -203,7 +203,7 @@ function ACLEditor({ initial, geoAvailable, onDone }: { initial: AccessList | nu
       const r = isNew
         ? await api.post<{ reloaded: boolean }>("/api/access-lists", body)
         : await api.put<{ reloaded: boolean }>(`/api/access-lists/${encodeURIComponent(initial!.id)}`, body);
-      toast("ok", r.reloaded ? "Gespeichert und Caddy neu geladen" : "Gespeichert");
+      toast("ok", r.reloaded ? tr("ui.savedAndCaddyReloaded") : tr("ui.saved"));
       onDone(true);
     } catch (e) {
       setErr(e);
@@ -214,95 +214,91 @@ function ACLEditor({ initial, geoAvailable, onDone }: { initial: AccessList | nu
 
   return (
     <>
-      <PageHead title={isNew ? "Neue Access List" : `Access List ${initial!.name}`}>
+      <PageHead title={isNew ? tr("accesslistsPage.newAccessList2") : tr("accesslistsPage.accessList", { name: initial!.name })}>
         <button className="btn" onClick={() => onDone(false)}>
-          Abbrechen
+          {tr("ui.cancel")}
         </button>
         <button className="btn primary" onClick={save} disabled={saving || !name.trim()}>
-          {saving && <Spinner />} Speichern & anwenden
+          {saving && <Spinner />}{" "}{tr("ui.saveApply2")}
         </button>
       </PageHead>
       <div className="grid grid-2" style={{ alignItems: "start" }}>
         <div className="card stack">
           <label className="field">
             Name
-            <input value={name} placeholder="z. B. Nur LAN" onChange={(e) => setName(e.target.value)} />
+            <input value={name} placeholder={tr("accesslistsPage.eGLanOnly")} onChange={(e) => setName(e.target.value)} />
           </label>
           <div className="form-grid">
             <label className="field">
-              Erlaubte IPs / Netze
+              {tr("accesslistsPage.allowedIpsNetworks")}
               <textarea rows={4} value={allow} placeholder={"private_ranges\n203.0.113.0/24"} onChange={(e) => setAllow(e.target.value)} />
-              <span className="hint">Leer = alle erlaubt. Sonst kommen nur diese durch. „private_ranges“ = LAN + localhost.</span>
+              <span className="hint">{tr("accesslistsPage.emptyAllAllowedOtherwiseOnly")}</span>
             </label>
             <label className="field">
-              Gesperrte IPs / Netze
+              {tr("accesslistsPage.blockedIpsNetworks")}
               <textarea rows={4} value={deny} placeholder={"192.168.10.99\n198.51.100.0/24"} onChange={(e) => setDeny(e.target.value)} />
-              <span className="hint">Wird zuerst geprüft, gewinnt also gegen „erlaubt“.</span>
+              <span className="hint">{tr("accesslistsPage.checkedFirstSoItWins")}</span>
             </label>
           </div>
 
           {showGeo ? (
             <div className="feature">
               <div className="feature-head">
-                Länder <span className="hint">(kostenlose DB-IP-Daten, ohne Account)</span>
-                {!geoAvailable && <Badge kind="warn">Geo-Plugin nicht in der Binary</Badge>}
+                {tr("ui.countries")}{" "}<span className="hint">{tr("accesslistsPage.freeDbIpDataWithout")}</span>
+                {!geoAvailable && <Badge kind="warn">{tr("accesslistsPage.geoPluginNotInThe")}</Badge>}
               </div>
               <div className="form-grid">
                 <label className="field">
-                  Nur diese Länder erlauben
+                  {tr("accesslistsPage.allowOnlyTheseCountries")}
                   <input value={allowCountries} placeholder="DE AT CH" onChange={(e) => setAllowCountries(e.target.value)} />
                 </label>
                 <label className="field">
-                  Diese Länder sperren
+                  {tr("accesslistsPage.blockTheseCountries")}
                   <input value={denyCountries} placeholder="RU CN" onChange={(e) => setDenyCountries(e.target.value)} />
                 </label>
                 <label className="field full">
-                  Eigene Geo-Datenbank (optional)
-                  <input className="mono" value={geoDb} placeholder="leer = DB-IP Lite, lädt caddyEvolved automatisch" onChange={(e) => setGeoDb(e.target.value)} />
-                  <span className="hint">Nur für eine eigene MaxMind-Datei (.mmdb, für caddy lesbar). Das eigene Netz (private IPs) wird nie gesperrt.</span>
+                  {tr("accesslistsPage.yourOwnGeoDatabaseOptional")}
+                  <input className="mono" value={geoDb} placeholder={tr("accesslistsPage.emptyDbIpLiteLoaded")} onChange={(e) => setGeoDb(e.target.value)} />
+                  <span className="hint">{tr("accesslistsPage.onlyForYourOwnMaxmind")}</span>
                 </label>
               </div>
             </div>
           ) : (
             <div className="small muted">
-              Länder-Regeln brauchen das Plugin „Geo-Blocking (MaxMind)“ –{" "}
-              <a
+              <Rich k="accesslistsPage.countryRulesNeedThePlugin" tags={[(c) => <a
                 href="/build"
                 onClick={(e) => {
                   e.preventDefault();
                   navigate("/build");
                 }}
-              >
-                unter Plugins & Build einbauen
-              </a>
-              .
+              >{c}</a>]} />
             </div>
           )}
 
           <div className="feature">
             <div className="feature-head">
-              Benutzer <span className="hint">(Basic Auth – Browser fragt nach Login)</span>
+              {tr("accesslistsPage.users")}{" "}<span className="hint">{tr("accesslistsPage.basicAuthTheBrowserAsks")}</span>
             </div>
-            {users.length === 0 && <div className="small muted">Keine Benutzer – nur die IP-/Länderregeln gelten.</div>}
+            {users.length === 0 && <div className="small muted">{tr("accesslistsPage.noUsersOnlyTheIp")}</div>}
             {users.map((u, i) => (
               <div key={i} className="inline-fields">
-                <input value={u.username} placeholder="Benutzername" onChange={(e) => setUser(i, { username: e.target.value })} />
+                <input value={u.username} placeholder={tr("accesslistsPage.userName")} onChange={(e) => setUser(i, { username: e.target.value })} />
                 <input
                   type="password"
                   autoComplete="new-password"
                   value={u.password}
-                  placeholder={u.hasPassword ? "unverändert lassen" : "Passwort (min. 8 Zeichen)"}
+                  placeholder={u.hasPassword ? tr("accesslistsPage.leaveUnchanged") : tr("accesslistsPage.passwordMin8Characters")}
                   onChange={(e) => setUser(i, { password: e.target.value })}
                 />
-                {u.hasPassword && !u.password && <Badge kind="ok">Passwort gesetzt</Badge>}
+                {u.hasPassword && !u.password && <Badge kind="ok">{tr("accesslistsPage.passwordSet")}</Badge>}
                 <button className="btn sm" onClick={() => setUsers((v) => v.filter((_, j) => j !== i))}>
-                  Entfernen
+                  {tr("ui.remove")}
                 </button>
               </div>
             ))}
             <div>
               <button className="btn sm" onClick={() => setUsers((v) => [...v, { username: "", password: "", hasPassword: false }])}>
-                + Benutzer
+                {tr("accesslistsPage.user")}
               </button>
             </div>
           </div>
@@ -310,17 +306,16 @@ function ACLEditor({ initial, geoAvailable, onDone }: { initial: AccessList | nu
         </div>
 
         <div className="card">
-          <h2>So wird geprüft</h2>
+          <h2>{tr("accesslistsPage.howItIsChecked")}</h2>
           <ol className="small" style={{ paddingLeft: 18, margin: 0, lineHeight: 1.7 }}>
-            <li>Gesperrte IP → 403</li>
-            <li>Nicht in „erlaubt“ (falls gesetzt) → 403</li>
-            <li>Land nicht erlaubt / gesperrt → 403</li>
-            <li>Benutzer gesetzt → Login-Abfrage</li>
-            <li>Erst dann geht die Anfrage an die Site.</li>
+            <li>{tr("accesslistsPage.blockedIp403")}</li>
+            <li>{tr("accesslistsPage.notInAllowedIfSet")}</li>
+            <li>{tr("accesslistsPage.countryNotAllowedBlocked403")}</li>
+            <li>{tr("accesslistsPage.usersSetLoginPrompt")}</li>
+            <li>{tr("accesslistsPage.onlyThenTheRequestGoes")}</li>
           </ol>
           <p className="small muted">
-            Hinter einem weiteren Proxy (z. B. Cloudflare) sieht Caddy dessen IP. Dann im Caddyfile unter <code>servers</code> die{" "}
-            <code>trusted_proxies</code> setzen, sonst greifen IP-Regeln auf die falsche Adresse.
+            <Rich k="accesslistsPage.behindAnotherProxyEG" tags={[<code>servers</code>, <code>trusted_proxies</code>]} />
           </p>
         </div>
       </div>

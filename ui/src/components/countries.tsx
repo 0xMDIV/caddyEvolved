@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { tr } from "../i18n";
 
 // ISO 3166-1 alpha-2 codes; names come from the browser (Intl.DisplayNames).
 const CODES =
@@ -42,16 +43,16 @@ export function CountryPicker({ value, onChange }: { value: string[]; onChange: 
         {value.map((c) => (
           <span key={c} className="chip">
             {countryName(c)} <span className="mono muted">{c}</span>
-            <button type="button" aria-label={`${c} entfernen`} onClick={() => onChange(value.filter((x) => x !== c))}>
+            <button type="button" aria-label={tr("countries.remove", { c })} onClick={() => onChange(value.filter((x) => x !== c))}>
               ×
             </button>
           </span>
         ))}
-        {value.length === 0 && <span className="muted small">noch keine Länder</span>}
+        {value.length === 0 && <span className="muted small">{tr("countries.noCountriesYet")}</span>}
       </div>
       <input
         value={q}
-        placeholder="Land suchen, z. B. Deutschland oder DE"
+        placeholder={tr("countries.searchCountryEGGermany")}
         onChange={(e) => setQ(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === "Enter" && hits[0]) {
