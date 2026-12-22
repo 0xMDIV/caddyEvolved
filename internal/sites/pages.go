@@ -145,18 +145,29 @@ func pageText(s string) string {
 	return strings.NewReplacer("{", "&#123;", "}", "&#125;", "\\", "&#92;", "`", "&#96;", "\r", "", "\n", "<br>").Replace(s)
 }
 
-// maintenancePages are the two language variants as handlers under matcher
-// names starting with name; conditions are the lines both share.
+// maintenancePages are the pages of the maintenance mode.
 func maintenancePages(m Maintenance, name, conditions string) string {
+	var until time.Time
+	if m.Enabled && !m.Until.IsZero() {
+		until = m.Until.Local()
+	}
+	return visitorPages("maintenance", m.Text, until, name, conditions)
+}
+
+// visitorPages are the two language variants of a 503 page (texts in the
+// catalog under pages.<kind>) as handlers under matcher names starting with
+// name; conditions are the lines both share. until is shown in its own zone.
+func visitorPages(kind, own string, until time.Time, name, conditions string) string {
 	var b strings.Builder
 	retry := ""
-	if m.Enabled && !m.Until.IsZero() {
-		retry = fmt.Sprintf("\t\tRetry-After \"%s\"\n", m.Until.UTC().Format("Mon, 02 Jan 2006 15:04:05 GMT"))
+	if !until.IsZero() {
+		retry = fmt.Sprintf("\t\tRetry-After \"%s\"\n", until.UTC().Format("Mon, 02 Jan 2006 15:04:05 GMT"))
 	}
+	key := "pages." + kind + "."
 	for _, lang := range pageLanguages {
-		text := pageText(m.Text)
+		text := pageText(own)
 		if text == "" {
-			text = html.EscapeString(i18n.T(lang, "pages.maintenance.text", nil))
+			text = html.EscapeString(i18n.T(lang, key+"text", nil))
 		}
 		note := ""
 		if retry != "" {
@@ -164,10 +175,10 @@ func maintenancePages(m Maintenance, name, conditions string) string {
 			if lang == "de" {
 				format = "02.01.2006 15:04 MST"
 			}
-			note = html.EscapeString(i18n.T(lang, "pages.maintenance.until", map[string]any{"time": m.Until.Local().Format(format)}))
+			note = html.EscapeString(i18n.T(lang, key+"until", map[string]any{"time": until.Format(format)}))
 		}
 		fmt.Fprintf(&b, "%s_%s {\n%s\theader Accept *text/html*\n\t%s\n}\n", name, lang, conditions, langMatcher(lang))
-		b.WriteString(pageHandler(name+"_"+lang, pageHTML(lang, "", i18n.T(lang, "pages.maintenance.title", nil), text, note), 503, retry))
+		b.WriteString(pageHandler(name+"_"+lang, pageHTML(lang, "", i18n.T(lang, key+"title", nil), text, note), 503, retry))
 	}
 	fmt.Fprintf(&b, "%s {\n%s}\nhandle %s {\n", name, conditions, name)
 	if retry != "" {

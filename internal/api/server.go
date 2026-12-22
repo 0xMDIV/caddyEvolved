@@ -38,6 +38,7 @@ import (
 	"caddyevolved/internal/supervisor"
 	"caddyevolved/internal/sysstat"
 	"caddyevolved/internal/systemd"
+	"caddyevolved/internal/uptime"
 	"caddyevolved/internal/webui"
 )
 
@@ -79,7 +80,9 @@ type Server struct {
 	agentOnce sync.Once
 	defense   attackDetector
 	hass      hassState
+	uptime    *uptime.Store
 	guestOnce sync.Once
+	offsiteMu sync.Mutex
 	// ctMu guards the CT watch files; ctURL and dnsServers are for tests.
 	ctMu       sync.Mutex
 	ctURL      string
@@ -119,6 +122,9 @@ type Server struct {
 func New(s *Server) *Server {
 	if s.Backends == nil {
 		s.Backends = newBackendWatch()
+	}
+	if s.uptime == nil {
+		s.uptime = uptime.Open(filepath.Join(s.Paths.StateDir, "uptime.json"))
 	}
 	if s.cfAccess == nil {
 		s.cfAccess = cfaccess.New()
@@ -358,6 +364,9 @@ func (s *Server) routes() *http.ServeMux {
 	m.HandleFunc("PUT /api/sites/{id}", s.auth(s.handleSiteUpdate))
 	m.HandleFunc("DELETE /api/sites/{id}", s.auth(s.handleSiteDelete))
 	m.HandleFunc("POST /api/sites/{id}/enabled", s.auth(s.handleSiteEnabled))
+	m.HandleFunc("PUT /api/sites/{id}/staging", s.auth(s.handleStagingSave))
+	m.HandleFunc("POST /api/sites/{id}/staging/apply", s.auth(s.handleStagingApply))
+	m.HandleFunc("DELETE /api/sites/{id}/staging", s.auth(s.handleStagingDiscard))
 	m.HandleFunc("POST /api/sites/{id}/maintenance", s.auth(s.handleSiteMaintenance))
 	m.HandleFunc("GET /api/sites/{id}/score", s.auth(s.handleSiteScore))
 	m.HandleFunc("POST /api/sites/{id}/score/{check}/preview", s.auth(s.handleScoreFix(false)))
@@ -371,6 +380,9 @@ func (s *Server) routes() *http.ServeMux {
 	m.HandleFunc("PUT /api/certificates/watch", s.auth(s.browserOnly(s.handleCTSave)))
 	m.HandleFunc("POST /api/certificates/watch/check", s.auth(s.handleCTCheck))
 	m.HandleFunc("POST /api/certificates/watch/{serial}/known", s.auth(s.browserOnly(s.handleCTKnown)))
+	m.HandleFunc("GET /api/uptime", s.auth(s.handleUptime))
+	// No login: public by design, but only through a status site of caddy.
+	m.HandleFunc("GET /api/status-page", s.handleStatusPage)
 	m.HandleFunc("GET /api/guests", s.auth(s.handleGuests))
 	m.HandleFunc("POST /api/guests", s.auth(s.browserOnly(s.handleGuestCreate)))
 	m.HandleFunc("DELETE /api/guests/{id}", s.auth(s.handleGuestRevoke))
@@ -451,6 +463,12 @@ func (s *Server) routes() *http.ServeMux {
 	m.HandleFunc("GET /api/backups", s.auth(s.handleBackupList))
 	m.HandleFunc("POST /api/backups", s.auth(s.handleBackupCreate))
 	m.HandleFunc("PUT /api/backups/settings", s.auth(s.handleBackupSettings))
+	m.HandleFunc("GET /api/backups/offsite", s.auth(s.handleOffsite))
+	m.HandleFunc("PUT /api/backups/offsite", s.auth(s.handleOffsiteSave))
+	m.HandleFunc("POST /api/backups/offsite/test", s.auth(s.handleOffsiteTest))
+	m.HandleFunc("POST /api/backups/offsite/run", s.auth(s.handleOffsiteRun))
+	m.HandleFunc("GET /api/backups/offsite/{id}/files", s.auth(s.handleOffsiteFiles))
+	m.HandleFunc("POST /api/backups/offsite/{id}/fetch", s.auth(s.handleOffsiteFetch))
 	m.HandleFunc("GET /api/backups/{name}", s.auth(s.handleBackupDownload))
 	m.HandleFunc("DELETE /api/backups/{name}", s.auth(s.handleBackupDelete))
 	m.HandleFunc("POST /api/restore/preview", s.auth(s.handleRestorePreview))

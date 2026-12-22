@@ -229,6 +229,7 @@ func (s *Server) StartBackground(ctx context.Context) {
 	}
 	s.syncWebUISite(ctx)
 	go s.autoBackupLoop(ctx)
+	go s.offsiteLoop(ctx)
 	s.startStats(ctx)
 	onEntry := []func(accesslog.Entry){s.metrics.observe, s.lokiObserve, s.defenseObserve, s.hass.rate.observe}
 	if s.Bans != nil {
@@ -249,6 +250,7 @@ func (s *Server) StartBackground(ctx context.Context) {
 	go s.backendLoop(ctx)
 	go s.maintenanceLoop(ctx)
 	go s.guestLoop(ctx)
+	go s.scheduleLoop(ctx)
 	go s.ctLoop(ctx)
 	go s.alarmLoop(ctx)
 	go s.lokiLoop(ctx)

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { AccessListsResponse, api, CloudflareSettings, DnsResult, emptySite, PluginsResponse, Site, SiteMode, SitesResponse } from "../api";
+import { AccessListsResponse, api, CloudflareSettings, DnsResult, emptySite, fmtTime, PluginsResponse, Site, SiteMode, SitesResponse } from "../api";
 import { CredentialFields } from "../components/plugins";
 import { useT } from "../i18n";
 import { useGlobal } from "../components/globalcards";
@@ -9,6 +9,9 @@ import { Badge, ConfirmButton, ErrorBox, PageHead, Spinner, Switch, useAction, u
 import { formatTarget, FormSection, parseTarget, SiteHelp, Target, TargetEditor, TlsPicker, ToggleRow } from "../components/siteform";
 import { PanelTab, SitePanel } from "../components/sitecheck";
 import { GuestPanel } from "../components/guests";
+import { ScheduleFields } from "../components/schedule";
+import { StagingActions, StagingButton } from "../components/staging";
+import { StatusPageFields, UptimeCard } from "../components/uptime";
 import { LoginFields } from "../components/loginportal";
 import { MaintenanceFields } from "../components/maintenance";
 import { GRADE_KIND } from "../components/score";
@@ -125,9 +128,13 @@ export default function Sites() {
                       <div className="site-names">
                         {(s.domains.length ? s.domains : [s.id]).map((d) => (
                           <span key={d} className="site-name">
-                            <button className="link-btn" title="Bearbeiten" onClick={() => setEditing({ site: { ...emptySite(), ...s }, isNew: false })}>
-                              {d}
-                            </button>
+                            {s.staging ? (
+                              d
+                            ) : (
+                              <button className="link-btn" title="Bearbeiten" onClick={() => setEditing({ site: { ...emptySite(), ...s }, isNew: false })}>
+                                {d}
+                              </button>
+                            )}
                             {siteURL(s, d) && (
                               <a href={siteURL(s, d)!} target="_blank" rel="noreferrer" className="site-open" title={`${siteURL(s, d)} öffnen`} aria-label={`${d} im Browser öffnen`}>
                                 <IconExternalLink size={15} />
@@ -148,7 +155,9 @@ export default function Sites() {
                             <Badge kind={GRADE_KIND[list.data.scores[s.id].grade]}>{list.data.scores[s.id].grade}</Badge>
                           </button>
                         )}
+                        {s.staging && <Badge kind="warn">{t("staging.badge", { site: s.staging.of })}</Badge>}
                         <TlsBadge site={s} />
+                        {list.data?.closed?.[s.id] && <Badge kind="warn">{t("schedule.closed", { time: fmtTime(list.data.closed[s.id]) })}</Badge>}
                         {s.maintenance?.enabled && <Badge kind="warn">{t("maintenance.title")}</Badge>}
                         {(() => {
                           const b = backendOf(s.id);
@@ -180,7 +189,7 @@ export default function Sites() {
                             <IconCertificate size={16} />
                           </button>
                         )}
-                        {s.mode !== "redirect" && (
+                        {s.mode !== "redirect" && !s.staging && (
                           <button
                             className="btn ghost sm"
                             disabled={busy === "maint-" + s.id}
@@ -197,15 +206,23 @@ export default function Sites() {
                             <IconUserPlus size={16} />
                           </button>
                         )}
+                        {!s.staging && (
                         <button className="btn ghost sm" title={t("history.title")} aria-label={t("history.title")} onClick={() => setHistoryOf(s.id)}>
                           <IconHistory size={16} />
                         </button>
-                        <button className="btn sm" onClick={() => setEditing({ site: { ...emptySite(), ...s }, isNew: false })}>
-                          Bearbeiten
-                        </button>
-                        <ConfirmButton onConfirm={() => remove(s)} disabled={busy === "del-" + s.id} confirmText="Löschen?">
-                          Löschen
-                        </ConfirmButton>
+                        )}
+                        {s.staging ? (
+                          <StagingActions of={s.staging.of} onDone={list.reload} onEdit={() => setEditing({ site: { ...emptySite(), ...s.staging!.final }, isNew: false })} />
+                        ) : (
+                          <>
+                            <button className="btn sm" onClick={() => setEditing({ site: { ...emptySite(), ...s }, isNew: false })}>
+                              Bearbeiten
+                            </button>
+                            <ConfirmButton onConfirm={() => remove(s)} disabled={busy === "del-" + s.id} confirmText="Löschen?">
+                              Löschen
+                            </ConfirmButton>
+                          </>
+                        )}
                       </span>
                     </td>
                   </tr>
@@ -215,6 +232,7 @@ export default function Sites() {
           </div>
         )}
       </div>
+      {sites.some((s) => s.mode === "proxy") && <UptimeCard />}
       <DeletedSites key={sites.map((s) => s.id).join()} onRestored={list.reload} />
       {guestsOf && <GuestPanel key={guestsOf} site={guestsOf} onClose={() => setGuestsOf(null)} />}
       {historyOf && <HistoryPanel site={historyOf} onClose={() => setHistoryOf(null)} onRestored={list.reload} />}
@@ -241,6 +259,8 @@ function TargetText({ site }: { site: Site }) {
       return <span className="mono">Dateien: {site.root}</span>;
     case "webdav":
       return <span className="mono">WebDAV: {site.root}</span>;
+    case "status":
+      return <span>{site.status?.entries.map((e) => e.name).join(", ")}</span>;
     default:
       return <span className="muted">eigene Konfiguration</span>;
   }
@@ -378,6 +398,7 @@ function SiteEditor({
         <button className="btn" onClick={() => onDone(null)}>
           Abbrechen
         </button>
+        {!isNew && full.mode !== "raw" && <StagingButton site={full} disabled={saving} onDone={onDone} />}
         <button className="btn primary" onClick={save} disabled={saving || (full.mode !== "raw" && full.domains.length === 0)}>
           {saving && <Spinner />} Speichern & anwenden
         </button>
@@ -395,6 +416,7 @@ function SiteEditor({
                   <option value="redirect">Weiterleitung (Redirect)</option>
                   <option value="static">Statische Dateien</option>
                   {(caps?.webdav || site.mode === "webdav") && <option value="webdav">WebDAV (Netzlaufwerk)</option>}
+                  <option value="status">{t("statuspage.mode")}</option>
                   <option value="raw">Eigene Konfiguration</option>
                 </select>
               </label>
@@ -546,6 +568,12 @@ function SiteEditor({
                 <textarea className="editor" style={{ minHeight: 220 }} spellCheck={false} value={site.raw} onChange={(e) => set("raw", e.target.value)} />
                 <span className="hint">Alles zwischen den geschweiften Klammern des Site-Blocks.</span>
               </label>
+            </FormSection>
+          )}
+
+          {site.mode === "status" && (
+            <FormSection title={t("statuspage.mode")}>
+              <StatusPageFields v={site.status} onChange={(v) => set("status", v)} />
             </FormSection>
           )}
 
@@ -775,6 +803,7 @@ function SiteEditor({
           {site.mode !== "redirect" && (
             <FormSection title={t("maintenance.section")}>
               <MaintenanceFields site={site} errorPages={!!g?.errorPages} set={set} />
+              {site.mode !== "raw" && <ScheduleFields v={site.schedule} onChange={(v) => set("schedule", v)} />}
             </FormSection>
           )}
 

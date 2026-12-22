@@ -132,6 +132,17 @@ Login-Portal: `login: {provider: authelia|authentik|tinyauth|custom, url, uri?, 
 Anfrage das Portal (`forward_auth`). `uri` und `headers` gelten nur bei `custom`. Die Benutzer-Header werden vom Besucher nie
 übernommen, auch nicht auf `skipPaths`. Blöcke aus `extra` (`handle`, `route`) laufen am Portal vorbei.
 
+Zeitfenster: `schedule: {windows: [{days: 1–7 (Montag–Sonntag), from: "18:00", to: "23:00"}], zone?, block?, noBypass?}`; `to` vor `from`
+endet am nächsten Tag. Umgeschaltet wird innerhalb von 15 Sekunden; `GET /api/sites` nennt unter `closed` geschlossene Sites mit nächster
+Öffnung. Läuft caddyEvolved nicht, bleibt der letzte Zustand.
+
+Erst testen: `PUT /api/sites/{id}/staging` mit `{site, host, public?}` startet die neue Version als `<id>-staging` unter `host` (Name oder
+`:Port`), ohne `public` nur aus dem eigenen Netz (sonst 404). `POST …/staging/apply` übernimmt sie; wurde die Site inzwischen geändert,
+antwortet es mit 409 `staging_outdated`, `{force: true}` übernimmt trotzdem. `DELETE …/staging` verwirft sie.
+
+Statusseite: `mode: "status"` mit `status: {title?, entries: [{site, name}]}` zeigt die Verfügbarkeit öffentlich, nur mit diesen Namen.
+`GET /api/uptime` → `{sites: {<id>: {known, down, day, week, quarter, days[90], incidents[]}}}` in Prozent, `null` ohne Daten.
+
 ## Access Lists
 
 Wirkt pro Site über `Site.accessList` (ID). Reihenfolge im gerenderten Block:
@@ -474,3 +485,15 @@ Jede gespeicherte Version einer Site und der globalen Optionen (je 100) liegt un
 | `GET /api/history/deleted` | gelöschte Sites, die sich über `restore` zurückholen lassen |
 
 MCP: `get_history`, `restore_version`.
+
+## Externe Kopien der Backups
+
+Nur für angemeldete Admins, nicht für API-Tokens. `GET/PUT /api/backups/offsite` → `{name, hours, certs, passphrase, targets: [{id, kind, keep, url,
+path, bucket, region, branch, user, secret, hostKey}]}`; `kind` ist `s3`, `sftp`, `folder` oder `git`. Geheimnisse kommen nie zurück
+(`hasPassphrase`, `hasSecret`), leer gelassen bleiben sie erhalten, solange die Adresse gleich bleibt.
+
+- `POST …/offsite/test` mit `{target}` prüft das Ziel; bei SFTP kommt der unbekannte Schlüssel als `{hostKey, fingerprint}` zurück.
+- `POST …/offsite/run` kopiert sofort an alle Ziele.
+- `GET …/offsite/{id}/files`, `POST …/offsite/{id}/fetch` mit `{name}` holt eine Kopie zu den gespeicherten Backups.
+
+`POST /api/restore/preview` nennt unter `changes` jede Datei, die sich ändern würde, bei Caddy-Dateien mit Diff.

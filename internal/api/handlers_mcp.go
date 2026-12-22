@@ -454,6 +454,24 @@ var mcpTools = []mcpTool{
 			id, err := needID(a)
 			return http.MethodPut, "/api/sites/" + id, a, err
 		}},
+	{Name: "try_site_change", Description: "Run a changed site beside the live one under a test address, by default only reachable from the own network. The live site stays as it is until apply_site_change.",
+		Schema: obj(map[string]any{"id": str("site id"), "site": siteSchema, "host": str("test address: a free host name or :port, e.g. :8443"), "public": boolean("reachable from everywhere")}, "id", "site", "host"),
+		Request: func(a map[string]any) (string, string, any, error) {
+			id, err := needID(a)
+			return http.MethodPut, "/api/sites/" + id + "/staging", map[string]any{"site": a["site"], "host": a["host"], "public": a["public"] == true}, err
+		}},
+	{Name: "apply_site_change", Description: "Take the tested version of a site live and remove the test address.",
+		Schema: obj(map[string]any{"id": str("site id")}, "id"),
+		Request: func(a map[string]any) (string, string, any, error) {
+			id, err := needID(a)
+			return http.MethodPost, "/api/sites/" + id + "/staging/apply", nil, err
+		}},
+	{Name: "discard_site_change", Description: "Remove the test version of a site; the live site stays as it is.",
+		Schema: obj(map[string]any{"id": str("site id")}, "id"),
+		Request: func(a map[string]any) (string, string, any, error) {
+			id, err := needID(a)
+			return http.MethodDelete, "/api/sites/" + id + "/staging", nil, err
+		}},
 	{Name: "set_site_enabled", Description: "Switch a site on or off.",
 		Schema: obj(map[string]any{"id": str("site id"), "enabled": boolean("")}, "id", "enabled"),
 		Request: func(a map[string]any) (string, string, any, error) {
@@ -464,6 +482,8 @@ var mcpTools = []mcpTool{
 		Request: get("/api/domains/check")},
 	{Name: "list_foreign_certificates", ReadOnly: true, Description: "Certificates from the public CT logs for the own domains with their state (own, trusted, known, before, foreign). Empty while the watch is off.",
 		Request: get("/api/certificates/watch")},
+	{Name: "get_uptime", ReadOnly: true, Description: "Availability of each proxy site's backend over 24 hours, 7 and 90 days, with incidents.",
+		Request: get("/api/uptime")},
 	{Name: "list_guests", ReadOnly: true, Description: "Guest links and the addresses they admitted, with their end. Creating a link needs the WebUI.",
 		Request: get("/api/guests")},
 	{Name: "revoke_guest", Description: "End a guest link together with everyone it admitted, or a single admitted address.",

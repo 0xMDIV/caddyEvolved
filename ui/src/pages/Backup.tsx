@@ -1,6 +1,9 @@
 import { useRef, useState } from "react";
 import { IconDownload, IconLock, IconRestore, IconTrash, IconUpload } from "@tabler/icons-react";
 import { api, ApiError, BackupEntry, BackupManifest, BackupsResponse, fmtTime, VersionInfo } from "../api";
+import { OffsiteCard } from "../components/offsite";
+import { useT } from "../i18n";
+import { Diff } from "./Presets";
 import { ToggleRow } from "../components/siteform";
 import { Badge, ConfirmButton, ErrorBox, PageHead, Spinner, useAction, useLoad, useToast } from "../components/ui";
 
@@ -96,6 +99,8 @@ export default function Backup() {
 
         <AutoBackupCard settings={st} lastAuto={list.data?.lastAuto} onSaved={list.reload} />
       </div>
+
+      <OffsiteCard onFetched={list.reload} />
 
       <RestoreCard />
 
@@ -248,11 +253,18 @@ function RestoreCard() {
   );
 }
 
+interface Preview {
+  manifest: BackupManifest;
+  files: string[];
+  changes: { name: string; kind: "added" | "changed" | "removed"; diff?: string }[];
+}
+
 /** Preview → confirm → restore → wait for the restart. */
 function RestoreFlow({ source, encrypted }: { source: { name?: string; file?: File }; encrypted: boolean }) {
+  const { t } = useT();
   const [pass, setPass] = useState("");
   const [needPass, setNeedPass] = useState(encrypted);
-  const [preview, setPreview] = useState<{ manifest: BackupManifest; files: string[] } | null>(null);
+  const [preview, setPreview] = useState<Preview | null>(null);
   const [certs, setCerts] = useState(false);
   const [phase, setPhase] = useState<"" | "preview" | "restore" | "restart">("");
   const [err, setErr] = useState<unknown>(null);
@@ -265,7 +277,7 @@ function RestoreFlow({ source, encrypted }: { source: { name?: string; file?: Fi
     setErr(null);
     setPhase("preview");
     try {
-      const p = await send<{ manifest: BackupManifest; files: string[] }>(url("/api/restore/preview"));
+      const p = await send<Preview>(url("/api/restore/preview"));
       setPreview(p);
       setCerts(p.manifest.certs);
     } catch (e) {
@@ -315,6 +327,15 @@ function RestoreFlow({ source, encrypted }: { source: { name?: string; file?: Fi
           <div className="small">
             {m.sites} Sites · {m.files} Dateien {m.secrets && "· mit Zugangsdaten"} {m.certs && "· mit Zertifikaten"} {m.encrypted && "· verschlüsselt"}
           </div>
+          <details>
+            <summary>{t("restore.changes", { count: preview.changes.length })}</summary>
+            {preview.changes.map((c) => (
+              <div key={c.name}>
+                <span className="mono small wrap-any">{c.name}</span> <Badge kind={c.kind === "removed" ? "err" : c.kind === "added" ? "ok" : "info"}>{t(`restore.${c.kind}`)}</Badge>
+                {c.diff && <Diff text={c.diff} />}
+              </div>
+            ))}
+          </details>
           {m.certs && <ToggleRow checked={certs} onChange={setCerts} label="Zertifikate auch wiederherstellen" />}
           <div className="alert warn" style={{ margin: 0 }}>
             Ersetzt die aktuelle Konfiguration. Sites, die es im Backup nicht gibt, werden entfernt. Der jetzige Stand wird vorher automatisch gesichert; lehnt

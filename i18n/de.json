@@ -463,6 +463,11 @@
       "title": "Wartung",
       "text": "Hier wird gerade gearbeitet. Die Seite ist bald wieder da.",
       "until": "Voraussichtlich wieder da: {time}"
+    },
+    "closed": {
+      "title": "Gerade geschlossen",
+      "text": "Diese Seite ist nur zu bestimmten Zeiten erreichbar.",
+      "until": "Wieder offen ab {time}"
     }
   },
   "maintenance": {
@@ -711,6 +716,10 @@
     "vuln": {
       "title": "Schwachstelle in Caddy",
       "text": "Ein neuer Build enthält Code mit einer bekannten Schwachstelle."
+    },
+    "backup": {
+      "title": "Externes Backup",
+      "text": "Eine Kopie nach S3, SFTP, NAS oder Git ist fehlgeschlagen."
     }
   },
   "domains": {
@@ -778,5 +787,129 @@
     "fixed": "Behoben in",
     "noFix": "noch nicht",
     "hint": "Ein neuer Build mit „Plugins aktualisieren“ holt behobene Versionen, soweit Caddy und die Plugins sie schon nutzen. Ob die Schwachstelle erreichbar ist, hängt von deiner Konfiguration ab."
+  },
+  "schedule": {
+    "title": "Nur zu bestimmten Zeiten erreichbar",
+    "hint": "Außerhalb sehen Besucher eine Seite mit der nächsten Öffnungszeit.",
+    "closed": "geschlossen bis {time}",
+    "from": "Von",
+    "to": "Bis",
+    "days": "Tage",
+    "add": "Zeit hinzufügen",
+    "overnight": "bis zum nächsten Tag",
+    "zone": "Zeitzone",
+    "zoneHint": "Leer = Zeit des Servers.",
+    "block": "Statt der Seite nur Status 403",
+    "bypass": "LAN und nie gesperrte Netze immer durchlassen",
+    "bypassHint": "Deine Geräte zu Hause erreichen die Site jederzeit."
+  },
+  "statuspage": {
+    "mode": "Statusseite",
+    "hint": "Öffentliche Seite mit der Verfügbarkeit ausgewählter Sites. Besucher sehen nur die Namen, die du hier vergibst, keine Adressen oder Fehlermeldungen.",
+    "title": "Titel",
+    "sites": "Gezeigte Sites",
+    "name": "Öffentlicher Name",
+    "defaultTitle": "Status",
+    "allUp": "Alle Dienste laufen",
+    "someDown": "{count, plural, one {# Dienst gestört} other {# Dienste gestört}}",
+    "up": "läuft",
+    "down": "gestört",
+    "unknown": "unbekannt",
+    "maintenance": "Wartung",
+    "incidents": "Vorfälle der letzten 90 Tage",
+    "noIncidents": "Keine Vorfälle",
+    "since": "seit {time}",
+    "day": "24 Stunden",
+    "week": "7 Tage",
+    "quarter": "90 Tage",
+    "updated": "Stand: {time}"
+  },
+  "uptime": {
+    "title": "Verfügbarkeit",
+    "hint": "Aus den Backend-Prüfungen alle 20 Sekunden. Zeiten, in denen caddyEvolved nicht lief oder die Site in Wartung war, zählen nicht.",
+    "site": "Site",
+    "none": "Noch keine Daten. Gezählt werden Sites mit Reverse Proxy.",
+    "history": "Verlauf",
+    "ongoing": "dauert an",
+    "incidents": "{count, plural, one {# Vorfall} other {# Vorfälle}}",
+    "duration": "Dauer",
+    "start": "Beginn",
+    "end": "Ende"
+  },
+  "staging": {
+    "try": "Erst testen",
+    "badge": "Testversion von {site}",
+    "title": "Änderung erst testen",
+    "hint": "Die neue Version läuft zusätzlich unter der Testadresse. Die Site selbst bleibt unverändert, bis du übernimmst.",
+    "host": "Testadresse",
+    "hostHint": "Ein freier Port wie :8443 geht sofort im eigenen Netz (in Docker muss er freigegeben sein). Ein Name wie test.example.com braucht einen DNS-Eintrag hierher.",
+    "public": "Auch aus dem Internet erreichbar",
+    "publicHint": "Aus: Nur das eigene Netz kommt auf die Testadresse.",
+    "start": "Test starten",
+    "started": "Testversion läuft unter {host}",
+    "apply": "Übernehmen",
+    "applied": "Testversion übernommen",
+    "discard": "Verwerfen",
+    "discarded": "Testversion entfernt",
+    "confirmDiscard": "Verwerfen?",
+    "outdated": "Die Site wurde seit dem Test geändert. Trotzdem übernehmen? Diese Änderungen gehen verloren.",
+    "edit": "Weiter ändern"
+  },
+  "offsite": {
+    "title": "Kopien an anderen Orten",
+    "hint": "Legt Backups regelmäßig verschlüsselt auf S3-Speicher, per SFTP, in einem eingehängten Ordner oder in einem Git-Repository ab.",
+    "passphrase": "Passwort der Kopien",
+    "passphraseHint": "Mindestens 12 Zeichen. Bewahre es außerhalb dieses Servers auf: Ohne das Passwort sind die Kopien wertlos.",
+    "kept": "unverändert",
+    "name": "Name dieser Instanz",
+    "nameHint": "Steht im Dateinamen. Mehrere Server am selben Ort brauchen verschiedene Namen.",
+    "hours": "Alle … Stunden",
+    "certs": "Zertifikate mitsichern",
+    "add": "Ziel hinzufügen",
+    "id": "Bezeichnung",
+    "kind": "Art",
+    "kinds": {
+      "s3": "S3-Speicher",
+      "sftp": "SFTP",
+      "folder": "Ordner (NAS)",
+      "git": "Git-Repository"
+    },
+    "s3Url": "Adresse",
+    "bucket": "Bucket",
+    "region": "Region",
+    "accessKey": "Access Key",
+    "secretKey": "Secret Key",
+    "host": "Server",
+    "user": "Benutzer",
+    "password": "Passwort (leer = Schlüssel)",
+    "token": "Token oder Passwort",
+    "path": "Ordner",
+    "folderHint": "Der Ordner muss schon eingehängt sein, in Docker als Volume. Fehlt er später, wird nichts auf die lokale Platte geschrieben.",
+    "gitUrl": "Repository (https)",
+    "branch": "Branch",
+    "gitHint": "Die Caddy-Dateien liegen lesbar im Ordner caddy, ohne Passwörter und Schlüssel. Alles andere steckt verschlüsselt in config.cevbak. Nimm ein privates Repository.",
+    "keep": "Aufbewahren",
+    "keepHint": "neueste Kopien dieser Instanz",
+    "key": "Diese Zeile auf dem SFTP-Server in ~/.ssh/authorized_keys eintragen:",
+    "test": "Verbindung prüfen",
+    "testOk": "Schreiben, Lesen und Löschen klappt",
+    "trust": "Fingerabdruck stimmt, vertrauen",
+    "fingerprint": "Fingerabdruck des Servers: {fp}",
+    "save": "Speichern",
+    "saved": "Gespeichert",
+    "run": "Jetzt kopieren",
+    "ran": "Alle Kopien angelegt",
+    "last": "Letzte Kopie: {time}",
+    "never": "Noch keine Kopie",
+    "show": "Kopien anzeigen",
+    "none": "Keine Kopien gefunden",
+    "fetch": "Holen",
+    "fetched": "Liegt jetzt unter den gespeicherten Backups und lässt sich dort wiederherstellen"
+  },
+  "restore": {
+    "changes": "{count, plural, =0 {Keine Unterschiede zum jetzigen Stand} one {# Datei würde sich ändern} other {# Dateien würden sich ändern}}",
+    "added": "neu",
+    "changed": "geändert",
+    "removed": "entfernt"
   }
 }
