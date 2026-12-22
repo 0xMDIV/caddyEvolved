@@ -213,6 +213,16 @@ export interface StatusResponse {
 
 export type BuildStatus = "queued" | "preparing" | "building" | "verifying" | "succeeded" | "failed" | "cancelled";
 
+export interface Vuln {
+  id: string;
+  cves?: string[];
+  summary: string;
+  module: string;
+  version: string;
+  fixed?: string;
+  inBinary: boolean;
+}
+
 export interface Build {
   id: string;
   status: BuildStatus;
@@ -233,6 +243,9 @@ export interface Build {
   wafTest?: "ok" | "failed";
   wafTestError?: string;
   wafTestOutput?: string;
+  vulnCheck?: "ok" | "found" | "failed";
+  vulnError?: string;
+  vulns?: Vuln[];
   active: boolean;
   activatedAt?: string;
 }

@@ -60,6 +60,10 @@ Alle Routen unter `/api`. Antworten sind JSON. Fehler haben immer die Form
 | `POST /api/builds/rollback` | vorherige Binary zurück; `{caddyVersion}` |
 | `DELETE /api/builds/{id}` | nicht für den aktiven Build |
 
+Nach jedem Build prüft `govulncheck` die Binary gegen vuln.go.dev: `vulnCheck` ist `ok`, `found` oder `failed` (nicht geprüft, Grund in
+`vulnError`), `vulns[]` nennt `{id, cves, summary, module, version, fixed, inBinary}`. Funde sperren die Aktivierung nicht. Betrifft einer
+Go selbst, lädt der nächste Build die aktuelle Go-Version.
+
 ## Sites (Reverse-Proxy-Verwaltung)
 
 Jede Site ist eine Datei `/etc/caddy/sites/<id>.caddy`, das Caddyfile enthält

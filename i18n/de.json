@@ -707,6 +707,10 @@
     "foreign-cert": {
       "title": "Fremdes Zertifikat",
       "text": "Für eine eigene Domain wurde eins ausgestellt, das dieser Caddy nicht angefordert hat (Überwachung unter Zertifikate einschalten)."
+    },
+    "vuln": {
+      "title": "Schwachstelle in Caddy",
+      "text": "Ein neuer Build enthält Code mit einer bekannten Schwachstelle."
     }
   },
   "domains": {
@@ -763,5 +767,16 @@
       "foreign": "Fremd"
     },
     "saved": "Gespeichert"
+  },
+  "vulns": {
+    "ok": "Keine bekannten Schwachstellen",
+    "found": "{count, plural, one {# bekannte Schwachstelle} other {# bekannte Schwachstellen}}",
+    "failed": "Schwachstellen nicht geprüft",
+    "inBinary": "Betroffener Code ist in der Binary",
+    "unused": "{count, plural, one {# weitere in ungenutzten Teilen eines Moduls} other {# weitere in ungenutzten Teilen von Modulen}}",
+    "module": "Modul",
+    "fixed": "Behoben in",
+    "noFix": "noch nicht",
+    "hint": "Ein neuer Build mit „Plugins aktualisieren“ holt behobene Versionen, soweit Caddy und die Plugins sie schon nutzen. Ob die Schwachstelle erreichbar ist, hängt von deiner Konfiguration ab."
   }
 }

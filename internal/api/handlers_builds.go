@@ -200,6 +200,7 @@ func (s *Server) recordBuildOutcome(id string, activate bool) {
 			Error:   b.Error,
 			Meta:    map[string]any{"build": b.ID},
 		})
+		s.reportVulns(b)
 		if activate && b.Status == builder.StatusSucceeded {
 			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 			defer cancel()
@@ -207,6 +208,25 @@ func (s *Server) recordBuildOutcome(id string, activate bool) {
 		}
 		return
 	}
+}
+
+// reportVulns raises the alarm for vulnerable code in a finished build and
+// clears it when the next one is clean.
+func (s *Server) reportVulns(b builder.Build) {
+	if b.VulnCheck != builder.VulnNone && b.VulnCheck != builder.VulnFound {
+		return
+	}
+	var lines []string
+	for _, v := range b.Vulns {
+		if v.InBinary {
+			lines = append(lines, strings.TrimSpace(v.ID+" "+strings.Join(v.CVEs, " "))+" – "+v.Module+": "+v.Summary)
+		}
+	}
+	if len(lines) == 0 {
+		s.raiseAlarm(AlarmVuln, "caddy", true, "Neuer Build ohne bekannte Schwachstellen", "")
+		return
+	}
+	s.raiseAlarm(AlarmVuln, "caddy", false, fmt.Sprintf("Build %s: %d bekannte Schwachstelle(n)", b.ID, len(lines)), strings.Join(lines[:min(len(lines), 10)], "\n"))
 }
 
 func (s *Server) handleBuildGet(w http.ResponseWriter, r *http.Request) {

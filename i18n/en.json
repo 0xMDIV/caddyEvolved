@@ -707,6 +707,10 @@
     "foreign-cert": {
       "title": "Unknown certificate",
       "text": "One was issued for your domain that this Caddy did not request (switch on the watch under certificates)."
+    },
+    "vuln": {
+      "title": "Vulnerability in Caddy",
+      "text": "A new build contains code with a known vulnerability."
     }
   },
   "domains": {
@@ -763,5 +767,16 @@
       "foreign": "Unknown"
     },
     "saved": "Saved"
+  },
+  "vulns": {
+    "ok": "No known vulnerabilities",
+    "found": "{count, plural, one {# known vulnerability} other {# known vulnerabilities}}",
+    "failed": "Vulnerabilities not checked",
+    "inBinary": "Affected code is in the binary",
+    "unused": "{count, plural, one {# more in unused parts of a module} other {# more in unused parts of modules}}",
+    "module": "Module",
+    "fixed": "Fixed in",
+    "noFix": "not yet",
+    "hint": "A new build with updated plugins gets fixed versions as far as Caddy and the plugins already use them. Whether a vulnerability is reachable depends on your configuration."
   }
 }
