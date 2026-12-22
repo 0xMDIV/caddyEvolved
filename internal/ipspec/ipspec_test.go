@@ -40,7 +40,7 @@ func TestNormalize(t *testing.T) {
 		"Any":             "any",
 		"1.2.3.4":         "1.2.3.4",
 		"192.168.10.7/24": "192.168.10.0/24",
-		"2A02:8108::/32":  "2001:db8::/32",
+		"2001:DB8::/32":   "2001:db8::/32",
 		"::ffff:1.2.3.4":  "1.2.3.4",
 		"ssh-session":     "ssh-sessions",
 		"private_ranges":  "private",
@@ -91,11 +91,11 @@ func TestRangesForCaddy(t *testing.T) {
 func TestContains(t *testing.T) {
 	nets := pp("192.168.10.0/24", "2001:db8:932e:f900::/64")
 	for ip, want := range map[string]bool{
-		"192.168.10.99":               true,
-		"::ffff:192.168.10.99":        true,
+		"192.168.10.99":              true,
+		"::ffff:192.168.10.99":       true,
 		"2001:db8:932e:f900:1:2:3:4": true,
 		"2001:db8:932e:f901::1":      false,
-		"8.8.8.8":                     false,
+		"8.8.8.8":                    false,
 	} {
 		if got := Contains(nets, ip); got != want {
 			t.Errorf("Contains(%s) = %v", ip, got)
