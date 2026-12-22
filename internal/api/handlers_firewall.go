@@ -108,10 +108,19 @@ func (s *Server) handleFirewallGet(w http.ResponseWriter, r *http.Request) {
 // handleFirewallSave replaces the firewall rules. Lists and databases the
 // rules need are fetched first, so the rules work as soon as they are saved.
 func (s *Server) handleFirewallSave(w http.ResponseWriter, r *http.Request) {
-	var f sites.Firewall
-	if err := decode(r, &f); err != nil {
+	// GET answers {"firewall": …}; sent back like that it must not count as
+	// empty rules.
+	var in struct {
+		sites.Firewall
+		Wrapped *sites.Firewall `json:"firewall"`
+	}
+	if err := decode(r, &in); err != nil {
 		writeErr(w, http.StatusBadRequest, "bad_request", errText(err))
 		return
+	}
+	f := in.Firewall
+	if in.Wrapped != nil {
+		f = *in.Wrapped
 	}
 	g := s.loadGlobal()
 	before := g.Firewall

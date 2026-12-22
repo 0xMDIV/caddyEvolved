@@ -103,6 +103,7 @@ func (s *Server) publishAlarm(kind, subject string, ok bool, summary, detail str
 }
 
 func (s *Server) publishBan(b autoban.Ban) {
+	s.shareBan(b)
 	data := map[string]any{"ip": b.IP, "reason": b.Reason, "detail": b.Detail, "site": b.Host}
 	if !b.Until.IsZero() {
 		data["until"] = b.Until

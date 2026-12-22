@@ -231,6 +231,7 @@ func (s *Server) StartBackground(ctx context.Context) {
 	go s.autoBackupLoop(ctx)
 	go s.offsiteLoop(ctx)
 	go s.blockLoop(ctx)
+	go s.instanceLoop(ctx)
 	s.startStats(ctx)
 	onEntry := []func(accesslog.Entry){s.metrics.observe, s.lokiObserve, s.defenseObserve, s.hass.rate.observe, s.streamObserve}
 	if s.Bans != nil {

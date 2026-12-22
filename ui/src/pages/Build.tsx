@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   api,
+  apiPath,
   ApiError,
   Build as BuildT,
   BuildsResponse,
@@ -402,7 +403,7 @@ function BuildMonitor({ id, onClose, onFinished }: { id: string; onClose: () => 
       // The snapshot already holds the log so far; the stream may replay it,
       // so replace the buffer on the first streamed line.
       let fresh = true;
-      es = new EventSource(`/api/builds/${encodeURIComponent(id)}/stream`);
+      es = new EventSource(apiPath(`/api/builds/${encodeURIComponent(id)}/stream`));
       es.addEventListener("line", (ev) => {
         const line = (ev as MessageEvent).data as string;
         setLog((l) => {

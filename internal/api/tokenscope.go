@@ -70,6 +70,7 @@ var areaPaths = []struct{ prefix, area string }{
 	{"/api/homeassistant", auth.AreaSystem},
 	{"/api/backups", auth.AreaSystem},
 	{"/api/webhooks", auth.AreaSystem},
+	{"/api/instances", auth.AreaSystem},
 	{"/api/restore", auth.AreaSystem},
 	{"/api/agent", auth.AreaSystem},
 	{"/api/mcp", auth.AreaSystem},

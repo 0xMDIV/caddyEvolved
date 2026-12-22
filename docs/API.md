@@ -510,3 +510,9 @@ Jedes Ereignis ist JSON: `{id, type, timestamp, instance, summary, data}`. Arten
 - `GET /api/stream?types=ban,block` ist derselbe Strom als Server-Sent Events, zusätzlich mit `request` je Anfrage (`{ts, ip, country,
   network, site, method, status, block}`). Er endet nach einer Stunde, dann neu verbinden. Bereich für Tokens: `analytics`.
 - `GET /api/analytics/map` liefert die letzten Anfragen in derselben Form, dazu `geo` (Länder-Datenbank vorhanden).
+
+## Mehrere Instanzen
+
+Nur in der WebUI. `GET /api/instances` → `{instances: [{id, name, url, shareBans, shareLists, hasToken, online, version, sites, down, error}]}`,
+`PUT`/`DELETE /api/instances/{id}`. Ein unbekanntes selbst ausgestelltes TLS-Zertifikat beantwortet `PUT` mit `{fingerprint}`; mit diesem Wert in
+`fingerprint` erneut senden heißt vertrauen. `/api/instances/{id}/api/…` reicht einen Aufruf mit dem hinterlegten Token weiter.

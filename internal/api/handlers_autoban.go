@@ -78,6 +78,8 @@ func (s *Server) handleBanTemp(w http.ResponseWriter, r *http.Request) {
 		IP     string `json:"ip"`
 		Hours  int    `json:"hours"`
 		Reason string `json:"reason"`
+		// Shared: the ban comes from another instance and is not passed on.
+		Shared bool `json:"shared"`
 	}
 	if err := decode(r, &in); err != nil {
 		writeErr(w, http.StatusBadRequest, "bad_request", errText(err))
@@ -90,6 +92,9 @@ func (s *Server) handleBanTemp(w http.ResponseWriter, r *http.Request) {
 	reason := "manual"
 	if r.Header.Get("X-CaddyEvolved-Via") == "agent" {
 		reason = "agent"
+	}
+	if in.Shared {
+		reason = reasonShared
 	}
 	key, err := s.Bans.BanFor(strings.TrimSpace(in.IP), reason, strings.TrimSpace(in.Reason), time.Duration(in.Hours)*time.Hour)
 	switch {

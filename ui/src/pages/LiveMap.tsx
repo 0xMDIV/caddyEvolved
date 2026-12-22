@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api } from "../api";
+import { api, apiPath } from "../api";
 import { ErrorBox, PageHead, Spinner } from "../components/ui";
 import { useT } from "../i18n";
 import { AUTOBAN_REASON, BLOCK_REASON } from "./Firewall";
@@ -61,7 +61,7 @@ export default function LiveMap() {
     let queue: Point[] = [];
     let seeded = false;
     // Listen first, then load what was before: nothing falls in between.
-    const es = new EventSource("/api/stream?types=request");
+    const es = new EventSource(apiPath("/api/stream?types=request"));
     es.onopen = () => setLive(true);
     es.onerror = () => setLive(false);
     es.addEventListener("request", (e) => queue.push(JSON.parse((e as MessageEvent).data).data));

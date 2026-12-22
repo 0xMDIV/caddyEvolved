@@ -73,7 +73,8 @@
     "presets": "Empfohlene Konfig.",
     "agent": "Maintenance Agent",
     "docker": "Docker",
-    "map": "Live-Karte"
+    "map": "Live-Karte",
+    "instances": "Instanzen"
   },
   "theme": {
     "label": "Theme",
@@ -823,7 +824,8 @@
     "day": "24 Stunden",
     "week": "7 Tage",
     "quarter": "90 Tage",
-    "updated": "Stand: {time}"
+    "updated": "Stand: {time}",
+    "partly": "Nicht alle Dienste sind gerade geprüft"
   },
   "uptime": {
     "title": "Verfügbarkeit",
@@ -969,5 +971,37 @@
     "more": "mehr",
     "select": "Klicke auf ein Land, um die Adressen zu sehen.",
     "limited": "Die Karte zeigt höchstens die letzten 20.000 Anfragen."
+  },
+  "instances": {
+    "sub": "Weitere caddyEvolved-Server von hier aus verwalten, zum Beispiel Heimserver und vServer.",
+    "viewing": "Du verwaltest: {name}",
+    "back": "Zurück zu diesem Server",
+    "open": "Verwalten",
+    "edit": "Bearbeiten",
+    "add": "Instanz hinzufügen",
+    "none": "Noch keine weitere Instanz.",
+    "name": "Name",
+    "url": "Adresse der WebUI",
+    "token": "API-Token von dort",
+    "tokenHint": "Auf dem anderen Server unter KI / MCP mit Schreibrecht anlegen, am besten nur für die IP dieses Servers.",
+    "kept": "gesetzt",
+    "shareBans": "Sperren von hier dort übernehmen",
+    "shareBansHint": "Jede neue automatische oder befristete Sperre gilt auch dort. Dort muss der Auto-Bann an sein.",
+    "shareLists": "Sperrlisten und Never-Ban von hier dort übernehmen",
+    "shareListsHint": "Gesperrte Adressen, aktive Sperrlisten, eigene Never-Ban-Einträge und die Heim-IP. Eigene Einträge dort bleiben. Nur auf einem Server einschalten, nicht gegenseitig.",
+    "save": "Speichern",
+    "saved": "Verbunden und gespeichert",
+    "remove": "Entfernen",
+    "removeConfirm": "Entfernen?",
+    "online": "erreichbar",
+    "offline": "nicht erreichbar",
+    "version": "Version",
+    "sites": "Sites",
+    "down": "{count, plural, =0 {alle Backends laufen} one {# Backend gestört} other {# Backends gestört}}",
+    "unknownCert": "Der Server zeigt ein selbst ausgestelltes TLS-Zertifikat. Fingerabdruck (SHA-256): {fp}. Vergleiche ihn mit der Anzeige im Browser auf dem anderen Server.",
+    "trust": "Stimmt, vertrauen",
+    "sync": "Jetzt abgleichen",
+    "synced": "Abgeglichen",
+    "lastSync": "Zuletzt abgeglichen: {time}"
   }
 }

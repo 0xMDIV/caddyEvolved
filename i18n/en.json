@@ -73,7 +73,8 @@
     "presets": "Recommended configs",
     "agent": "Maintenance Agent",
     "docker": "Docker",
-    "map": "Live map"
+    "map": "Live map",
+    "instances": "Instances"
   },
   "theme": {
     "label": "Theme",
@@ -823,7 +824,8 @@
     "day": "24 hours",
     "week": "7 days",
     "quarter": "90 days",
-    "updated": "As of {time}"
+    "updated": "As of {time}",
+    "partly": "Not all services are being checked right now"
   },
   "uptime": {
     "title": "Availability",
@@ -969,5 +971,37 @@
     "more": "more",
     "select": "Click a country to see the addresses.",
     "limited": "The map shows at most the last 20,000 requests."
+  },
+  "instances": {
+    "sub": "Manage more caddyEvolved servers from here, for example a home server and a VPS.",
+    "viewing": "You are managing: {name}",
+    "back": "Back to this server",
+    "open": "Manage",
+    "edit": "Edit",
+    "add": "Add instance",
+    "none": "No other instance yet.",
+    "name": "Name",
+    "url": "Address of the web interface",
+    "token": "API token from there",
+    "tokenHint": "Create it on the other server under AI / MCP with write access, ideally only for this server's IP.",
+    "kept": "set",
+    "shareBans": "Apply bans from here over there",
+    "shareBansHint": "Every new automatic or temporary ban also applies there. Auto-ban must be on over there.",
+    "shareLists": "Apply block lists and never-ban from here over there",
+    "shareListsHint": "Blocked addresses, active block lists, your never-ban entries and the home IP. Entries made over there stay. Switch this on for one server only, not in both directions.",
+    "save": "Save",
+    "saved": "Connected and saved",
+    "remove": "Remove",
+    "removeConfirm": "Remove?",
+    "online": "online",
+    "offline": "offline",
+    "version": "Version",
+    "sites": "Sites",
+    "down": "{count, plural, =0 {all backends running} one {# backend down} other {# backends down}}",
+    "unknownCert": "The server shows a self-signed TLS certificate. Fingerprint (SHA-256): {fp}. Compare it with what the browser shows on the other server.",
+    "trust": "It matches, trust it",
+    "sync": "Sync now",
+    "synced": "Synced",
+    "lastSync": "Last synced: {time}"
   }
 }

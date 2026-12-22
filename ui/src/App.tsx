@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, BINARY_CHANGED, NavItem, onUnauthenticated, VersionInfo } from "./api";
+import { api, BINARY_CHANGED, NavItem, onUnauthenticated, setInstance, VersionInfo } from "./api";
 import { navigate, usePath } from "./router";
 import { Spinner } from "./components/ui";
 import { LANGUAGE_NAMES, LANGUAGES, useT } from "./i18n";
@@ -14,6 +14,7 @@ import Logs from "./pages/Logs";
 import Settings from "./pages/Settings";
 import PluginPage from "./pages/PluginPage";
 import Analytics from "./pages/Analytics";
+import Instances from "./pages/Instances";
 import LiveMap from "./pages/LiveMap";
 import Audit from "./pages/Audit";
 import Import from "./pages/Import";
@@ -56,6 +57,7 @@ import {
   IconTool,
   IconWand,
   IconWorld,
+  IconServer2,
 } from "@tabler/icons-react";
 
 /** label is a catalog key. */
@@ -80,8 +82,12 @@ const NAV: { path: string; label: string; icon: Icon }[] = [
   { path: "/agent", label: "nav.agent", icon: IconRobot },
   { path: "/mcp", label: "nav.mcp", icon: IconSparkles },
   { path: "/backup", label: "nav.backup", icon: IconDatabaseExport },
+  { path: "/instances", label: "nav.instances", icon: IconServer2 },
   { path: "/settings", label: "nav.settings", icon: IconSettings },
 ];
+
+/** Pages that only work on the instance itself, not with its API token. */
+const LOCAL_ONLY = ["/ai", "/agent", "/mcp", "/backup", "/settings", "/docker"];
 
 /** Maps the catalog's "ui.icon" names to Tabler icons. */
 const PLUGIN_ICONS: Record<string, Icon> = {
@@ -141,7 +147,13 @@ export default function App() {
   const [authed, setAuthed] = useState<boolean | null>(null);
   const [version, setVersion] = useState<VersionInfo | null>(null);
   const [theme, setTheme] = useState<Theme>(loadTheme);
+  const [remote, setRemote] = useState<{ id: string; name: string } | null>(null);
   const pluginNav = usePluginNav(authed === true);
+  const openInstance = (i: { id: string; name: string } | null) => {
+    setInstance(i?.id ?? "");
+    setRemote(i);
+    navigate(i ? "/" : "/instances");
+  };
   const update = useUpdateCheck(authed === true);
   const caddyUpdate = useCaddyUpdateCheck(authed === true);
 
@@ -232,6 +244,9 @@ export default function App() {
     case "/logs":
       page = <Logs />;
       break;
+    case "/instances":
+      page = <Instances onOpen={openInstance} />;
+      break;
     case "/map":
       page = <LiveMap />;
       break;
@@ -279,7 +294,15 @@ export default function App() {
         <div className="brand">
           <span className="brand-mark">cE</span> caddyEvolved
         </div>
-        {NAV.map((n) => (
+        {remote && (
+          <div className="instance-bar">
+            <span>{t("instances.viewing", { name: remote.name })}</span>
+            <button className="btn sm" onClick={() => openInstance(null)}>
+              {t("instances.back")}
+            </button>
+          </div>
+        )}
+        {NAV.filter((n) => !remote || !LOCAL_ONLY.includes(n.path)).map((n) => (
           <a
             key={n.path}
             href={n.path}

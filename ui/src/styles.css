@@ -171,7 +171,7 @@ code, pre, .mono { font-family: var(--mono); font-size: 12.5px; }
 .btn.sm { padding: 4px 9px; font-size: 12.5px; }
 .btn.ghost { border-color: transparent; background: transparent; }
 
-input[type="text"], input[type="password"], input[type="number"], input:not([type]), select, textarea {
+input[type="text"], input[type="password"], input[type="number"], input[type="time"], input:not([type]), select, textarea {
   width: 100%; background: var(--surface); color: var(--text);
   border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; font: inherit;
 }
@@ -560,3 +560,6 @@ pre.diff {
 .map-grid { grid-template-columns: minmax(0, 1.9fr) minmax(320px, 1fr); align-items: start; }
 @media (max-width: 1000px) { .map-grid { grid-template-columns: minmax(0, 1fr); } }
 .map-tip { position: absolute; z-index: 5; pointer-events: none; min-width: 140px; padding: 8px 10px; font-size: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow); }
+
+/* Another instance is shown */
+.instance-bar { display: flex; flex-direction: column; gap: 8px; margin: 0 0 10px; padding: 10px; border-radius: 8px; background: var(--warn-soft); color: var(--text); font-size: 13px; }

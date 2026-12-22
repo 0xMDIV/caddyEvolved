@@ -19,6 +19,18 @@ export class ApiError extends Error {
 /** Window event fired after a build activation or rollback. */
 export const BINARY_CHANGED = "cf:binary-changed";
 
+/** The caddyEvolved instance the pages show; "" is this one (J4). */
+let instance = "";
+export const setInstance = (id: string) => {
+  instance = id;
+};
+
+/** apiPath sends a call to the chosen instance. Login and language stay here. */
+export function apiPath(p: string): string {
+  if (!instance || /^\/api\/(login|logout|session|instances|ui\/prefs)\b/.test(p)) return p;
+  return `/api/instances/${encodeURIComponent(instance)}${p}`;
+}
+
 type Listener = () => void;
 const unauthListeners = new Set<Listener>();
 
@@ -35,7 +47,7 @@ async function request<T>(method: string, path: string, body?: unknown, raw?: { 
   if (raw) headers["Content-Type"] = "application/octet-stream";
   let resp: Response;
   try {
-    resp = await fetch(path, {
+    resp = await fetch(apiPath(path), {
       method,
       headers,
       credentials: "same-origin",
@@ -691,7 +703,7 @@ export function emptySite(): Site {
 
 /** Download a binary response (with the session cookie) as a file. */
 export async function downloadFile(path: string, filename: string): Promise<void> {
-  const resp = await fetch(path, { credentials: "same-origin" });
+  const resp = await fetch(apiPath(path), { credentials: "same-origin" });
   if (!resp.ok) {
     let msg = resp.statusText;
     try {
