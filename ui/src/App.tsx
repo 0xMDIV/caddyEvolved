@@ -23,6 +23,7 @@ import Toolbox from "./pages/Toolbox";
 import FirewallPage from "./pages/Firewall";
 import Presets from "./pages/Presets";
 import Ai from "./pages/Ai";
+import Agent from "./pages/Agent";
 import { AIFab } from "./components/aichat";
 import { useCaddyUpdateCheck, useUpdateCheck } from "./components/update";
 import {
@@ -70,6 +71,7 @@ const NAV: { path: string; label: string; icon: Icon }[] = [
   { path: "/logs", label: "nav.logs", icon: IconList },
   { path: "/audit", label: "nav.audit", icon: IconHistory },
   { path: "/ai", label: "nav.aiChat", icon: IconMessageChatbot },
+  { path: "/agent", label: "nav.agent", icon: IconRobot },
   { path: "/mcp", label: "nav.mcp", icon: IconSparkles },
   { path: "/backup", label: "nav.backup", icon: IconDatabaseExport },
   { path: "/settings", label: "nav.settings", icon: IconSettings },
@@ -229,6 +231,9 @@ export default function App() {
       break;
     case "/ai":
       page = <Ai />;
+      break;
+    case "/agent":
+      page = <Agent />;
       break;
     case "/mcp":
       page = <Mcp />;

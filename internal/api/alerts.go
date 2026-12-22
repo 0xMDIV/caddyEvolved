@@ -37,9 +37,11 @@ const (
 	AlarmSpike    = "spike"    // requests or blocks 10× the average
 	AlarmErrors   = "errors"   // more than 5 % 5xx
 	AlarmDisk     = "disk"     // a disk more than 90 % full
+	AlarmAgent    = "agent"    // maintenance agent: report, budget stop, rollback
+	AlarmAttack   = "attack"   // attack detector: start and end (F7)
 )
 
-var alarmKinds = []string{AlarmReload, AlarmBackend, AlarmCert, AlarmLists, AlarmCrowdSec, AlarmSpike, AlarmErrors, AlarmDisk}
+var alarmKinds = []string{AlarmReload, AlarmBackend, AlarmCert, AlarmLists, AlarmCrowdSec, AlarmSpike, AlarmErrors, AlarmDisk, AlarmAgent, AlarmAttack}
 
 // AlarmTarget is where alarms go. The token stays on the server: reads
 // only say whether one is set.

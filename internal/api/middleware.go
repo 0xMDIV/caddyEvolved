@@ -31,6 +31,8 @@ type Session struct {
 	// Token is set for API tokens (name), Scope then limits what it may do.
 	Token string
 	Scope string
+	// Agent is the maintenance agent's in-process identity (F5).
+	Agent bool
 }
 
 // sessionFromContext returns the login for handlers that need the actor.
@@ -110,6 +112,10 @@ func safeMethod(m string) bool {
 func (s *Server) resolveSession(r *http.Request) (Session, bool) {
 	if !s.Auth.HasPassword() {
 		return Session{}, false
+	}
+	// Only set in-process (agentContext); no request from outside carries it.
+	if run, ok := agentRunFromContext(r.Context()); ok {
+		return Session{ID: "agent-" + run, Remote: "agent", Bearer: true, Agent: true}, true
 	}
 	id, bearer := "", false
 	if hdr := r.Header.Get("Authorization"); strings.HasPrefix(hdr, "Bearer ") {

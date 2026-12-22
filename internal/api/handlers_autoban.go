@@ -2,11 +2,13 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
 	"time"
 
+	"caddyevolved/internal/autoban"
 	"caddyevolved/internal/sites"
 )
 
@@ -68,4 +70,37 @@ func (s *Server) handleAutobanClear(w http.ResponseWriter, r *http.Request) {
 	s.Bans.TakeChanges()
 	s.resyncSites(r.Context(), fmt.Sprintf("Auto-Bann: alle %d Sperren aufgehoben", n))
 	writeJSON(w, http.StatusOK, map[string]any{"cleared": n})
+}
+
+// handleBanTemp bans one address for a limited time (1 h – 30 days).
+func (s *Server) handleBanTemp(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		IP     string `json:"ip"`
+		Hours  int    `json:"hours"`
+		Reason string `json:"reason"`
+	}
+	if err := decode(r, &in); err != nil {
+		writeErr(w, http.StatusBadRequest, "bad_request", errText(err))
+		return
+	}
+	if in.Hours < 1 || in.Hours > 720 {
+		writeErr(w, http.StatusBadRequest, "invalid", "Dauer: 1 bis 720 Stunden")
+		return
+	}
+	reason := "manual"
+	if r.Header.Get("X-CaddyEvolved-Via") == "agent" {
+		reason = "agent"
+	}
+	key, err := s.Bans.BanFor(strings.TrimSpace(in.IP), reason, strings.TrimSpace(in.Reason), time.Duration(in.Hours)*time.Hour)
+	switch {
+	case errors.Is(err, autoban.ErrOff), errors.Is(err, autoban.ErrRefused), errors.Is(err, autoban.ErrExempt):
+		writeErr(w, http.StatusConflict, "refused", errText(err))
+		return
+	case err != nil:
+		writeErr(w, http.StatusBadRequest, "invalid", errText(err))
+		return
+	}
+	s.Bans.TakeChanges()
+	s.resyncSites(r.Context(), fmt.Sprintf("Befristete Sperre: %s für %d h", key, in.Hours))
+	writeJSON(w, http.StatusOK, map[string]any{"banned": key, "hours": in.Hours})
 }

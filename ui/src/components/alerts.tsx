@@ -25,6 +25,8 @@ const occasionText: Record<string, [string, string]> = {
   spike: ["Sprung bei Anfragen/Sperren", "Letzte 5 Minuten mehr als 10× so viel wie im Stundenmittel."],
   errors: ["5xx-Anteil über 5 %", "In den letzten 15 Minuten (ab 50 Anfragen)."],
   disk: ["Platte über 90 %", "System-, Log- oder Daten-Partition."],
+  agent: ["Maintenance Agent", "Berichte (wenn im Agent eingeschaltet), Budget-Stopp, zurückgerollte Änderung."],
+  attack: ["Angriff erkannt", "Die Angriffserkennung sperrt Adressen – Beginn und Ende mit Zusammenfassung."],
 };
 
 export function AlertsCard() {
