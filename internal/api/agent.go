@@ -481,6 +481,7 @@ func (s *Server) runAgent(ctx context.Context, cancel context.CancelFunc, cfg ag
 	unlock := s.AIChats.Lock(chat.ID)
 	_ = s.AIChats.Save(chat)
 	unlock()
+	s.pushProposals(chat)
 	s.saveRun(run)
 	s.Events.Record(events.Event{Kind: events.KindBackground, Step: "agent", OK: run.State == "done",
 		Summary: fmt.Sprintf("Maintenance Agent (%s): %s, %d Tokens, %d Änderungen", agentTriggerLabel(run.Trigger), run.State, run.Tokens.Total(), len(run.Changes)),

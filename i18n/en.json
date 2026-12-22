@@ -74,7 +74,8 @@
     "agent": "Maintenance Agent",
     "docker": "Docker",
     "map": "Live map",
-    "instances": "Instances"
+    "instances": "Instances",
+    "menu": "Menu"
   },
   "theme": {
     "label": "Theme",
@@ -1003,5 +1004,31 @@
     "sync": "Sync now",
     "synced": "Synced",
     "lastSync": "Last synced: {time}"
+  },
+  "push": {
+    "title": "App and push on your phone",
+    "sub": "Alarms (chosen above) and proposals of the maintenance agent as notifications, even while the web interface is closed. Proposals can be approved right there. As an app: choose “Install app” or “Add to Home Screen” in the browser menu.",
+    "iosHint": "On iPhone and iPad push only works in the app: Share → “Add to Home Screen”, then open it from there and sign up here.",
+    "unsupported": "This browser cannot receive push here. It needs an address with https://.",
+    "certHint": "The browser does not trust the TLS certificate of this address, so push does not work here. Open the web interface under a name with a valid TLS certificate, for example as a site of its own.",
+    "denied": "Notifications are blocked for this page in the browser.",
+    "noService": "The browser's push service does not answer: {error}",
+    "since": "since {time}",
+    "add": "Sign up this device",
+    "added": "Device signed up",
+    "remove": "Remove",
+    "removed": "Device removed",
+    "sendTest": "Send test",
+    "testSent": "Test sent",
+    "test": "Test: notifications arrive.",
+    "proposal": "Agent suggests: {tool}",
+    "proposals": "{count, plural, one {# agent proposal is waiting} other {# agent proposals are waiting}}",
+    "approve": "Approve",
+    "reject": "Reject",
+    "approved": "Approved and carried out.",
+    "rejected": "Rejected, nothing changed.",
+    "failed": "That did not work:",
+    "login": "Nothing changed: please log in to the web interface first.",
+    "running": "The decision has arrived, the agent is still working. See the AI chat for the result."
   }
 }

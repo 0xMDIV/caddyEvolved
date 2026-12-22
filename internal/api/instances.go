@@ -342,7 +342,7 @@ func (s *Server) handleInstanceProxy(w http.ResponseWriter, r *http.Request) {
 	}
 	rest := r.PathValue("path")
 	first, _, _ := strings.Cut(rest, "/")
-	if path.Clean("/"+rest) != "/"+strings.TrimSuffix(rest, "/") || slices.Contains([]string{"login", "logout", "session", "instances", "mcp"}, first) {
+	if path.Clean("/"+rest) != "/"+strings.TrimSuffix(rest, "/") || slices.Contains([]string{"login", "logout", "session", "instances", "push", "mcp"}, first) {
 		writeErr(w, http.StatusForbidden, "not_remote", "Das geht nur auf der Instanz selbst")
 		return
 	}

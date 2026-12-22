@@ -71,6 +71,7 @@ var areaPaths = []struct{ prefix, area string }{
 	{"/api/backups", auth.AreaSystem},
 	{"/api/webhooks", auth.AreaSystem},
 	{"/api/instances", auth.AreaSystem},
+	{"/api/push", auth.AreaSystem},
 	{"/api/restore", auth.AreaSystem},
 	{"/api/agent", auth.AreaSystem},
 	{"/api/mcp", auth.AreaSystem},

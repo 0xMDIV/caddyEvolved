@@ -27,7 +27,7 @@ import FirewallPage from "./pages/Firewall";
 import Presets from "./pages/Presets";
 import Ai from "./pages/Ai";
 import Agent from "./pages/Agent";
-import { AIFab } from "./components/aichat";
+import { openChat, AIFab } from "./components/aichat";
 import { useCaddyUpdateCheck, useUpdateCheck } from "./components/update";
 import {
   Icon,
@@ -58,6 +58,8 @@ import {
   IconWand,
   IconWorld,
   IconServer2,
+  IconMenu2,
+  IconX,
 } from "@tabler/icons-react";
 
 /** label is a catalog key. */
@@ -154,6 +156,15 @@ export default function App() {
     setRemote(i);
     navigate(i ? "/" : "/instances");
   };
+  const [menu, setMenu] = useState(false);
+  useEffect(() => setMenu(false), [path]);
+  // A notification about a proposal opens its chat.
+  useEffect(() => {
+    const chat = new URLSearchParams(window.location.search).get("chat");
+    if (authed !== true || !chat) return;
+    window.history.replaceState(null, "", window.location.pathname);
+    openChat(chat).catch(() => {});
+  }, [authed]);
   const update = useUpdateCheck(authed === true);
   const caddyUpdate = useCaddyUpdateCheck(authed === true);
 
@@ -290,9 +301,12 @@ export default function App() {
 
   return (
     <div className="shell">
-      <nav className="sidebar" aria-label={t("nav.label")}>
+      <nav className={`sidebar ${menu ? "open" : ""}`} aria-label={t("nav.label")}>
         <div className="brand">
           <span className="brand-mark">cE</span> caddyEvolved
+          <button className="btn ghost nav-toggle" aria-expanded={menu} aria-label={t("nav.menu")} onClick={() => setMenu(!menu)}>
+            {menu ? <IconX size={22} /> : <IconMenu2 size={22} />}
+          </button>
         </div>
         {remote && (
           <div className="instance-bar">

@@ -516,3 +516,8 @@ Jedes Ereignis ist JSON: `{id, type, timestamp, instance, summary, data}`. Arten
 Nur in der WebUI. `GET /api/instances` → `{instances: [{id, name, url, shareBans, shareLists, hasToken, online, version, sites, down, error}]}`,
 `PUT`/`DELETE /api/instances/{id}`. Ein unbekanntes selbst ausgestelltes TLS-Zertifikat beantwortet `PUT` mit `{fingerprint}`; mit diesem Wert in
 `fingerprint` erneut senden heißt vertrauen. `/api/instances/{id}/api/…` reicht einen Aufruf mit dem hinterlegten Token weiter.
+
+## Push
+
+Nur in der WebUI. `GET /api/push` → `{publicKey, devices}`, `POST /api/push` `{name, subscription}` meldet einen Browser an,
+`DELETE /api/push/{id}` meldet ihn ab, `POST /api/push/test` schickt allen eine Testnachricht.

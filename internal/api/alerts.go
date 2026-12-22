@@ -94,7 +94,7 @@ func (a AlarmSettings) validate() error {
 	for _, t := range a.Targets {
 		u, err := url.Parse(t.URL)
 		switch {
-		case !reAlarmID.MatchString(t.ID) || seen[t.ID]:
+		case !reAlarmID.MatchString(t.ID) || seen[t.ID] || t.ID == pushTarget:
 			problems = append(problems, fmt.Sprintf("Ziel %q braucht eine eindeutige ID (a–z, 0–9, -)", t.ID))
 		case t.Kind != "ntfy" && t.Kind != "webhook":
 			problems = append(problems, fmt.Sprintf("Ziel %s: Art ntfy oder webhook", t.ID))
@@ -197,7 +197,8 @@ func (a *alarmState) due(key string, ok bool, cooldown time.Duration, now time.T
 func (s *Server) raiseAlarm(kind, subject string, ok bool, summary, detail string) {
 	s.publishAlarm(kind, subject, ok, summary, detail)
 	cfg := s.loadAlarms()
-	if !cfg.Occasions[kind] || len(cfg.Targets) == 0 {
+	targets := s.alarmTargets(cfg)
+	if !cfg.Occasions[kind] || len(targets) == 0 {
 		return
 	}
 	if !s.alarms.due(kind+"|"+subject, ok, time.Duration(cfg.CooldownMin)*time.Minute, time.Now()) {
@@ -214,7 +215,7 @@ func (s *Server) raiseAlarm(kind, subject string, ok bool, summary, detail strin
 		}()
 	})
 	select {
-	case s.alarms.queue <- alarmJob{cfg.Targets, m}:
+	case s.alarms.queue <- alarmJob{targets, m}:
 	default: // a flood: drop rather than block the caller
 	}
 }
@@ -223,7 +224,11 @@ func (s *Server) deliverAlarm(ctx context.Context, targets []AlarmTarget, m alar
 	var errs []error
 	for _, t := range targets {
 		ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
-		err := s.alarms.send(ctx, t, m)
+		send := s.alarms.send
+		if t.Kind == pushTarget {
+			send = func(ctx context.Context, _ AlarmTarget, m alarmMessage) error { return s.pushAlarm(ctx, m) }
+		}
+		err := send(ctx, t, m)
 		cancel()
 		if err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", t.ID, err))
@@ -296,7 +301,7 @@ func (s *Server) alarmLoop(ctx context.Context) {
 			return
 		case <-tick.C:
 		}
-		if cfg := s.loadAlarms(); len(cfg.Targets) > 0 {
+		if cfg := s.loadAlarms(); len(s.alarmTargets(cfg)) > 0 {
 			s.checkAlarms(ctx, cfg)
 		}
 	}

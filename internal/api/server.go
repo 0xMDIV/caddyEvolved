@@ -86,6 +86,7 @@ type Server struct {
 	hub       *hooks.Hub
 	hubState  hubState
 	instances instanceState
+	push      pushState
 	offsiteMu sync.Mutex
 	// ctMu guards the CT watch files; ctURL and dnsServers are for tests.
 	ctMu       sync.Mutex
@@ -275,6 +276,10 @@ func (s *Server) routes() *http.ServeMux {
 	m.HandleFunc("POST /api/install/abort", s.auth(s.handleRunAbort))
 
 	m.HandleFunc("GET /api/events", s.auth(s.handleEvents))
+	m.HandleFunc("GET /api/push", s.auth(s.browserOnly(s.handlePushGet)))
+	m.HandleFunc("POST /api/push", s.auth(s.browserOnly(s.handlePushSubscribe)))
+	m.HandleFunc("POST /api/push/test", s.auth(s.browserOnly(s.handlePushTest)))
+	m.HandleFunc("DELETE /api/push/{id}", s.auth(s.browserOnly(s.handlePushDelete)))
 	m.HandleFunc("GET /api/instances", s.auth(s.browserOnly(s.handleInstances)))
 	m.HandleFunc("PUT /api/instances/{id}", s.auth(s.browserOnly(s.handleInstanceSave)))
 	m.HandleFunc("DELETE /api/instances/{id}", s.auth(s.browserOnly(s.handleInstanceDelete)))

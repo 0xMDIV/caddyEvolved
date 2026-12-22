@@ -27,7 +27,7 @@ export const setInstance = (id: string) => {
 
 /** apiPath sends a call to the chosen instance. Login and language stay here. */
 export function apiPath(p: string): string {
-  if (!instance || /^\/api\/(login|logout|session|instances|ui\/prefs)\b/.test(p)) return p;
+  if (!instance || /^\/api\/(login|logout|session|instances|push|ui\/prefs)\b/.test(p)) return p;
   return `/api/instances/${encodeURIComponent(instance)}${p}`;
 }
 

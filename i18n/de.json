@@ -74,7 +74,8 @@
     "agent": "Maintenance Agent",
     "docker": "Docker",
     "map": "Live-Karte",
-    "instances": "Instanzen"
+    "instances": "Instanzen",
+    "menu": "Menü"
   },
   "theme": {
     "label": "Theme",
@@ -1003,5 +1004,31 @@
     "sync": "Jetzt abgleichen",
     "synced": "Abgeglichen",
     "lastSync": "Zuletzt abgeglichen: {time}"
+  },
+  "push": {
+    "title": "App und Push aufs Handy",
+    "sub": "Alarme (Auswahl oben) und Vorschläge des Maintenance Agents als Benachrichtigung, auch wenn die WebUI geschlossen ist. Vorschläge lassen sich dort freigeben. Als App: im Browser-Menü „App installieren“ oder „Zum Startbildschirm“.",
+    "iosHint": "Auf iPhone und iPad geht Push nur in der App: Teilen → „Zum Home-Bildschirm“, dann von dort öffnen und hier anmelden.",
+    "unsupported": "Dieser Browser kann hier kein Push. Es braucht eine Adresse mit https://.",
+    "certHint": "Der Browser vertraut dem TLS-Zertifikat dieser Adresse nicht, darum geht Push hier nicht. Öffne die WebUI über einen Namen mit gültigem TLS-Zertifikat, zum Beispiel als eigene Site.",
+    "denied": "Benachrichtigungen sind für diese Seite im Browser gesperrt.",
+    "noService": "Der Push-Dienst des Browsers antwortet nicht: {error}",
+    "since": "seit {time}",
+    "add": "Dieses Gerät anmelden",
+    "added": "Gerät angemeldet",
+    "remove": "Entfernen",
+    "removed": "Gerät entfernt",
+    "sendTest": "Test senden",
+    "testSent": "Test verschickt",
+    "test": "Test: Benachrichtigungen kommen an.",
+    "proposal": "Agent schlägt vor: {tool}",
+    "proposals": "{count, plural, one {# Vorschlag des Agents wartet} other {# Vorschläge des Agents warten}}",
+    "approve": "Freigeben",
+    "reject": "Ablehnen",
+    "approved": "Freigegeben und ausgeführt.",
+    "rejected": "Abgelehnt, nichts geändert.",
+    "failed": "Hat nicht geklappt:",
+    "login": "Nichts geändert: Bitte erst in der WebUI anmelden.",
+    "running": "Freigabe ist angekommen, der Agent arbeitet noch. Ergebnis im KI-Chat."
   }
 }
