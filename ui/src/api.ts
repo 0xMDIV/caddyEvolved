@@ -271,8 +271,20 @@ export interface Versions {
   recent: string[] | null;
 }
 
-export type SiteMode = "proxy" | "redirect" | "static" | "webdav" | "raw";
+export type SiteMode = "proxy" | "redirect" | "static" | "webdav" | "status" | "raw";
 export type SiteTLS = "auto" | "internal" | "dns" | "off";
+
+export interface Schedule {
+  windows: { days: number[]; from: string; to: string }[];
+  zone?: string;
+  block?: boolean;
+  noBypass?: boolean;
+}
+
+export interface StatusPage {
+  title?: string;
+  entries: { site: string; name: string }[];
+}
 
 export interface LoginPortal {
   provider: string;
@@ -312,6 +324,8 @@ export interface Site {
   /** The app asks for a login itself (security score). */
   ownLogin?: boolean;
   login?: LoginPortal | null;
+  schedule?: Schedule | null;
+  status?: StatusPage | null;
   adminPaths?: { paths: string[]; allowLan?: boolean } | null;
   maintenance?: Maintenance | null;
   /** Leave the site out of the global error pages. */
@@ -640,6 +654,8 @@ export interface SitesResponse {
   dnsProviders: { id: string; name: string; ready: boolean }[] | null;
   /** Security score by site id; sites that cannot be rated are missing. */
   scores?: Record<string, { grade: string; points: number }>;
+  /** Sites their schedule keeps shut, with the next opening. */
+  closed?: Record<string, string>;
 }
 
 export interface Session {

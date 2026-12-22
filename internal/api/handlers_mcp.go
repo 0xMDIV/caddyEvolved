@@ -464,6 +464,8 @@ var mcpTools = []mcpTool{
 		Request: get("/api/domains/check")},
 	{Name: "list_foreign_certificates", ReadOnly: true, Description: "Certificates from the public CT logs for the own domains with their state (own, trusted, known, before, foreign). Empty while the watch is off.",
 		Request: get("/api/certificates/watch")},
+	{Name: "get_uptime", ReadOnly: true, Description: "Availability of each proxy site's backend over 24 hours, 7 and 90 days, with incidents.",
+		Request: get("/api/uptime")},
 	{Name: "list_guests", ReadOnly: true, Description: "Guest links and the addresses they admitted, with their end. Creating a link needs the WebUI.",
 		Request: get("/api/guests")},
 	{Name: "revoke_guest", Description: "End a guest link together with everyone it admitted, or a single admitted address.",

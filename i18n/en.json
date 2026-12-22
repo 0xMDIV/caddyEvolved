@@ -463,6 +463,11 @@
       "title": "Maintenance",
       "text": "We are working on this page. It will be back soon.",
       "until": "Expected back: {time}"
+    },
+    "closed": {
+      "title": "Closed right now",
+      "text": "This page is only available at certain times.",
+      "until": "Open again from {time}"
     }
   },
   "maintenance": {
@@ -778,5 +783,53 @@
     "fixed": "Fixed in",
     "noFix": "not yet",
     "hint": "A new build with updated plugins gets fixed versions as far as Caddy and the plugins already use them. Whether a vulnerability is reachable depends on your configuration."
+  },
+  "schedule": {
+    "title": "Only reachable at certain times",
+    "hint": "Outside these times, visitors see a page with the next opening time.",
+    "closed": "closed until {time}",
+    "from": "From",
+    "to": "To",
+    "days": "Days",
+    "add": "Add time",
+    "overnight": "until the next day",
+    "zone": "Time zone",
+    "zoneHint": "Empty = server time.",
+    "block": "Only status 403 instead of the page",
+    "bypass": "Always let the LAN and never-banned networks through",
+    "bypassHint": "Your devices at home reach the site at any time."
+  },
+  "statuspage": {
+    "mode": "Status page",
+    "hint": "Public page with the availability of chosen sites. Visitors only see the names you give here, no addresses or error messages.",
+    "title": "Title",
+    "sites": "Sites shown",
+    "name": "Public name",
+    "defaultTitle": "Status",
+    "allUp": "All services are running",
+    "someDown": "{count, plural, one {# service down} other {# services down}}",
+    "up": "running",
+    "down": "down",
+    "unknown": "unknown",
+    "maintenance": "maintenance",
+    "incidents": "Incidents in the last 90 days",
+    "noIncidents": "No incidents",
+    "since": "since {time}",
+    "day": "24 hours",
+    "week": "7 days",
+    "quarter": "90 days",
+    "updated": "As of {time}"
+  },
+  "uptime": {
+    "title": "Availability",
+    "hint": "From the backend checks every 20 seconds. Times when caddyEvolved was not running or the site was in maintenance do not count.",
+    "site": "Site",
+    "none": "No data yet. Sites with a reverse proxy are counted.",
+    "history": "History",
+    "ongoing": "ongoing",
+    "incidents": "{count, plural, one {# incident} other {# incidents}}",
+    "duration": "Duration",
+    "start": "Start",
+    "end": "End"
   }
 }

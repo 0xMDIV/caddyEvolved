@@ -132,6 +132,13 @@ Login-Portal: `login: {provider: authelia|authentik|tinyauth|custom, url, uri?, 
 Anfrage das Portal (`forward_auth`). `uri` und `headers` gelten nur bei `custom`. Die Benutzer-Header werden vom Besucher nie
 übernommen, auch nicht auf `skipPaths`. Blöcke aus `extra` (`handle`, `route`) laufen am Portal vorbei.
 
+Zeitfenster: `schedule: {windows: [{days: 1–7 (Montag–Sonntag), from: "18:00", to: "23:00"}], zone?, block?, noBypass?}`; `to` vor `from`
+endet am nächsten Tag. Umgeschaltet wird innerhalb von 15 Sekunden; `GET /api/sites` nennt unter `closed` geschlossene Sites mit nächster
+Öffnung. Läuft caddyEvolved nicht, bleibt der letzte Zustand.
+
+Statusseite: `mode: "status"` mit `status: {title?, entries: [{site, name}]}` zeigt die Verfügbarkeit öffentlich, nur mit diesen Namen.
+`GET /api/uptime` → `{sites: {<id>: {known, down, day, week, quarter, days[90], incidents[]}}}` in Prozent, `null` ohne Daten.
+
 ## Access Lists
 
 Wirkt pro Site über `Site.accessList` (ID). Reihenfolge im gerenderten Block:

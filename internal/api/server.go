@@ -38,6 +38,7 @@ import (
 	"caddyevolved/internal/supervisor"
 	"caddyevolved/internal/sysstat"
 	"caddyevolved/internal/systemd"
+	"caddyevolved/internal/uptime"
 	"caddyevolved/internal/webui"
 )
 
@@ -79,6 +80,7 @@ type Server struct {
 	agentOnce sync.Once
 	defense   attackDetector
 	hass      hassState
+	uptime    *uptime.Store
 	guestOnce sync.Once
 	// ctMu guards the CT watch files; ctURL and dnsServers are for tests.
 	ctMu       sync.Mutex
@@ -119,6 +121,9 @@ type Server struct {
 func New(s *Server) *Server {
 	if s.Backends == nil {
 		s.Backends = newBackendWatch()
+	}
+	if s.uptime == nil {
+		s.uptime = uptime.Open(filepath.Join(s.Paths.StateDir, "uptime.json"))
 	}
 	if s.cfAccess == nil {
 		s.cfAccess = cfaccess.New()
@@ -371,6 +376,9 @@ func (s *Server) routes() *http.ServeMux {
 	m.HandleFunc("PUT /api/certificates/watch", s.auth(s.browserOnly(s.handleCTSave)))
 	m.HandleFunc("POST /api/certificates/watch/check", s.auth(s.handleCTCheck))
 	m.HandleFunc("POST /api/certificates/watch/{serial}/known", s.auth(s.browserOnly(s.handleCTKnown)))
+	m.HandleFunc("GET /api/uptime", s.auth(s.handleUptime))
+	// No login: public by design, but only through a status site of caddy.
+	m.HandleFunc("GET /api/status-page", s.handleStatusPage)
 	m.HandleFunc("GET /api/guests", s.auth(s.handleGuests))
 	m.HandleFunc("POST /api/guests", s.auth(s.browserOnly(s.handleGuestCreate)))
 	m.HandleFunc("DELETE /api/guests/{id}", s.auth(s.handleGuestRevoke))

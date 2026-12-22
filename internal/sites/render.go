@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 
 	"caddyevolved/internal/accesslog"
 	"caddyevolved/internal/ipspec"
@@ -29,6 +30,8 @@ func (s *Site) Normalize() {
 	s.EdgeOnly.normalize()
 	s.CFAccess.normalize()
 	s.Login.normalize()
+	s.Schedule.normalize()
+	s.Status.normalize()
 	s.HealthInterval, s.HealthTimeout, s.FailDuration = strings.TrimSpace(s.HealthInterval), strings.TrimSpace(s.HealthTimeout), strings.TrimSpace(s.FailDuration)
 	s.RedirectTo = strings.TrimSpace(s.RedirectTo)
 	s.Root = strings.TrimSpace(s.Root)
@@ -85,6 +88,8 @@ func (s Site) Validate() error {
 	problems = append(problems, s.ClientAuth.validate(s.TLS)...)
 	problems = append(problems, s.CFAccess.validate()...)
 	problems = append(problems, s.validateLogin()...)
+	problems = append(problems, s.validateSchedule()...)
+	problems = append(problems, s.validateStatus()...)
 	switch s.SecurityHeaders {
 	case HeadersOff, HeadersStandard, HeadersStrict:
 	default:
@@ -139,12 +144,13 @@ func (s Site) Validate() error {
 		if !strings.HasPrefix(s.Root, "/") || strings.ContainsAny(s.Root, " \t\n{}\"") || strings.Contains(s.Root, "..") {
 			problems = append(problems, "Verzeichnis muss ein absoluter Pfad ohne Leerzeichen sein")
 		}
+	case ModeStatus:
 	case ModeRaw:
 		if strings.TrimSpace(s.Raw) == "" {
 			problems = append(problems, "Raw-Modus braucht Inhalt")
 		}
 	default:
-		problems = append(problems, "Modus: proxy, redirect, static, webdav oder raw")
+		problems = append(problems, "Modus: proxy, redirect, static, webdav, status oder raw")
 	}
 	if s.Tailnet != "" && !reNode.MatchString(s.Tailnet) {
 		problems = append(problems, "Tailnet-Name: nur a-z, 0-9 und Bindestrich, z. B. nas")
@@ -218,6 +224,8 @@ type Options struct {
 	// sites that take a guest link right now (guests.go).
 	Guests     map[string][]string
 	GuestLinks map[string]bool
+	// Now is the time schedules are evaluated for; zero ignores them.
+	Now time.Time
 }
 
 // LogRoll configures caddy's file rotation. Field names follow the zero
@@ -342,11 +350,15 @@ func RenderWith(s Site, acl *AccessList, opt Options) string {
 	b.WriteString(renderCFAccess(s, opt))
 	b.WriteString(renderAdminPaths(s, opt))
 	b.WriteString(renderMaintenance(s, opt))
+	b.WriteString(renderSchedule(s, opt))
 	if s.Cache && opt.cacheOn() && (s.Mode == ModeProxy || s.Mode == ModeStatic) {
 		b.WriteString("\tcache\n")
 	}
 
 	body := renderBody(s)
+	if s.Mode == ModeStatus {
+		body = renderStatus(s, opt)
+	}
 	if s.needsRoute(acl, opt) {
 		b.WriteString("\troute {\n")
 		guests := renderGuests(s, opt)

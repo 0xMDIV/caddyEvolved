@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { AccessListsResponse, api, CloudflareSettings, DnsResult, emptySite, PluginsResponse, Site, SiteMode, SitesResponse } from "../api";
+import { AccessListsResponse, api, CloudflareSettings, DnsResult, emptySite, fmtTime, PluginsResponse, Site, SiteMode, SitesResponse } from "../api";
 import { CredentialFields } from "../components/plugins";
 import { useT } from "../i18n";
 import { useGlobal } from "../components/globalcards";
@@ -9,6 +9,8 @@ import { Badge, ConfirmButton, ErrorBox, PageHead, Spinner, Switch, useAction, u
 import { formatTarget, FormSection, parseTarget, SiteHelp, Target, TargetEditor, TlsPicker, ToggleRow } from "../components/siteform";
 import { PanelTab, SitePanel } from "../components/sitecheck";
 import { GuestPanel } from "../components/guests";
+import { ScheduleFields } from "../components/schedule";
+import { StatusPageFields, UptimeCard } from "../components/uptime";
 import { LoginFields } from "../components/loginportal";
 import { MaintenanceFields } from "../components/maintenance";
 import { GRADE_KIND } from "../components/score";
@@ -149,6 +151,7 @@ export default function Sites() {
                           </button>
                         )}
                         <TlsBadge site={s} />
+                        {list.data?.closed?.[s.id] && <Badge kind="warn">{t("schedule.closed", { time: fmtTime(list.data.closed[s.id]) })}</Badge>}
                         {s.maintenance?.enabled && <Badge kind="warn">{t("maintenance.title")}</Badge>}
                         {(() => {
                           const b = backendOf(s.id);
@@ -215,6 +218,7 @@ export default function Sites() {
           </div>
         )}
       </div>
+      {sites.some((s) => s.mode === "proxy") && <UptimeCard />}
       <DeletedSites key={sites.map((s) => s.id).join()} onRestored={list.reload} />
       {guestsOf && <GuestPanel key={guestsOf} site={guestsOf} onClose={() => setGuestsOf(null)} />}
       {historyOf && <HistoryPanel site={historyOf} onClose={() => setHistoryOf(null)} onRestored={list.reload} />}
@@ -241,6 +245,8 @@ function TargetText({ site }: { site: Site }) {
       return <span className="mono">Dateien: {site.root}</span>;
     case "webdav":
       return <span className="mono">WebDAV: {site.root}</span>;
+    case "status":
+      return <span>{site.status?.entries.map((e) => e.name).join(", ")}</span>;
     default:
       return <span className="muted">eigene Konfiguration</span>;
   }
@@ -395,6 +401,7 @@ function SiteEditor({
                   <option value="redirect">Weiterleitung (Redirect)</option>
                   <option value="static">Statische Dateien</option>
                   {(caps?.webdav || site.mode === "webdav") && <option value="webdav">WebDAV (Netzlaufwerk)</option>}
+                  <option value="status">{t("statuspage.mode")}</option>
                   <option value="raw">Eigene Konfiguration</option>
                 </select>
               </label>
@@ -546,6 +553,12 @@ function SiteEditor({
                 <textarea className="editor" style={{ minHeight: 220 }} spellCheck={false} value={site.raw} onChange={(e) => set("raw", e.target.value)} />
                 <span className="hint">Alles zwischen den geschweiften Klammern des Site-Blocks.</span>
               </label>
+            </FormSection>
+          )}
+
+          {site.mode === "status" && (
+            <FormSection title={t("statuspage.mode")}>
+              <StatusPageFields v={site.status} onChange={(v) => set("status", v)} />
             </FormSection>
           )}
 
@@ -775,6 +788,7 @@ function SiteEditor({
           {site.mode !== "redirect" && (
             <FormSection title={t("maintenance.section")}>
               <MaintenanceFields site={site} errorPages={!!g?.errorPages} set={set} />
+              {site.mode !== "raw" && <ScheduleFields v={site.schedule} onChange={(v) => set("schedule", v)} />}
             </FormSection>
           )}
 

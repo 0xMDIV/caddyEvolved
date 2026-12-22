@@ -463,6 +463,11 @@
       "title": "Wartung",
       "text": "Hier wird gerade gearbeitet. Die Seite ist bald wieder da.",
       "until": "Voraussichtlich wieder da: {time}"
+    },
+    "closed": {
+      "title": "Gerade geschlossen",
+      "text": "Diese Seite ist nur zu bestimmten Zeiten erreichbar.",
+      "until": "Wieder offen ab {time}"
     }
   },
   "maintenance": {
@@ -778,5 +783,53 @@
     "fixed": "Behoben in",
     "noFix": "noch nicht",
     "hint": "Ein neuer Build mit „Plugins aktualisieren“ holt behobene Versionen, soweit Caddy und die Plugins sie schon nutzen. Ob die Schwachstelle erreichbar ist, hängt von deiner Konfiguration ab."
+  },
+  "schedule": {
+    "title": "Nur zu bestimmten Zeiten erreichbar",
+    "hint": "Außerhalb sehen Besucher eine Seite mit der nächsten Öffnungszeit.",
+    "closed": "geschlossen bis {time}",
+    "from": "Von",
+    "to": "Bis",
+    "days": "Tage",
+    "add": "Zeit hinzufügen",
+    "overnight": "bis zum nächsten Tag",
+    "zone": "Zeitzone",
+    "zoneHint": "Leer = Zeit des Servers.",
+    "block": "Statt der Seite nur Status 403",
+    "bypass": "LAN und nie gesperrte Netze immer durchlassen",
+    "bypassHint": "Deine Geräte zu Hause erreichen die Site jederzeit."
+  },
+  "statuspage": {
+    "mode": "Statusseite",
+    "hint": "Öffentliche Seite mit der Verfügbarkeit ausgewählter Sites. Besucher sehen nur die Namen, die du hier vergibst, keine Adressen oder Fehlermeldungen.",
+    "title": "Titel",
+    "sites": "Gezeigte Sites",
+    "name": "Öffentlicher Name",
+    "defaultTitle": "Status",
+    "allUp": "Alle Dienste laufen",
+    "someDown": "{count, plural, one {# Dienst gestört} other {# Dienste gestört}}",
+    "up": "läuft",
+    "down": "gestört",
+    "unknown": "unbekannt",
+    "maintenance": "Wartung",
+    "incidents": "Vorfälle der letzten 90 Tage",
+    "noIncidents": "Keine Vorfälle",
+    "since": "seit {time}",
+    "day": "24 Stunden",
+    "week": "7 Tage",
+    "quarter": "90 Tage",
+    "updated": "Stand: {time}"
+  },
+  "uptime": {
+    "title": "Verfügbarkeit",
+    "hint": "Aus den Backend-Prüfungen alle 20 Sekunden. Zeiten, in denen caddyEvolved nicht lief oder die Site in Wartung war, zählen nicht.",
+    "site": "Site",
+    "none": "Noch keine Daten. Gezählt werden Sites mit Reverse Proxy.",
+    "history": "Verlauf",
+    "ongoing": "dauert an",
+    "incidents": "{count, plural, one {# Vorfall} other {# Vorfälle}}",
+    "duration": "Dauer",
+    "start": "Beginn",
+    "end": "Ende"
   }
 }
