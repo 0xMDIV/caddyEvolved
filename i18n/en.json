@@ -831,5 +831,24 @@
     "duration": "Duration",
     "start": "Start",
     "end": "End"
+  },
+  "staging": {
+    "try": "Test first",
+    "badge": "Test version of {site}",
+    "title": "Test the change first",
+    "hint": "The new version runs additionally under the test address. The site itself stays unchanged until you apply it.",
+    "host": "Test address",
+    "hostHint": "A free port like :8443 works right away in your own network (in Docker it must be published). A name like test.example.com needs a DNS record pointing here.",
+    "public": "Also reachable from the internet",
+    "publicHint": "Off: only your own network can open the test address.",
+    "start": "Start test",
+    "started": "Test version is running at {host}",
+    "apply": "Apply",
+    "applied": "Test version applied",
+    "discard": "Discard",
+    "discarded": "Test version removed",
+    "confirmDiscard": "Discard?",
+    "outdated": "The site was changed since the test. Apply anyway? Those changes will be lost.",
+    "edit": "Keep editing"
   }
 }

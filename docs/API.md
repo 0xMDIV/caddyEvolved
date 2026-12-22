@@ -136,6 +136,10 @@ Zeitfenster: `schedule: {windows: [{days: 1–7 (Montag–Sonntag), from: "18:00
 endet am nächsten Tag. Umgeschaltet wird innerhalb von 15 Sekunden; `GET /api/sites` nennt unter `closed` geschlossene Sites mit nächster
 Öffnung. Läuft caddyEvolved nicht, bleibt der letzte Zustand.
 
+Erst testen: `PUT /api/sites/{id}/staging` mit `{site, host, public?}` startet die neue Version als `<id>-staging` unter `host` (Name oder
+`:Port`), ohne `public` nur aus dem eigenen Netz (sonst 404). `POST …/staging/apply` übernimmt sie; wurde die Site inzwischen geändert,
+antwortet es mit 409 `staging_outdated`, `{force: true}` übernimmt trotzdem. `DELETE …/staging` verwirft sie.
+
 Statusseite: `mode: "status"` mit `status: {title?, entries: [{site, name}]}` zeigt die Verfügbarkeit öffentlich, nur mit diesen Namen.
 `GET /api/uptime` → `{sites: {<id>: {known, down, day, week, quarter, days[90], incidents[]}}}` in Prozent, `null` ohne Daten.
 

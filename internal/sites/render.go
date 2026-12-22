@@ -89,6 +89,7 @@ func (s Site) Validate() error {
 	problems = append(problems, s.CFAccess.validate()...)
 	problems = append(problems, s.validateLogin()...)
 	problems = append(problems, s.validateSchedule()...)
+	problems = append(problems, s.validateStaging()...)
 	problems = append(problems, s.validateStatus()...)
 	switch s.SecurityHeaders {
 	case HeadersOff, HeadersStandard, HeadersStrict:
@@ -345,6 +346,7 @@ func RenderWith(s Site, acl *AccessList, opt Options) string {
 	}
 
 	b.WriteString(renderEdgeOnly(s, opt))
+	b.WriteString(renderStaging(s, opt))
 	b.WriteString(renderGuardOpen(opt.GuardExtra, s.GuardOpenPaths))
 	b.WriteString(renderGuestLink(s, opt))
 	b.WriteString(renderCFAccess(s, opt))

@@ -106,6 +106,8 @@ type Site struct {
 	Maintenance *Maintenance `json:"maintenance,omitempty"`
 	// Schedule opens the site only at certain times (schedule.go).
 	Schedule *Schedule `json:"schedule,omitempty"`
+	// Staging marks the test copy of another site (staging.go).
+	Staging *Staging `json:"staging,omitempty"`
 	// Status is the page of a site with ModeStatus.
 	Status *StatusPage `json:"status,omitempty"`
 	// NoErrorPages leaves the site out of the global error pages.

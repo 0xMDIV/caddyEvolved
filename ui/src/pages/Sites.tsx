@@ -10,6 +10,7 @@ import { formatTarget, FormSection, parseTarget, SiteHelp, Target, TargetEditor,
 import { PanelTab, SitePanel } from "../components/sitecheck";
 import { GuestPanel } from "../components/guests";
 import { ScheduleFields } from "../components/schedule";
+import { StagingActions, StagingButton } from "../components/staging";
 import { StatusPageFields, UptimeCard } from "../components/uptime";
 import { LoginFields } from "../components/loginportal";
 import { MaintenanceFields } from "../components/maintenance";
@@ -127,9 +128,13 @@ export default function Sites() {
                       <div className="site-names">
                         {(s.domains.length ? s.domains : [s.id]).map((d) => (
                           <span key={d} className="site-name">
-                            <button className="link-btn" title="Bearbeiten" onClick={() => setEditing({ site: { ...emptySite(), ...s }, isNew: false })}>
-                              {d}
-                            </button>
+                            {s.staging ? (
+                              d
+                            ) : (
+                              <button className="link-btn" title="Bearbeiten" onClick={() => setEditing({ site: { ...emptySite(), ...s }, isNew: false })}>
+                                {d}
+                              </button>
+                            )}
                             {siteURL(s, d) && (
                               <a href={siteURL(s, d)!} target="_blank" rel="noreferrer" className="site-open" title={`${siteURL(s, d)} öffnen`} aria-label={`${d} im Browser öffnen`}>
                                 <IconExternalLink size={15} />
@@ -150,6 +155,7 @@ export default function Sites() {
                             <Badge kind={GRADE_KIND[list.data.scores[s.id].grade]}>{list.data.scores[s.id].grade}</Badge>
                           </button>
                         )}
+                        {s.staging && <Badge kind="warn">{t("staging.badge", { site: s.staging.of })}</Badge>}
                         <TlsBadge site={s} />
                         {list.data?.closed?.[s.id] && <Badge kind="warn">{t("schedule.closed", { time: fmtTime(list.data.closed[s.id]) })}</Badge>}
                         {s.maintenance?.enabled && <Badge kind="warn">{t("maintenance.title")}</Badge>}
@@ -183,7 +189,7 @@ export default function Sites() {
                             <IconCertificate size={16} />
                           </button>
                         )}
-                        {s.mode !== "redirect" && (
+                        {s.mode !== "redirect" && !s.staging && (
                           <button
                             className="btn ghost sm"
                             disabled={busy === "maint-" + s.id}
@@ -200,15 +206,23 @@ export default function Sites() {
                             <IconUserPlus size={16} />
                           </button>
                         )}
+                        {!s.staging && (
                         <button className="btn ghost sm" title={t("history.title")} aria-label={t("history.title")} onClick={() => setHistoryOf(s.id)}>
                           <IconHistory size={16} />
                         </button>
-                        <button className="btn sm" onClick={() => setEditing({ site: { ...emptySite(), ...s }, isNew: false })}>
-                          Bearbeiten
-                        </button>
-                        <ConfirmButton onConfirm={() => remove(s)} disabled={busy === "del-" + s.id} confirmText="Löschen?">
-                          Löschen
-                        </ConfirmButton>
+                        )}
+                        {s.staging ? (
+                          <StagingActions of={s.staging.of} onDone={list.reload} onEdit={() => setEditing({ site: { ...emptySite(), ...s.staging!.final }, isNew: false })} />
+                        ) : (
+                          <>
+                            <button className="btn sm" onClick={() => setEditing({ site: { ...emptySite(), ...s }, isNew: false })}>
+                              Bearbeiten
+                            </button>
+                            <ConfirmButton onConfirm={() => remove(s)} disabled={busy === "del-" + s.id} confirmText="Löschen?">
+                              Löschen
+                            </ConfirmButton>
+                          </>
+                        )}
                       </span>
                     </td>
                   </tr>
@@ -384,6 +398,7 @@ function SiteEditor({
         <button className="btn" onClick={() => onDone(null)}>
           Abbrechen
         </button>
+        {!isNew && full.mode !== "raw" && <StagingButton site={full} disabled={saving} onDone={onDone} />}
         <button className="btn primary" onClick={save} disabled={saving || (full.mode !== "raw" && full.domains.length === 0)}>
           {saving && <Spinner />} Speichern & anwenden
         </button>

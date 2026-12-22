@@ -326,6 +326,7 @@ export interface Site {
   login?: LoginPortal | null;
   schedule?: Schedule | null;
   status?: StatusPage | null;
+  staging?: { of: string; public?: boolean; final: Site; base?: string } | null;
   adminPaths?: { paths: string[]; allowLan?: boolean } | null;
   maintenance?: Maintenance | null;
   /** Leave the site out of the global error pages. */

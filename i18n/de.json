@@ -831,5 +831,24 @@
     "duration": "Dauer",
     "start": "Beginn",
     "end": "Ende"
+  },
+  "staging": {
+    "try": "Erst testen",
+    "badge": "Testversion von {site}",
+    "title": "Änderung erst testen",
+    "hint": "Die neue Version läuft zusätzlich unter der Testadresse. Die Site selbst bleibt unverändert, bis du übernimmst.",
+    "host": "Testadresse",
+    "hostHint": "Ein freier Port wie :8443 geht sofort im eigenen Netz (in Docker muss er freigegeben sein). Ein Name wie test.example.com braucht einen DNS-Eintrag hierher.",
+    "public": "Auch aus dem Internet erreichbar",
+    "publicHint": "Aus: Nur das eigene Netz kommt auf die Testadresse.",
+    "start": "Test starten",
+    "started": "Testversion läuft unter {host}",
+    "apply": "Übernehmen",
+    "applied": "Testversion übernommen",
+    "discard": "Verwerfen",
+    "discarded": "Testversion entfernt",
+    "confirmDiscard": "Verwerfen?",
+    "outdated": "Die Site wurde seit dem Test geändert. Trotzdem übernehmen? Diese Änderungen gehen verloren.",
+    "edit": "Weiter ändern"
   }
 }
