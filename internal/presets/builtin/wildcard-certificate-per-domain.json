@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "id": "wildcard-certificate-per-domain",
+  "name": "Wildcard certificate per domain",
+  "description": "One *.domain certificate through the DNS challenge instead of one certificate per subdomain. Single certificates make every subdomain visible in the public Certificate Transparency logs.",
+  "level": "medium",
+  "recommended": true,
+  "risks": "Needs a DNS provider with credentials (DNS challenge) and Caddy 2.10 or newer. Names already logged stay in the logs. Subdomains without a site then complete the TLS handshake before the connection is closed.",
+  "wildcardFromSites": true
+}

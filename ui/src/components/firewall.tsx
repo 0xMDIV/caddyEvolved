@@ -7,7 +7,7 @@ import { Blocklists } from "./blocklists";
 import { Badge, Switch, useAction, useToast } from "./ui";
 import { IPNotationHelp, IPPreview } from "./ipspec";
 import { NeverBanCard } from "./neverban";
-import { useT } from "../i18n";
+import { currentLanguage, useT, tr, Rich } from "../i18n";
 
 // Data-center networks: real visitors rarely come from there, scanners do.
 const ASN_PRESETS: { asn: number; name: string }[] = [
@@ -27,7 +27,7 @@ const ASN_PRESETS: { asn: number; name: string }[] = [
   { asn: 9009, name: "M247" },
 ];
 
-const fmtDate = (s?: string) => (s ? new Date(s).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" }) : "–");
+const fmtDate = (s?: string) => (s ? new Date(s).toLocaleString(currentLanguage(), { dateStyle: "short", timeStyle: "short" }) : "–");
 
 type GeoMode = "off" | "block" | "allow";
 
@@ -55,13 +55,13 @@ export function FirewallRules({ data, onSaved }: { data: FirewallResponse; onSav
       allowCountries: mode === "allow" ? countries : [],
       blockCountries: mode === "block" ? countries : [],
     };
-    run("save", () => api.put<{ warnings?: string[] }>("/api/firewall", body), "Firewall gespeichert und übernommen").then((r) => {
+    run("save", () => api.put<{ warnings?: string[] }>("/api/firewall", body), tr("firewall.firewallSavedAndApplied")).then((r) => {
       if (!r) return;
       if (r.warnings?.length) toast("info", t("firewall.warnings", { list: r.warnings.join("; ") }));
       onSaved();
     });
   };
-  const refresh = () => run("refresh", () => api.post("/api/firewall/refresh"), "Listen aktualisiert").then((r) => r && onSaved());
+  const refresh = () => run("refresh", () => api.post("/api/firewall/refresh"), tr("firewall.listsUpdated")).then((r) => r && onSaved());
   const addMine = () => {
     if (!data.yourIp || (f.allow ?? []).includes(data.yourIp)) return;
     set("allow", [...(f.allow ?? []), data.yourIp]);
@@ -73,40 +73,39 @@ export function FirewallRules({ data, onSaved }: { data: FirewallResponse; onSav
     <div className="stack" style={{ gap: 16 }}>
       <div className="card stack" style={{ gap: 10 }}>
         <div className="row">
-          <Switch checked={f.enabled} onChange={(v) => set("enabled", v)} label="Firewall aktiv" />
-          <h2 style={{ margin: 0 }}>Firewall {f.enabled ? <Badge kind="ok">aktiv</Badge> : <Badge>aus</Badge>}</h2>
+          <Switch checked={f.enabled} onChange={(v) => set("enabled", v)} label={tr("firewall.firewallOn")} />
+          <h2 style={{ margin: 0 }}>Firewall {f.enabled ? <Badge kind="ok">{tr("ui.on")}</Badge> : <Badge>{tr("ui.off")}</Badge>}</h2>
         </div>
         <span className="hint">
-          Gilt für alle Sites, vor WAF, Bot-Abwehr und Rate Limit. Einzelne Sites lassen sich im Site-Formular ausnehmen. Dein eigenes Netz (private IPs) wird von
-          Länder- und Netzregeln nie gesperrt.
+          {tr("firewall.appliesToAllSitesBefore")}
         </span>
         <div className="inline-fields">
-          <span className="small">Gesperrte Anfragen:</span>
+          <span className="small">{tr("firewall.blockedRequests")}</span>
           <label className="check">
-            <input type="radio" checked={!f.drop} onChange={() => set("drop", false)} /> mit 403 abweisen
+            <input type="radio" checked={!f.drop} onChange={() => set("drop", false)} />{" "}{tr("firewall.refuseWith403")}
           </label>
           <label className="check">
-            <input type="radio" checked={f.drop} onChange={() => set("drop", true)} /> Verbindung kommentarlos trennen
+            <input type="radio" checked={f.drop} onChange={() => set("drop", true)} />{" "}{tr("firewall.closeTheConnectionSilently")}
           </label>
         </div>
       </div>
 
       <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: 16 }}>
         <div className="card stack" style={{ gap: 8 }}>
-          <h2 style={{ margin: 0, fontSize: 15 }}>Freigaben (Whitelist)</h2>
-          <span className="hint">Diese IPs und Bereiche umgehen Firewall, WAF, Bot-Abwehr, Rate Limit und CrowdSec. Access Lists und der Dateischutz gelten weiter.</span>
+          <h2 style={{ margin: 0, fontSize: 15 }}>{tr("firewall.allowedWhitelist")}</h2>
+          <span className="hint">{tr("firewall.theseIpsAndRangesBypass")}</span>
           <ListArea key={`a${key}`} value={f.allow} onChange={(v) => set("allow", v)} rows={4} placeholder={"203.0.113.7\n198.51.100.0/24\nlan"} />
           <IPNotationHelp />
           <IPPreview entries={f.allow} />
           {data.yourIp && (
             <button className="btn sm" style={{ alignSelf: "flex-start" }} onClick={addMine} disabled={(f.allow ?? []).includes(data.yourIp)}>
-              + Meine IP ({data.yourIp})
+              {tr("firewall.myIp", { yourIp: data.yourIp })}
             </button>
           )}
         </div>
         <div className="card stack" style={{ gap: 8 }}>
-          <h2 style={{ margin: 0, fontSize: 15 }}>Gesperrt (Blacklist)</h2>
-          <span className="hint">Einzelne IPs oder Bereiche (CIDR). Schneller geht es unter „Blockiert“ per Klick.</span>
+          <h2 style={{ margin: 0, fontSize: 15 }}>{tr("firewall.blockedBlacklist")}</h2>
+          <span className="hint">{tr("firewall.singleIpsOrRangesCidr")}</span>
           <ListArea key={`b${key}`} value={f.block} onChange={(v) => set("block", v)} rows={4} placeholder={"192.0.2.10\n198.51.100.0/24\n203.0.113.*"} />
           <IPPreview entries={f.block} blockList />
         </div>
@@ -146,39 +145,39 @@ export function FirewallRules({ data, onSaved }: { data: FirewallResponse; onSav
 
       <div className="card stack" style={{ gap: 10 }}>
         <div className="row">
-          <h2 style={{ margin: 0, fontSize: 15 }}>Sperrlisten</h2>
+          <h2 style={{ margin: 0, fontSize: 15 }}>{tr("firewall.blockLists")}</h2>
           <span className="spacer" />
           <button className="btn sm" onClick={refresh} disabled={busy === "refresh"}>
-            {busy === "refresh" ? "Lädt…" : "Jetzt aktualisieren"}
+            {busy === "refresh" ? tr("firewall.loading") : tr("firewall.updateNow")}
           </button>
         </div>
-        <span className="hint">Werden täglich automatisch geladen. Private und reservierte Netze darin werden immer übersprungen; dein LAN bleibt also erreichbar.</span>
+        <span className="hint">{tr("firewall.loadedAutomaticallyEveryDayPrivate")}</span>
         <Blocklists lists={data.lists} f={f} onChange={setF} />
       </div>
 
       {needsGeo && !data.caps.geo && (
         <div className="card" style={{ borderColor: "var(--warn)" }}>
-          Länder- und Netzregeln brauchen das Plugin <b>Geo-Blocking (MaxMind)</b>.{" "}
+          <Rich k="firewall.countryAndNetworkRulesNeed" tags={[(c) => <b>{c}</b>]} />{" "}
           <button className="link-btn" onClick={() => navigate("/build")}>
-            Unter Plugins & Build einbauen
+            {tr("firewall.installItUnderPluginsBuild")}
           </button>
-          . Die Geodaten selbst lädt caddyEvolved kostenlos von DB-IP – ohne Account.
+          {tr("firewall.caddyevolvedDownloadsTheGeoData")}
         </div>
       )}
 
       <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: 16 }}>
         <div className="card stack" style={{ gap: 8 }}>
-          <h2 style={{ margin: 0, fontSize: 15 }}>Länder</h2>
+          <h2 style={{ margin: 0, fontSize: 15 }}>{tr("ui.countries")}</h2>
           <select value={mode} onChange={(e) => setMode(e.target.value as GeoMode)}>
-            <option value="off">keine Länderregeln</option>
-            <option value="block">diese Länder sperren</option>
-            <option value="allow">nur diese Länder erlauben</option>
+            <option value="off">{tr("firewall.noCountryRules")}</option>
+            <option value="block">{tr("firewall.blockTheseCountries")}</option>
+            <option value="allow">{tr("firewall.allowOnlyTheseCountries")}</option>
           </select>
           {mode !== "off" && (
             <>
               <CountryPicker value={countries} onChange={setCountries} />
               <div className="inline-fields">
-                <span className="small muted">Schnell hinzufügen:</span>
+                <span className="small muted">{tr("firewall.quickAdd")}</span>
                 {Object.entries(COUNTRY_PRESETS).map(([n, cs]) => (
                   <button key={n} className="btn sm" onClick={() => setCountries([...new Set([...countries, ...cs])].sort())}>
                     {n}
@@ -187,17 +186,56 @@ export function FirewallRules({ data, onSaved }: { data: FirewallResponse; onSav
               </div>
             </>
           )}
+          {mode !== "off" && (
+            <div className="stack" style={{ gap: 6, borderTop: "1px solid var(--border)", paddingTop: 8 }}>
+              <label className="field">
+                {tr("firewall.whereDoesTheCountryCome")}
+                <select value={f.countrySource ?? ""} onChange={(e) => set("countrySource", e.target.value as Firewall["countrySource"])}>
+                  <option value="">{tr("firewall.ipDatabaseStandard")}</option>
+                  <option value="cdn-header-with-maxmind-fallback">{tr("firewall.cdnHeaderOtherwiseIpDatabase")}</option>
+                  <option value="cdn-header">{tr("firewall.cdnHeaderOnlyWithoutIt")}</option>
+                </select>
+              </label>
+              {f.countrySource && (
+                <>
+                  <label className="field">
+                    CDN / Edge
+                    <select value={f.countryHeaderProvider ?? ""} onChange={(e) => set("countryHeaderProvider", e.target.value)}>
+                      <option value="">{tr("ui.choose")}</option>
+                      <option value="cloudflare">Cloudflare (CF-IPCountry)</option>
+                      <option value="cloudfront">AWS CloudFront (CloudFront-Viewer-Country)</option>
+                      <option value="fastly">{tr("firewall.fastlySetTheHeaderYourself")}</option>
+                      <option value="bunny">{tr("firewall.bunnyCdnSetTheHeader")}</option>
+                      <option value="custom">{tr("firewall.ownEdgeServer")}</option>
+                    </select>
+                  </label>
+                  {f.countryHeaderProvider && !["cloudflare", "cloudfront"].includes(f.countryHeaderProvider) && (
+                    <label className="field">
+                      {tr("firewall.headerName")}
+                      <input className="mono" value={f.countryHeader ?? ""} placeholder="X-Country" onChange={(e) => set("countryHeader", e.target.value)} />
+                    </label>
+                  )}
+                  {f.countryHeaderProvider === "custom" && (
+                    <label className="field">
+                      {tr("firewall.ipNetworkOfTheEdge")}
+                      <ListArea value={f.countryHeaderNets ?? []} onChange={(v) => set("countryHeaderNets", v)} placeholder="203.0.113.7" />
+                    </label>
+                  )}
+                  <span className="hint">
+                    {tr("firewall.theHeaderCountsOnlyIf")}
+                    {f.countrySource === "cdn-header" && tr("firewall.withoutAValidHeaderThe")}
+                  </span>
+                </>
+              )}
+            </div>
+          )}
           <span className="hint">
-            Datenbank: {data.geo.country.path ? `DB-IP Lite, Stand ${fmtDate(data.geo.country.updated)}` : "wird beim Speichern geladen"}. IP-Geodaten von{" "}
-            <a href="https://db-ip.com" target="_blank" rel="noreferrer">
-              DB-IP.com
-            </a>{" "}
-            (CC BY 4.0), monatlich aktualisiert.
+            <Rich k="firewall.databaseIpGeoDataBy" p={{ value: data.geo.country.path ? tr("firewall.dbIpLiteAsOf", { updated: fmtDate(data.geo.country.updated) }) : tr("firewall.loadedWhenYouSave") }} tags={[(c) => <a href="https://db-ip.com" target="_blank" rel="noreferrer">{c}</a>]} />
           </span>
         </div>
         <div className="card stack" style={{ gap: 8 }}>
-          <h2 style={{ margin: 0, fontSize: 15 }}>Netzbetreiber (ASN)</h2>
-          <span className="hint">Rechenzentren sperren: echte Besucher kommen selten von dort, Scanner und Bots oft. Nicht sperren, wenn eigene Server dort laufen.</span>
+          <h2 style={{ margin: 0, fontSize: 15 }}>{tr("ui.networkOperatorsAsn")}</h2>
+          <span className="hint">{tr("firewall.blockDataCentersRealVisitors")}</span>
           <div className="check-grid">
             {ASN_PRESETS.map((p) => (
               <label key={p.asn} className="check small">
@@ -207,17 +245,17 @@ export function FirewallRules({ data, onSaved }: { data: FirewallResponse; onSav
             ))}
           </div>
           <label className="field">
-            Weitere ASNs
-            <input className="mono" value={asnText} placeholder="z. B. AS4134 3320" onChange={(e) => setAsnText(e.target.value)} />
+            {tr("firewall.moreAsns")}
+            <input className="mono" value={asnText} placeholder={tr("firewall.eGAs41343320")} onChange={(e) => setAsnText(e.target.value)} />
           </label>
         </div>
       </div>
 
       <div className="row">
         <button className="btn primary" onClick={save} disabled={busy === "save"}>
-          {busy === "save" ? "Speichert…" : "Speichern & übernehmen"}
+          {busy === "save" ? tr("ui.saving") : tr("ui.saveApply")}
         </button>
-        <span className="hint">Caddy prüft die Regeln vor dem Übernehmen; bei einem Fehler bleibt der alte Stand aktiv.</span>
+        <span className="hint">{tr("firewall.caddyChecksTheRulesBefore")}</span>
       </div>
     </div>
   );

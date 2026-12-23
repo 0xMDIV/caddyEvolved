@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "id": "app-portainer",
+  "name": "App: Portainer",
+  "description": "Container management: standard headers and health check.",
+  "level": "safe",
+  "risks": "Whoever gets in controls every container. Better only with an access list or from the LAN.",
+  "app": {
+    "images": [
+      "portainer/portainer-ce",
+      "portainer/portainer-ee"
+    ],
+    "ports": [
+      9000
+    ],
+    "ownLogin": true,
+    "httpsPorts": [
+      9443
+    ],
+    "webSocket": true,
+    "match": [
+      "<title>Portainer</title>",
+      "ng-app=\"portainer\""
+    ]
+  },
+  "site": {
+    "app": "portainer",
+    "securityHeaders": "standard",
+    "compress": true,
+    "healthUri": "/api/system/status",
+    "healthInterval": "30s",
+    "healthTimeout": "5s"
+  }
+}

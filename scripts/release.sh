@@ -25,7 +25,7 @@ for arch in $ARCHES; do
   mkdir -p "$stage"
   echo "==> $name"
   CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -trimpath -ldflags "$LDFLAGS" -o "$stage/caddyevolved" ./cmd/caddyevolved
-  cp LICENSE README.md INSTALLATION.md "$stage/"
+  cp LICENSE README.md INSTALLATION.md RECOVERY.md "$stage/"
   tar -C "$OUT" -czf "$OUT/$name.tar.gz" "$name"
   rm -rf "$stage"
 done

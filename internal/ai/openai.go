@@ -134,6 +134,10 @@ func (o *openAI) Turn(ctx context.Context, system string, tools []ToolDef, histo
 		Choices []struct {
 			Message oaMessage `json:"message"`
 		} `json:"choices"`
+		Usage *struct {
+			Prompt     int `json:"prompt_tokens"`
+			Completion int `json:"completion_tokens"`
+		} `json:"usage"`
 	}
 	if err := o.do(ctx, http.MethodPost, "/chat/completions", req, &resp); err != nil {
 		return Message{}, err
@@ -143,6 +147,9 @@ func (o *openAI) Turn(ctx context.Context, system string, tools []ToolDef, histo
 	}
 	m := resp.Choices[0].Message
 	out := Message{Role: RoleAssistant}
+	if resp.Usage != nil {
+		out.Usage = &Usage{In: resp.Usage.Prompt, Out: resp.Usage.Completion}
+	}
 	if m.Content != nil {
 		out.Text = *m.Content
 	}

@@ -1,14 +1,15 @@
 import { useState, type ReactNode } from "react";
 import { api, CustomList, Firewall, FirewallList } from "../api";
 import { Badge, ErrorBox, Spinner } from "./ui";
+import { currentLanguage, tr, Rich, lazy } from "../i18n";
 
-const LEVELS: { key: FirewallList["level"]; title: string; hint: string; kind: "ok" | "warn" | "err" }[] = [
-  { key: "sicher", title: "Sicher", hint: "Fast nie echte Besucher – ohne Bedenken einschalten.", kind: "ok" },
-  { key: "mittel", title: "Mittel", hint: "Frische Angreifer der letzten Tage. Selten trifft es eine neu vergebene Adresse.", kind: "warn" },
-  { key: "streng", title: "Streng", hint: "Erwischt am meisten, sperrt aber auch harmlose Nutzer.", kind: "err" },
-];
+const LEVELS: { key: FirewallList["level"]; title: string; hint: string; kind: "ok" | "warn" | "err" }[] = lazy(() => ([
+  { key: "sicher", title: tr("blocklists.safe"), hint: tr("blocklists.almostNeverRealVisitorsSwitch"), kind: "ok" },
+  { key: "mittel", title: tr("blocklists.medium"), hint: tr("blocklists.freshAttackersOfTheLast"), kind: "warn" },
+  { key: "streng", title: tr("blocklists.strict"), hint: tr("blocklists.catchesTheMostButAlso"), kind: "err" },
+]));
 
-const fmtDate = (s?: string) => (s ? new Date(s).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" }) : "–");
+const fmtDate = (s?: string) => (s ? new Date(s).toLocaleString(currentLanguage(), { dateStyle: "short", timeStyle: "short" }) : "–");
 
 // slug turns a name into the id part of a custom list.
 const slug = (s: string) =>
@@ -43,15 +44,15 @@ export function Blocklists({ lists, f, onChange }: Props) {
         <b>{l.name}</b> {l.desc && <span className="muted small">– {l.desc}</span>}
         <br />
         <span className="muted small" style={{ overflowWrap: "anywhere" }}>
-          {l.entries ? `${l.entries.toLocaleString("de-DE")} Einträge, Stand ${fmtDate(l.updated)}` : "noch nicht geladen – wird beim Speichern geladen"} ·{" "}
+          {l.entries ? tr("blocklists.entriesAsOf", { value: l.entries.toLocaleString(currentLanguage()), updated: fmtDate(l.updated) }) : tr("blocklists.notLoadedYetLoadedWhen")} ·{" "}
           <a href={l.source} target="_blank" rel="noreferrer">
-            {l.custom ? l.source : "Quelle"}
+            {l.custom ? l.source : tr("ui.source")}
           </a>
-          {!!l.dropped && <> · {l.dropped.toLocaleString("de-DE")} ungültige/private Einträge verworfen</>}
+          {!!l.dropped && <>{" "}{tr("blocklists.invalidPrivateEntriesDropped", { value: l.dropped.toLocaleString(currentLanguage()) })}</>}
         </span>
         {l.error && active.has(l.id) && (
           <span className="err-text small" style={{ display: "block" }}>
-            Letzte Aktualisierung abgelehnt: {l.error}
+            {tr("ui.lastUpdateRefused", { error: l.error })}
           </span>
         )}
       </span>
@@ -66,7 +67,7 @@ export function Blocklists({ lists, f, onChange }: Props) {
     <div className="stack" style={{ gap: 12 }}>
       {active.size > 0 && (
         <span className="small muted">
-          {active.size} Listen aktiv, zusammen {total.toLocaleString("de-DE")} Einträge (doppelte zählen einmal).
+          {tr("blocklists.listsActiveEntriesTogetherDuplicates", { count: active.size, value: total.toLocaleString(currentLanguage()) })}
         </span>
       )}
       {LEVELS.map((lv) => {
@@ -84,8 +85,8 @@ export function Blocklists({ lists, f, onChange }: Props) {
       })}
       <div className="stack" style={{ gap: 6 }}>
         <div className="row" style={{ gap: 8 }}>
-          <Badge kind="info">Eigene</Badge>
-          <span className="hint">Jede Liste mit einer IP oder einem Bereich pro Zeile, z. B. von abuse.ch, deinem eigenen Server oder GitHub.</span>
+          <Badge kind="info">{tr("blocklists.yourOwn")}</Badge>
+          <span className="hint">{tr("blocklists.anyListWithOneIp")}</span>
         </div>
         {lists
           .filter((l) => l.custom)
@@ -93,7 +94,7 @@ export function Blocklists({ lists, f, onChange }: Props) {
             row(
               l,
               <button type="button" className="btn sm" onClick={(e) => (e.preventDefault(), remove(l.id))}>
-                Entfernen
+                {tr("ui.remove")}
               </button>,
             ),
           )}
@@ -103,7 +104,7 @@ export function Blocklists({ lists, f, onChange }: Props) {
             row(
               { id: c.id, name: c.name, desc: "", source: c.url, license: "", level: "", custom: true, entries: 0 },
               <button type="button" className="btn sm" onClick={(e) => (e.preventDefault(), remove(c.id))}>
-                Entfernen
+                {tr("ui.remove")}
               </button>,
             ),
           )}
@@ -162,58 +163,56 @@ function AddList({ taken, urls, onAdd }: { taken: Set<string>; urls: Set<string>
         <input className="mono" style={{ flex: "2 1 260px" }} placeholder="https://example.org/blocklist.txt" value={url} onChange={(e) => setUrl(e.target.value)} />
         <input style={{ flex: "1 1 140px" }} placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} />
         <button type="button" className="btn sm" onClick={check} disabled={busy || !url.trim()}>
-          {busy ? <Spinner /> : "Testen"}
+          {busy ? <Spinner /> : tr("ui.test")}
         </button>
         <button type="button" className="btn sm primary" onClick={add} disabled={!tested || !name.trim() || urls.has(url.trim())}>
-          + Hinzufügen
+          {tr("blocklists.add")}
         </button>
       </div>
       <details className="small">
-        <summary>Feed-Optionen (Spalte, Intervall, Ablauf, Ziel)</summary>
+        <summary>{tr("blocklists.feedOptionsColumnIntervalExpiry")}</summary>
         <div className="inline-fields" style={{ marginTop: 6, flexWrap: "wrap" }}>
           <label className="field" style={{ width: 110 }}>
-            CSV-Spalte
+            {tr("blocklists.csvColumn")}
             <input type="number" min={1} max={50} value={feed.column || ""} placeholder="1" onChange={(e) => setFeed({ ...feed, column: Number(e.target.value) || 0 })} />
           </label>
           <label className="field" style={{ width: 140 }}>
-            Abruf alle (h)
+            {tr("blocklists.fetchEveryH")}
             <input type="number" min={1} max={168} value={feed.intervalHours || ""} placeholder="20" onChange={(e) => setFeed({ ...feed, intervalHours: Number(e.target.value) || 0 })} />
           </label>
           <label className="field" style={{ width: 180 }}>
-            Ablauf ohne Update (h)
-            <input type="number" min={0} value={feed.maxAgeHours || ""} placeholder="nie" onChange={(e) => setFeed({ ...feed, maxAgeHours: Number(e.target.value) || 0 })} />
+            {tr("blocklists.expiresWithoutUpdateH")}
+            <input type="number" min={0} value={feed.maxAgeHours || ""} placeholder={tr("ui.never")} onChange={(e) => setFeed({ ...feed, maxAgeHours: Number(e.target.value) || 0 })} />
           </label>
           <label className="field" style={{ width: 130 }}>
-            Stufe
+            {tr("ui.level")}
             <select value={feed.level ?? ""} onChange={(e) => setFeed({ ...feed, level: e.target.value as CustomList["level"] })}>
               <option value="">–</option>
-              <option value="sicher">sicher</option>
-              <option value="mittel">mittel</option>
-              <option value="streng">streng</option>
+              <option value="sicher">{tr("blocklists.safe2")}</option>
+              <option value="mittel">{tr("blocklists.medium2")}</option>
+              <option value="streng">{tr("blocklists.strict2")}</option>
             </select>
           </label>
           <label className="field" style={{ width: 200 }}>
-            Ziel
+            {tr("ui.target")}
             <select value={feed.target ?? ""} onChange={(e) => setFeed({ ...feed, target: e.target.value as CustomList["target"] })}>
-              <option value="">caddyEvolved-Firewall</option>
-              <option value="crowdsec">CrowdSec-Entscheidungen</option>
+              <option value="">{tr("blocklists.caddyevolvedFirewall")}</option>
+              <option value="crowdsec">{tr("blocklists.crowdsecDecisions")}</option>
             </select>
           </label>
         </div>
         <span className="hint">
-          Ablauf: Kann die Liste so lange nicht aktualisiert werden, wird sie nicht mehr angewendet. CrowdSec: Einträge gehen per cscli als Entscheidungen
-          (Dauer = 2 × Intervall) an CrowdSec statt in die Firewall – braucht eine lokale CrowdSec-Engine.
+          {tr("blocklists.expiryIfTheListCannot")}
         </span>
       </details>
-      {urls.has(url.trim()) && url.trim() && <span className="small muted">Diese Liste ist schon eingetragen.</span>}
+      {urls.has(url.trim()) && url.trim() && <span className="small muted">{tr("blocklists.thisListHasAlreadyBeen")}</span>}
       <ErrorBox error={err} />
       {tested && test && (
         <span className="small">
-          ✓ {test.entries.toLocaleString("de-DE")} Adressen gefunden{test.limited && " (auf dieses Maximum gekürzt)"}, z. B.{" "}
-          <span className="mono">{test.sample.join(", ")}</span>. Private Netze werden immer übersprungen.
+          <Rich k="blocklists.addressesFoundEGPrivate" p={{ value: test.entries.toLocaleString(currentLanguage()), limited: test.limited && tr("blocklists.cutToThisMaximum"), sample: test.sample.join(", ") }} tags={[(c) => <span className="mono">{c}</span>]} />
         </span>
       )}
-      {!tested && <span className="hint">Erst testen, dann hinzufügen. Aktiv wird die Liste mit „Speichern & übernehmen“; danach täglich aktualisiert.</span>}
+      {!tested && <span className="hint">{tr("blocklists.testFirstThenAddThe")}</span>}
     </div>
   );
 }

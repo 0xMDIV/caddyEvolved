@@ -27,6 +27,7 @@ const (
 	ModeStatic   = "static"
 	ModeRaw      = "raw"
 	ModeWebDAV   = "webdav"
+	ModeStatus   = "status" // public status page (statuspage.go)
 )
 
 // TLS settings.
@@ -79,6 +80,38 @@ type Site struct {
 	// MaxBodyMB caps request bodies for the whole site (413), independent
 	// of the WAF; 0 means no limit.
 	MaxBodyMB int `json:"maxBodyMb,omitempty"`
+	// GuardOpenPaths are path prefixes below which the built-in file guard
+	// (dot files, *.sql, *.log …) does not apply – for sync/WebDAV paths
+	// where users store such files themselves (Nextcloud). Opt-in, never
+	// the whole site; the operator's own patterns still apply.
+	GuardOpenPaths []string `json:"guardOpenPaths,omitempty"`
+	// EdgeOnly accepts only connections from the edge (D10); nil follows
+	// the global setting, enabled=false switches it off for this site.
+	EdgeOnly *EdgeOnly `json:"edgeOnly,omitempty"`
+	// ClientAuth requires a client certificate in the TLS handshake
+	// (Cloudflare Authenticated Origin Pulls, D18); nil = off.
+	ClientAuth *ClientAuth `json:"clientAuth,omitempty"`
+	// CFAccess requires a valid Cloudflare Access JWT (D18); nil = off.
+	CFAccess *CFAccess `json:"cfAccess,omitempty"`
+	// Login puts a login portal in front (login.go); nil = off.
+	Login *Login `json:"login,omitempty"`
+	// App names the app behind the site (preset app-<id>); OwnLogin says the
+	// app asks for a login itself. Both only inform the security score.
+	App      string `json:"app,omitempty"`
+	OwnLogin bool   `json:"ownLogin,omitempty"`
+	// AdminPaths are admin pages nobody may open through the proxy.
+	AdminPaths *AdminPaths `json:"adminPaths,omitempty"`
+	// Maintenance shows a page instead of the site or while the backend is
+	// down (pages.go); nil = off.
+	Maintenance *Maintenance `json:"maintenance,omitempty"`
+	// Schedule opens the site only at certain times (schedule.go).
+	Schedule *Schedule `json:"schedule,omitempty"`
+	// Staging marks the test copy of another site (staging.go).
+	Staging *Staging `json:"staging,omitempty"`
+	// Status is the page of a site with ModeStatus.
+	Status *StatusPage `json:"status,omitempty"`
+	// NoErrorPages leaves the site out of the global error pages.
+	NoErrorPages bool `json:"noErrorPages,omitempty"`
 	// Tailnet serves the site on the tailnet only, as this node name.
 	Tailnet string `json:"tailnet,omitempty"`
 	// Cloudflare creates missing DNS records for the domains on save.
@@ -113,6 +146,15 @@ type Manager struct {
 	caddyfile string
 	opt       Options
 	mu        sync.Mutex
+	onChange  func(ctx context.Context, prev, next []Site)
+}
+
+// OnChange is called after every applied change of the site list, with the
+// manager locked: fn must not call back into it.
+func (m *Manager) OnChange(fn func(ctx context.Context, prev, next []Site)) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.onChange = fn
 }
 
 // New points at the definitions file, the snippet dir and the main Caddyfile.
@@ -126,6 +168,7 @@ func (m *Manager) SetOptions(o Options) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	o.FirewallPath = m.FirewallFile()
+	o.ErrorPagesPath = m.ErrorPagesFile()
 	m.opt = o
 }
 
@@ -156,6 +199,12 @@ func (m *Manager) NeedsSync() bool {
 		if _, missing := withGlobalImport(string(main), m.globalImportLine()); missing {
 			return true
 		}
+	}
+	if data, _ := os.ReadFile(m.ErrorPagesFile()); string(data) != RenderErrorPages(m.opt) {
+		return true
+	}
+	if data, _ := os.ReadFile(filepath.Join(m.dir, WildcardFileName)); string(data) != RenderWildcards(m.opt, doc.Sites) {
+		return true
 	}
 	if data, err := os.ReadFile(filepath.Join(m.dir, MetricsFileName)); string(data) != RenderMetricsSite(m.opt) && (err == nil || RenderMetricsSite(m.opt) != "") {
 		return true
@@ -392,6 +441,10 @@ func (m *Manager) applyDoc(ctx context.Context, prev, next document, commit Comm
 		restore()
 		return err
 	}
+	if err := m.syncPlaceholder(next); err != nil {
+		restore()
+		return err
+	}
 	if err := m.saveDoc(next); err != nil {
 		restore()
 		return err
@@ -401,6 +454,9 @@ func (m *Manager) applyDoc(ctx context.Context, prev, next document, commit Comm
 			restore()
 			return &ErrInvalid{Output: out, Err: err}
 		}
+	}
+	if m.onChange != nil {
+		m.onChange(ctx, prev.Sites, next.Sites)
 	}
 	return nil
 }
@@ -415,6 +471,12 @@ func (m *Manager) writeSnippets(doc document) error {
 	}
 	if ms := RenderMetricsSite(m.opt); ms != "" {
 		want[MetricsFileName] = []byte(ms)
+	}
+	if wc := RenderWildcards(m.opt, doc.Sites); wc != "" {
+		want[WildcardFileName] = []byte(wc)
+	}
+	if err := m.syncErrorPages(); err != nil {
+		return err
 	}
 	entries, err := os.ReadDir(m.dir)
 	if err != nil {

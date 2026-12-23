@@ -3,6 +3,7 @@ import { api } from "../api";
 import { Chart, Series } from "../components/charts";
 import { ErrorBox, PageHead, Spinner } from "../components/ui";
 import { fmtBytes } from "./Logs";
+import { currentLanguage, tr, lazy } from "../i18n";
 
 interface Proc {
   pid: number;
@@ -39,27 +40,27 @@ interface SystemResp {
   logBytes: number;
 }
 
-const CPU_SERIES: Series[] = [
-  { key: "other", label: "Rest des Systems", color: "var(--c-grid)" },
+const CPU_SERIES: Series[] = lazy(() => ([
+  { key: "other", label: tr("systemPage.restOfTheSystem"), color: "var(--c-grid)" },
   { key: "caddy", label: "Caddy", color: "var(--c-3xx)" },
   { key: "cev", label: "caddyEvolved", color: "var(--c-2xx)" },
-];
-const MEM_SERIES: Series[] = [
-  { key: "other", label: "Rest des Systems", color: "var(--c-grid)" },
+]));
+const MEM_SERIES: Series[] = lazy(() => ([
+  { key: "other", label: tr("systemPage.restOfTheSystem"), color: "var(--c-grid)" },
   { key: "caddy", label: "Caddy", color: "var(--c-3xx)" },
   { key: "cev", label: "caddyEvolved", color: "var(--c-2xx)" },
-];
-const NET_SERIES: Series[] = [
-  { key: "rx", label: "Empfangen", color: "var(--c-2xx)" },
-  { key: "tx", label: "Gesendet", color: "var(--c-3xx)" },
-];
+]));
+const NET_SERIES: Series[] = lazy(() => ([
+  { key: "rx", label: tr("systemPage.received"), color: "var(--c-2xx)" },
+  { key: "tx", label: tr("systemPage.sent"), color: "var(--c-3xx)" },
+]));
 
 function fmtDur(s: number) {
   if (!s) return "–";
   const d = Math.floor(s / 86400);
   const h = Math.floor((s % 86400) / 3600);
   const m = Math.floor((s % 3600) / 60);
-  return d > 0 ? `${d} T ${h} Std` : h > 0 ? `${h} Std ${m} Min` : `${m} Min`;
+  return d > 0 ? tr("systemPage.dH", { d, h }) : h > 0 ? tr("systemPage.hMin", { h, m }) : tr("systemPage.min", { m });
 }
 const pct = (v: number) => `${v.toFixed(1)} %`;
 const rate = (v: number) => `${fmtBytes(Math.round(v))}/s`;
@@ -104,7 +105,7 @@ export default function System() {
     [data],
   );
   const memRows = useMemo(() => rows.map((r) => ({ t: r.t, caddy: r.memCaddy, cev: r.memCev, other: r.memOther })), [rows]);
-  const fmtTime = (t: number) => new Date(t).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+  const fmtTime = (t: number) => new Date(t).toLocaleTimeString(currentLanguage(), { hour: "2-digit", minute: "2-digit" });
 
   const c = data?.current;
   const ourCPU = (c?.caddy?.cpuHost ?? 0) + (c?.caddyevolved?.cpuHost ?? 0);
@@ -113,7 +114,7 @@ export default function System() {
 
   return (
     <>
-      <PageHead title="System" sub="Wie stark Caddy und caddyEvolved den Server belasten – alle 5 Sekunden gemessen, die letzte Stunde." />
+      <PageHead title="System" sub={tr("systemPage.howMuchCaddyAndCaddyevolved")} />
       <ErrorBox error={err} />
       {!c && !err && (
         <div className="empty">
@@ -124,53 +125,53 @@ export default function System() {
         <div className="stack">
           <div className="card impact">
             <div>
-              <div className="small muted">Anteil von Caddy + caddyEvolved jetzt</div>
+              <div className="small muted">{tr("systemPage.shareOfCaddyCaddyevolvedNow")}</div>
               <div className="impact-big">
                 {pct(ourCPU)} CPU · {fmtBytes(ourMem)} RAM
               </div>
               <div className="small muted">
-                = {c.memTotal ? ((ourMem / c.memTotal) * 100).toFixed(1) : "–"} % des Arbeitsspeichers · Ø der letzten Stunde: Caddy {pct(avg("caddy"))}, caddyEvolved {pct(avg("cev"))} CPU
+                {tr("systemPage.ofTheMemoryOfThe", { value: c.memTotal ? ((ourMem / c.memTotal) * 100).toFixed(1) : "–", value2: pct(avg("caddy")), value3: pct(avg("cev")) })}
               </div>
             </div>
             <div className="impact-bars">
-              <Bar label="CPU gesamt" value={c.cpu} max={100} fmt={pct} ours={ourCPU} />
+              <Bar label={tr("systemPage.cpuInTotal")} value={c.cpu} max={100} fmt={pct} ours={ourCPU} />
               <Bar label="RAM" value={c.memUsed} max={c.memTotal} fmt={(v) => fmtBytes(v)} ours={ourMem} />
             </div>
           </div>
 
           <div className="grid kpi-grid">
-            <Kpi label="Last (1/5/15 min)" value={`${c.load1.toFixed(2)} / ${c.load5.toFixed(2)} / ${c.load15.toFixed(2)}`} sub={`${c.cpus} Kerne`} />
-            <Kpi label="Netzwerk" value={`↓ ${rate(c.rxBps)}`} sub={`↑ ${rate(c.txBps)}`} />
-            <Kpi label="Arbeitsspeicher" value={fmtBytes(c.memUsed)} sub={`von ${fmtBytes(c.memTotal)}`} />
-            <Kpi label="Laufzeit Server" value={fmtDur(c.uptime)} />
-            <Kpi label="Zugriffs-Logs" value={fmtBytes(data?.logBytes ?? 0)} />
+            <Kpi label={tr("systemPage.load1515Min")} value={`${c.load1.toFixed(2)} / ${c.load5.toFixed(2)} / ${c.load15.toFixed(2)}`} sub={tr("systemPage.cores", { cpus: c.cpus })} />
+            <Kpi label={tr("ui.network")} value={`↓ ${rate(c.rxBps)}`} sub={`↑ ${rate(c.txBps)}`} />
+            <Kpi label={tr("systemPage.memory")} value={fmtBytes(c.memUsed)} sub={tr("systemPage.of", { memTotal: fmtBytes(c.memTotal) })} />
+            <Kpi label={tr("systemPage.serverUptime")} value={fmtDur(c.uptime)} />
+            <Kpi label={tr("systemPage.accessLogs")} value={fmtBytes(data?.logBytes ?? 0)} />
           </div>
 
           <div className="grid grid-2">
             <div className="card">
-              <h2>CPU (% der ganzen Maschine)</h2>
+              <h2>{tr("systemPage.cpuOfTheWholeMachine")}</h2>
               <Chart rows={rows} series={CPU_SERIES} stacked fmtTime={fmtTime} fmt={(v) => `${Math.round(v)} %`} height={180} />
             </div>
             <div className="card">
-              <h2>Arbeitsspeicher</h2>
+              <h2>{tr("systemPage.memory")}</h2>
               <Chart rows={memRows} series={MEM_SERIES} stacked fmtTime={fmtTime} fmt={(v) => fmtBytes(v)} height={180} />
             </div>
           </div>
           <div className="card">
-            <h2>Netzwerk des Servers (alle Schnittstellen)</h2>
+            <h2>{tr("systemPage.networkOfTheServerAll")}</h2>
             <Chart rows={rows} series={NET_SERIES} kind="line" fmtTime={fmtTime} fmt={(v) => rate(v)} height={160} />
             <p className="small muted" style={{ marginBottom: 0 }}>
-              Der Anteil, der über Caddy läuft, steht unter Analytics → Traffic.
+              {tr("systemPage.theShareThatGoesThrough")}
             </p>
           </div>
 
           <div className="grid grid-2">
             <ProcCard name="Caddy" p={c.caddy} />
-            <ProcCard name="caddyEvolved" p={c.caddyevolved} extra={`Go-Heap ${fmtBytes(c.goHeap)} · ${c.goroutines} Goroutinen`} />
+            <ProcCard name="caddyEvolved" p={c.caddyevolved} extra={tr("systemPage.goHeapGoroutines", { goHeap: fmtBytes(c.goHeap), goroutines: c.goroutines })} />
           </div>
 
           <div className="card">
-            <h2>Speicherplatz</h2>
+            <h2>{tr("systemPage.diskSpace")}</h2>
             {(data?.disks ?? []).map((d) => (
               <Bar key={d.path} label={d.path} value={d.total - d.free} max={d.total} fmt={(v) => fmtBytes(v)} />
             ))}
@@ -206,7 +207,7 @@ function Bar({ label, value, max, fmt, ours }: { label: string; value: number; m
       </div>
       <div className="sysbar-track">
         <span style={{ width: `${p - o}%`, background: tone }} />
-        {o > 0 && <span style={{ width: `${o}%`, background: "var(--accent)" }} title="davon Caddy + caddyEvolved" />}
+        {o > 0 && <span style={{ width: `${o}%`, background: "var(--accent)" }} title={tr("systemPage.ofWhichCaddyCaddyevolved")} />}
       </div>
     </div>
   );
@@ -217,30 +218,30 @@ function ProcCard({ name, p, extra }: { name: string; p?: Proc; extra?: string }
     <div className="card">
       <h2>{name}</h2>
       {!p ? (
-        <div className="small muted">läuft nicht oder nicht gefunden</div>
+        <div className="small muted">{tr("systemPage.notRunningOrNotFound")}</div>
       ) : (
         <dl className="cert-dl">
           <dt>PID</dt>
           <dd className="mono">{p.pid}</dd>
           <dt>CPU</dt>
           <dd>
-            {pct(p.cpu)} eines Kerns · {pct(p.cpuHost)} der Maschine
+            {tr("systemPage.ofOneCoreOfThe", { cpu: pct(p.cpu), cpuHost: pct(p.cpuHost) })}
           </dd>
           <dt>RAM</dt>
           <dd>{fmtBytes(p.rss)}</dd>
-          <dt>Threads / Dateien</dt>
+          <dt>{tr("systemPage.threadsFiles")}</dt>
           <dd>
-            {p.threads} / {p.fds} offen
+            {tr("systemPage.open", { threads: p.threads, fds: p.fds })}
           </dd>
-          <dt>Platte</dt>
+          <dt>{tr("systemPage.disk")}</dt>
           <dd>
-            lesen {rate(p.readBps)} · schreiben {rate(p.writeBps)}
+            {tr("systemPage.readWrite", { readBps: rate(p.readBps), writeBps: rate(p.writeBps) })}
           </dd>
-          <dt>Läuft seit</dt>
+          <dt>{tr("systemPage.runningSince")}</dt>
           <dd>{fmtDur(p.uptime)}</dd>
           {extra && (
             <>
-              <dt>Intern</dt>
+              <dt>{tr("ui.internal")}</dt>
               <dd>{extra}</dd>
             </>
           )}
