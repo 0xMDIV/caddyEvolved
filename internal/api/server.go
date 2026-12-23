@@ -35,6 +35,7 @@ import (
 	"caddyevolved/internal/history"
 	"caddyevolved/internal/hooks"
 	"caddyevolved/internal/neverban"
+	"caddyevolved/internal/sitelogin"
 	"caddyevolved/internal/sites"
 	"caddyevolved/internal/supervisor"
 	"caddyevolved/internal/sysstat"
@@ -45,6 +46,11 @@ import (
 
 // Server holds the daemon's dependencies.
 type Server struct {
+	globalMu    sync.Mutex  // guards globalGood
+	globalGood  []byte      // last readable global.json
+	globalWrite sync.Mutex  // one change of the global options at a time
+	resyncOpen  atomic.Bool // a rewrite of the sites failed, see retryResync
+
 	Paths   config.Paths
 	Runner  cmdx.Runner
 	Auth    *auth.Store
@@ -87,12 +93,15 @@ type Server struct {
 	hubState  hubState
 	instances instanceState
 	push      pushState
+	mirrorMu  sync.Mutex
 	offsiteMu sync.Mutex
 	// ctMu guards the CT watch files; ctURL and dnsServers are for tests.
-	ctMu       sync.Mutex
-	ctURL      string
-	dnsServers []string
-	guestFile  *guests.Store
+	ctMu        sync.Mutex
+	ctURL       string
+	dnsServers  []string
+	guestFile   *guests.Store
+	siteLoginMu sync.Mutex
+	siteLogin   *sitelogin.Store
 	// metrics are the counters of GET /metrics (D14).
 	metrics promMetrics
 	// loki buffers access log entries for Loki (D14, optional).
@@ -260,6 +269,8 @@ func (s *Server) routes() *http.ServeMux {
 
 	m.HandleFunc("GET /api/version", s.handleVersion)
 	m.HandleFunc("POST /api/login", s.handleLogin)
+	m.HandleFunc("POST /api/login/passkey/begin", s.handlePasskeyLoginBegin)
+	m.HandleFunc("POST /api/login/passkey/finish", s.handlePasskeyLoginFinish)
 
 	m.HandleFunc("GET /api/status", s.auth(s.handleStatus))
 	m.HandleFunc("GET /api/state", s.auth(s.handleState))
@@ -317,9 +328,9 @@ func (s *Server) routes() *http.ServeMux {
 	m.HandleFunc("GET /api/backends", s.auth(s.handleBackends))
 	m.HandleFunc("GET /api/cloudflare/status", s.auth(s.handleCloudflareStatus))
 	m.HandleFunc("GET /api/agent", s.auth(s.handleAgentGet))
-	m.HandleFunc("PUT /api/agent", s.auth(s.handleAgentSave))
-	m.HandleFunc("POST /api/agent/run", s.auth(s.handleAgentRun))
-	m.HandleFunc("POST /api/agent/stop", s.auth(s.handleAgentStop))
+	m.HandleFunc("PUT /api/agent", s.auth(s.browserOnly(s.handleAgentSave)))
+	m.HandleFunc("POST /api/agent/run", s.auth(s.browserOnly(s.handleAgentRun)))
+	m.HandleFunc("POST /api/agent/stop", s.auth(s.browserOnly(s.handleAgentStop)))
 	m.HandleFunc("GET /api/agent/runs", s.auth(s.handleAgentRuns))
 	m.HandleFunc("GET /api/agent/runs/{id}", s.auth(s.handleAgentRunGet))
 	m.HandleFunc("GET /api/cloudflare/mirror", s.auth(s.handleCFMirrorGet))
@@ -356,6 +367,10 @@ func (s *Server) routes() *http.ServeMux {
 	m.HandleFunc("POST /api/logout", s.auth(s.handleLogout))
 	m.HandleFunc("GET /api/session", s.auth(s.handleSession))
 	m.HandleFunc("POST /api/password", s.auth(s.handleChangePassword))
+	m.HandleFunc("GET /api/auth/passkeys", s.auth(s.browserOnly(s.handlePasskeys)))
+	m.HandleFunc("POST /api/auth/passkeys/begin", s.auth(s.browserOnly(s.handlePasskeyBegin)))
+	m.HandleFunc("POST /api/auth/passkeys/finish", s.auth(s.browserOnly(s.handlePasskeyFinish)))
+	m.HandleFunc("POST /api/auth/passkeys/{id}/remove", s.auth(s.browserOnly(s.handlePasskeyRemove)))
 	m.HandleFunc("GET /api/auth/totp", s.auth(s.handleTOTPGet))
 	m.HandleFunc("GET /api/webui", s.auth(s.handleWebUIGet))
 	m.HandleFunc("PUT /api/webui/bind", s.auth(s.handleWebUIBind))
@@ -410,6 +425,9 @@ func (s *Server) routes() *http.ServeMux {
 	// No login: the visitor holds the link; only caddy on this host may ask.
 	m.HandleFunc("GET /api/guest", s.handleGuestPage)
 	m.HandleFunc("POST /api/guest", s.handleGuestPage)
+	m.HandleFunc("GET /api/site-auth", s.handleSiteAuth)
+	m.HandleFunc("GET /api/site-login", s.handleSiteLogin)
+	m.HandleFunc("POST /api/site-login", s.handleSiteLogin)
 	m.HandleFunc("GET /api/homeassistant", s.auth(s.handleHassGet))
 	m.HandleFunc("PUT /api/homeassistant", s.auth(s.browserOnly(s.handleHassSave)))
 	m.HandleFunc("GET /api/docker/hosts", s.auth(s.handleDockerHosts))
@@ -436,6 +454,7 @@ func (s *Server) routes() *http.ServeMux {
 	m.HandleFunc("GET /api/access-lists", s.auth(s.handleACLList))
 	m.HandleFunc("POST /api/access-lists", s.auth(s.handleACLCreate))
 	m.HandleFunc("PUT /api/access-lists/{id}", s.auth(s.handleACLUpdate))
+	m.HandleFunc("POST /api/access-lists/{id}/users/{user}/reset-2fa", s.auth(s.browserOnly(s.handleACLReset2FA)))
 	m.HandleFunc("DELETE /api/access-lists/{id}", s.auth(s.handleACLDelete))
 
 	m.HandleFunc("GET /api/certificates", s.auth(s.handleCertificates))

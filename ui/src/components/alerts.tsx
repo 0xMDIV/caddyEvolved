@@ -29,7 +29,7 @@ export function AlertsCard() {
   }, [load.data]);
   if (!cfg) return <ErrorBox error={load.error} />;
 
-  const setTarget = (i: number, t: Partial<AlarmTarget>) => setCfg({ ...cfg, targets: cfg.targets.map((x, j) => (j === i ? { ...x, ...t } : x)) });
+  const setTarget = (i: number, t: Partial<AlarmTarget>) => setCfg({ ...cfg, targets: cfg.targets.map((x, j) => (j === i ? { ...x, ...("token" in t ? {} : {tokenSet: false, token: ""}), ...t } : x)) });
   const save = async () => {
     setBusy("save");
     setErr(null);

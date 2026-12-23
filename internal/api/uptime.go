@@ -24,7 +24,7 @@ func (s *Server) scheduleLoop(ctx context.Context) {
 	for {
 		if now := time.Now(); now.After(retry) {
 			if state := s.scheduleState(now); state != last {
-				s.resyncSites(ctx, "Zeitfenster: Sites geöffnet oder geschlossen")
+				_ = s.resyncSites(ctx, "Zeitfenster: Sites geöffnet oder geschlossen")
 				if s.Sites.NeedsSync() {
 					retry = now.Add(time.Minute) // refused, see the event
 				} else {

@@ -12,7 +12,7 @@ import (
 // The checks use `client_ip`, which equals the peer address unless
 // trusted_proxies is configured, and stays right behind a proxy once it is.
 // Each refusal tags the access log (cev_block) for Analytics.
-func renderACL(a AccessList, opt Options, errorPages bool) string {
+func renderACL(a AccessList, site string, opt Options, errorPages bool) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "\t\t# Access List: %s\n", a.Name)
 	if len(a.Deny) > 0 {
@@ -42,7 +42,11 @@ func renderACL(a AccessList, opt Options, errorPages bool) string {
 		b.WriteString("\t\tlog_append @cf_acl_geo cev_block acl-country\n")
 		b.WriteString(refuse(errorPages, "@cf_acl_geo", "Zugriff aus diesem Land nicht erlaubt"))
 	}
-	if len(a.Users) > 0 {
+	switch {
+	case len(a.Users) == 0:
+	case a.TwoFactor:
+		b.WriteString(renderTwoFactor(a, site, opt))
+	default:
 		b.WriteString("\t\tbasic_auth {\n")
 		for _, u := range a.Users {
 			fmt.Fprintf(&b, "\t\t\t%s %s\n", u.Username, u.Hash)

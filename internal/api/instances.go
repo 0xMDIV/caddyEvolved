@@ -417,27 +417,77 @@ func (s *Server) shareBan(b autoban.Ban) {
 	}
 }
 
-func (s *Server) sendBan(ctx context.Context, b autoban.Ban) {
+func (s *Server) deliverBan(ctx context.Context, i instance, b autoban.Ban) {
+	if !b.Until.IsZero() && !b.Until.After(time.Now()) {
+		return
+	}
 	hours := 720
 	if !b.Until.IsZero() {
 		hours = min(720, max(1, int((time.Until(b.Until)+59*time.Minute)/time.Hour)))
 	}
 	host, _ := os.Hostname()
-	var wg sync.WaitGroup
-	for _, i := range s.loadInstances() {
-		if !i.ShareBans {
-			continue
-		}
-		wg.Go(func() {
-			ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-			defer cancel()
-			err := i.call(ctx, http.MethodPost, "/api/firewall/bans", map[string]any{"ip": b.IP, "hours": hours, "shared": true, "reason": cutText(host+": "+b.Reason+" "+b.Detail, 280)}, nil)
-			if err != nil {
-				s.Events.Record(events.Event{Kind: events.KindBackground, Step: "instance", OK: false, Summary: "Sperre " + b.IP + " nicht an " + i.Name + " übergeben", Error: errText(err)})
-			}
-		})
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	err := i.call(ctx, http.MethodPost, "/api/firewall/bans", map[string]any{"ip": b.IP, "hours": hours, "shared": true, "reason": cutText(host+": "+b.Reason+" "+b.Detail, 280)}, nil)
+	if err != nil {
+		s.Events.Record(events.Event{Kind: events.KindBackground, Step: "instance", OK: false, Summary: "Sperre " + b.IP + " nicht an " + i.Name + " übergeben", Error: errText(err)})
 	}
-	wg.Wait()
+
+}
+
+// Each peer has an ordered, bounded queue. Resolve its current settings
+// before delivery, so disabling sharing also stops queued notifications.
+func (s *Server) forwardBans(ctx context.Context) {
+	queues := map[string]chan autoban.Ban{}
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case b := <-s.banQueue():
+			peers := s.loadInstances()
+			for id, q := range queues {
+				if !slices.ContainsFunc(peers, func(p instance) bool { return p.ID == id && p.ShareBans }) {
+					close(q)
+					delete(queues, id)
+				}
+			}
+			for _, peer := range peers {
+				if !peer.ShareBans {
+					continue
+				}
+				q := queues[peer.ID]
+				if q == nil {
+					q = make(chan autoban.Ban, 256)
+					queues[peer.ID] = q
+					go s.peerBans(ctx, peer.ID, q)
+				}
+				select {
+				case q <- b:
+				default:
+					s.Events.Record(events.Event{Kind: events.KindBackground, Step: "instance", Summary: "Warteschlange voll: " + peer.Name})
+				}
+			}
+		}
+	}
+}
+
+func (s *Server) peerBans(ctx context.Context, id string, q <-chan autoban.Ban) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case b, ok := <-q:
+			if !ok {
+				return
+			}
+			for _, p := range s.loadInstances() {
+				if p.ID == id && p.ShareBans {
+					s.deliverBan(ctx, p, b)
+					break
+				}
+			}
+		}
+	}
 }
 
 func privateNet(s string) bool {
@@ -599,16 +649,7 @@ func (s *Server) handleInstanceSync(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) instanceLoop(ctx context.Context) {
-	go func() {
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case b := <-s.banQueue():
-				s.sendBan(ctx, b)
-			}
-		}
-	}()
+	go s.forwardBans(ctx)
 	tick := time.NewTicker(2 * time.Minute)
 	defer tick.Stop()
 	for {

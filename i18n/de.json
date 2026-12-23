@@ -1,4 +1,27 @@
 {
+  "recovery": {
+    "changes": "Änderungen gegenüber dem aktuellen Stand",
+    "same": "Keine Unterschiede bei Dateiinhalt und Zugriffsrechten.",
+    "private": "Stand der letzten Prüfung. Dateiinhalte bleiben verborgen.",
+    "success": "Konfiguration erfolgreich wiederhergestellt.",
+    "restartFailed": " Caddy konnte nicht neu gestartet werden. Bitte den Dienst prüfen.",
+    "notLoaded": " Caddy hat die Konfiguration noch nicht geladen. Bitte den Dienst starten.",
+    "loaded": " Caddy hat die Konfiguration geladen.",
+    "manual": " Bitte caddyEvolved bzw. den Container neu starten.",
+    "safety": "Backup vor der Wiederherstellung:",
+    "network": "Verbindung unterbrochen. Ergebnis unbekannt. Bitte vor einem erneuten Versuch den Server prüfen.",
+    "rollback": "Rollback fehlgeschlagen. Bitte den Server prüfen.",
+    "reverted": "Wiederherstellung fehlgeschlagen. Der vorherige Dateistand wurde wiederhergestellt.",
+    "failed": "Wiederherstellung fehlgeschlagen.",
+    "timeout": "WebUI noch nicht erreichbar. Bitte den Dienst prüfen und die Seite neu laden.",
+    "loading": "WebUI wird neu geladen …",
+    "version": "Die laufende Version {version} weicht vom Backup ab. Prüfe vor dem Einspielen die Kompatibilität.",
+    "verified": "SHA-256, Dateianzahl und Größe geprüft.",
+    "legacy": "Altarchiv ohne SHA-256. Inhalt vor dem Einspielen prüfen.",
+    "exact": "Exakt wiederherstellen",
+    "scope": "Löscht zusätzliche Dateien in /etc/caddyevolved und den Site-Konfigurationen. Bei gewählter Zertifikatswiederherstellung auch im Caddy-Speicher.",
+    "warning": "Der aktuelle Stand wird vor dem Einspielen gesichert. Bei einer fehlgeschlagenen Validierung versucht der Server, ihn wiederherzustellen. Danach kann eine erneute Anmeldung nötig sein."
+  },
   "common": {
     "save": "Speichern",
     "cancel": "Abbrechen",
@@ -44,7 +67,8 @@
         "tinyauth": "Tinyauth und diese Site brauchen dieselbe Hauptdomain."
       },
       "extra": "Eigene handle- oder route-Blöcke im Feld „Zusatz“ laufen am Login vorbei."
-    }
+    },
+    "passkey": "Mit Passkey anmelden"
   },
   "nav": {
     "label": "Hauptnavigation",
@@ -363,16 +387,20 @@
   },
   "twoFactor": {
     "title": "Zwei-Faktor-Anmeldung",
-    "help": "Die Anmeldung verlangt zusätzlich zum Passwort einen Code aus einer Authenticator-App (TOTP). API-Tokens sind davon nicht betroffen.",
+    "help": "Die Anmeldung verlangt zusätzlich zum Passwort einen Code aus einer Authenticator-App. Es geht jede App mit zeitbasierten Codes (TOTP): Authy, Google oder Microsoft Authenticator, Aegis, 2FAS, Bitwarden, Vaultwarden. API-Tokens sind davon nicht betroffen.",
     "setup": "Einrichten",
-    "enterSecret": "Diesen Schlüssel in der Authenticator-App als neues Konto eintragen (zeitbasiert, 6 Stellen), dann den angezeigten Code bestätigen:",
+    "enterSecret": "Ohne Kamera diesen Schlüssel als neues Konto eintragen (zeitbasiert, 6 Stellen):",
     "openApp": "Auf diesem Gerät in der Authenticator-App öffnen",
     "confirm": "Bestätigen und einschalten",
     "disable": "Ausschalten",
     "recoveryTitle": "Wiederherstellungs-Codes – jetzt sicher aufbewahren!",
     "recoveryHelp": "Jeder Code ersetzt einmal den Code aus der App. Sie werden nur dieses eine Mal angezeigt.",
     "recoverySaved": "Gespeichert, ausblenden",
-    "recoveryLeft": "{count, plural, one {Noch # Wiederherstellungs-Code} other {Noch # Wiederherstellungs-Codes}}"
+    "recoveryLeft": "{count, plural, one {Noch # Wiederherstellungs-Code} other {Noch # Wiederherstellungs-Codes}}",
+    "scan": "Diesen QR-Code mit der Authenticator-App scannen, dann den angezeigten Code bestätigen.",
+    "qr": "QR-Code für die Authenticator-App",
+    "replace": "App wechseln",
+    "replaceHelp": "Der Code kommt aus der bisherigen App oder ist ein Wiederherstellungs-Code. Zum Wechseln auf eine andere App oder ein anderes Handy zusätzlich das Passwort eingeben. Die alte App gilt, bis du den ersten Code der neuen bestätigst."
   },
   "webui": {
     "title": "WebUI-Zugang",
@@ -1780,7 +1808,13 @@
     "countryNotAllowedBlocked403": "Land nicht erlaubt / gesperrt → 403",
     "usersSetLoginPrompt": "Benutzer gesetzt → Login-Abfrage",
     "onlyThenTheRequestGoes": "Erst dann geht die Anfrage an die Site.",
-    "behindAnotherProxyEG": "Hinter einem weiteren Proxy (z. B. Cloudflare) sieht Caddy dessen IP. Dann im Caddyfile unter <0/> die <1/> setzen, sonst greifen IP-Regeln auf die falsche Adresse."
+    "behindAnotherProxyEG": "Hinter einem weiteren Proxy (z. B. Cloudflare) sieht Caddy dessen IP. Dann im Caddyfile unter <0/> die <1/> setzen, sonst greifen IP-Regeln auf die falsche Adresse.",
+    "loginPageAsks": "(Login-Seite mit Passwort und Code)",
+    "twoFactor": "Zweiter Faktor: Code aus einer Authenticator-App verlangen",
+    "twoFactorHelp": "Statt des Browser-Fensters (Basic Auth) erscheint eine Login-Seite. Bei der ersten Anmeldung scannt jeder Benutzer dort seinen QR-Code und bestätigt ihn mit einem Code. Die Anmeldung gilt 7 Tage. Apps und Programme, die Basic Auth senden, kommen dann nicht mehr durch.",
+    "withCode": "mit Code",
+    "resetApp": "App zurücksetzen",
+    "appReset": "App von {name} zurückgesetzt. Beim nächsten Login wird eine neue eingerichtet."
   },
   "agentPage": {
     "observe": "Beobachten",
@@ -1790,7 +1824,7 @@
     "safeStepsOnItsOwn": "Sicheres selbst",
     "itTakesReversibleNarrowSteps": "Umkehrbare, eng begrenzte Schritte (IP bis 24 h sperren, Listen neu laden) macht er selbst; alles andere wird Vorschlag.",
     "actOnItsOwn": "Selbst handeln",
-    "itAlsoMakesRealChanges": "Auch echte Änderungen (Site, WAF-Ausnahme, Preset) macht er selbst. Löschen, Stoppen, Schutz abschalten oder dauerhaft freigeben bleibt immer Vorschlag.",
+    "itAlsoMakesRealChanges": "Auch echte Änderungen an bestehenden Sites, enge WAF-Ausnahmen und Presets macht er selbst. Löschen, Stoppen, neue Sites oder Ziele, Schutz lockern oder abschalten und dauerhaft freigeben bleibt immer Vorschlag.",
     "reloadValidateFailed": "Reload/Validate fehlgeschlagen",
     "tlsCertificateExpires": "Zertifikat läuft ab",
     "blockListBrokenOutdated": "Sperrliste kaputt/veraltet",
@@ -1820,7 +1854,10 @@
     "atMostBansPerMinute": "höchstens Sperren pro Minute",
     "atMostNetworkBansPer": "höchstens Netz-Sperren je Angriff",
     "banAtMostOfThe": "höchstens % der Besucher sperren",
-    "shareOfTheAddressesOf": "Anteil an den Adressen der letzten Stunde",
+    "spikeFactor": "Warnung ab Vielfachem der mittleren Last",
+    "patternIps": "Warnung ab IPs pro abgewiesenem Pfad und Minute",
+    "perNetPerMin": "Warnung ab Anfragen pro Netz und Minute",
+    "shareOfTheAddressesOf": "Anteil der Adressen der letzten sieben Tage (seit Start)",
     "bansAlwaysExpireAndGo": "Sperren laufen immer ab und gehen durch die Never-Ban-Liste: LAN, die Server-Adresse und deine eigene öffentliche IP werden nie gesperrt, nur im Bericht gewarnt. Gegen große volumetrische DDoS-Angriffe hilft Caddy auf dem Heimserver nur begrenzt – die Leitung ist vorher voll. Dafür braucht es ein CDN (Cloudflare) oder einen vorgeschalteten vServer.",
     "theAgentNeedsAnAi": "Der Agent braucht eine KI-Einrichtung (Einstellungen → KI). Mit einem lokalen Modell (Ollama) entstehen keine laufenden Kosten. Die proaktive Abwehr unten arbeitet ohne KI.",
     "on": "an",
@@ -2540,6 +2577,51 @@
     "private": "privat"
   },
   "server": {
+    "archiveRecovery": {
+      "missingData": "Archiv enthält die angeforderten Daten nicht",
+      "restoreFrom": "Rücksicherung aus {a}",
+      "invalidDir": "ungültiges Sicherungsverzeichnis: {a}",
+      "notDir": "kein Sicherungsverzeichnis: {a}",
+      "unsupported": "nicht sicherbare Datei: {a}",
+      "tooLarge": "Archiv zu groß für die Wiederherstellung",
+      "invalidEntry": "ungültiger Archiveintrag: {a}",
+      "unknownPath": "unbekannter Archivpfad: {a}",
+      "trailer": "Archivende beschädigt",
+      "checksum": "Dateianzahl, Größe oder SHA-256-Prüfsumme stimmt nicht",
+      "certFlag": "Zertifikatsangabe fehlt",
+      "missingConfig": "Konfiguration fehlt",
+      "invalidSafety": "ungültige lokale Rücksicherung",
+      "exactRequired": "exakte Wiederherstellung benötigt eine neue Konfigurationssicherung",
+      "notDirectory": "kein Verzeichnis: {a}",
+      "cleanup": "ungültiges Ziel für Bereinigung",
+      "verify": "nur Archiv prüfen, nichts schreiben",
+      "exact": "zusätzliche verwaltete Dateien löschen",
+      "offline": "Dienste nach der Wiederherstellung nicht starten",
+      "version": "Warnung: Backup-Version {a} weicht von {b} ab.",
+      "legacy": "Altarchiv ohne SHA-256-Prüfsumme.",
+      "partial": "keine vollständige Konfigurationssicherung für --exact",
+      "noCerts": "Archiv ohne Zertifikatssicherung",
+      "verified": "Archivprüfung erfolgreich.",
+      "warning": "Achtung: Zusätzliche verwaltete Dateien werden gelöscht.",
+      "failed": "{a} – Rücksicherung fehlgeschlagen ({b}): {c}",
+      "reverted": "{a} – alter Stand ist zurück",
+      "validate": "Caddy-Validierung: {a}",
+      "manual": "Dienste bitte manuell starten und prüfen.",
+      "caddy": "Caddy-Start: {a} (Sicherung {b})",
+      "webui": "WebUI-Start: {a} (Sicherung {b})",
+      "login": "Dienste neu geladen, bitte neu anmelden.",
+      "usage": "caddyevolved restore [--verify] [--exact] [--offline] [--certs] [--passphrase-file F] [--yes] DATEI"
+    },
+    "safeguards": {
+      "newToken": "Token nach Zielwechsel neu eingeben",
+      "factor": "Faktor",
+      "pattern": "IPs pro Muster",
+      "net": "Anfragen pro Netz",
+      "conflict": "WebUI-Site hat eine andere Betriebsart oder Access List",
+      "queue": "Warteschlange voll: {a}",
+      "backup": "Externes Backup fehlgeschlagen",
+      "signals": "Auffaellige Anfragemuster"
+    },
     "accesslog": {
       "bittorrentClientsAndTrackerRequestsAnnounce": "BitTorrent-Clients und Tracker-Anfragen (/announce, /scrape, info_hash)",
       "crawlersOfAiCompaniesGptbotClaudebot": "Crawler von KI-Anbietern (GPTBot, ClaudeBot, CCBot, Bytespider, …)",
@@ -2609,7 +2691,7 @@
       "toolLimitOfThisRunReached": "Werkzeug-Limit dieses Laufs erreicht – nicht ausgeführt.",
       "notAllowedOnItsOwnOnly": "Nicht selbst erlaubt – nur als Vorschlag.",
       "blockedForTheAgent2": "Für den Agent gesperrt: {a}",
-      "rollingBackFailed": "– Zurückrollen fehlgeschlagen: {a}",
+      "rollingBackFailed": "– nicht zurückgerollt: {a}",
       "agentChangeRolledBack": "Agent-Änderung zurückgerollt: {a}",
       "rolledBack": "ZURÜCKGEROLLT: {a}",
       "caddyNoLongerAnswers": "Caddy antwortet nicht mehr",
@@ -3041,7 +3123,24 @@
       "accessListSwitchedOn": "Access List {a} aktiviert",
       "accessListSwitchedOff": "Access List {a} deaktiviert",
       "accessListDiscarded": "Access List {a} verworfen",
-      "accessListTakenOverFromThe": "Access List {a} aus der Testversion übernommen"
+      "accessListTakenOverFromThe": "Access List {a} aus der Testversion übernommen",
+      "agentChangeNotRolledBack": "Agent-Änderung nicht zurückgerollt: {a}",
+      "notRolledBack": "NICHT ZURÜCKGEROLLT: {a}",
+      "changeConcernsNoSiteOrOption": "die Änderung betrifft weder Sites noch globale Optionen",
+      "changedBySomeoneElseSince": "inzwischen von jemand anderem geändert",
+      "theAgentIsWorking": "Der Agent arbeitet gerade – erst nach diesem Lauf wieder",
+      "savedButNotYetInEffect": "Gespeichert, aber noch nicht wirksam: caddy hat die Konfiguration nicht übernommen. caddyEvolved versucht es jede Minute erneut.",
+      "openChangesCaughtUp": "Offene Änderungen nachgeholt",
+      "globalFileIsDamaged": "{a} ist beschädigt – Datei reparieren, löschen oder ein Backup einspielen: {b}",
+      "changeOfTheLoginRefused": "Änderung an der Anmeldung abgelehnt",
+      "passkeySetUp": "Passkey eingerichtet: {a}",
+      "passkeyNotFound": "Passkey nicht gefunden",
+      "passkeyRemoved": "Passkey entfernt",
+      "siteLoginsUnreadable": "Site-Anmeldungen nicht lesbar, jede Site mit Code-Abfrage bleibt gesperrt",
+      "siteLoginAt": "Anmeldung an {a}: {b}",
+      "siteLoginFailed": "Anmeldung an {a} fehlgeschlagen",
+      "noAppForThisUser": "Für diesen Benutzer ist keine App eingerichtet",
+      "appOfUserReset": "Authenticator-App von {a} zurückgesetzt"
     },
     "auth": {
       "passwordTooWeakAtLeast12": "Passwort zu schwach (mindestens 12 Zeichen)",
@@ -3056,7 +3155,14 @@
       "tokenNotFound": "Token nicht gefunden",
       "codeFromTheAuthenticatorAppIs": "Code aus der Authenticator-App fehlt",
       "noSetupStarted": "keine Einrichtung begonnen",
-      "wrongCode": "Code falsch"
+      "wrongCode": "Code falsch",
+      "passkeysNeedAHostName": "Passkeys brauchen einen Hostnamen: Browser erlauben sie nicht auf einer IP-Adresse",
+      "noPasskeyForThisAddress": "Für diese Adresse ist kein Passkey eingerichtet",
+      "passkeyNotAccepted": "Passkey nicht angenommen",
+      "atMostPasskeys": "Höchstens {a} Passkeys",
+      "requestExpired": "{a}: Anfrage abgelaufen, bitte noch einmal versuchen",
+      "alreadySetUp": "{a}: schon eingerichtet",
+      "counterRunsBackwards": "{a}: der Zähler des Geräts läuft rückwärts, der Schlüssel wurde möglicherweise kopiert"
     },
     "autoban": {
       "notFoundLast": "{a}× nicht gefunden, zuletzt {b}",
@@ -3371,7 +3477,7 @@
       "suggestion": "{a} – Vorschlag: {b}",
       "newUiPasswordOnceOnlyCannot": "Neues UI-Passwort (einmalig, nicht wiederholbar):",
       "allSessionsAreSignedOutThe": "Alle Sitzungen sind abgemeldet – die WebUI braucht einen neuen Login.",
-      "theServiceIsStillRunningSystemctl": "Der Dienst läuft noch: systemctl restart caddyevolved (ohne systemd: `caddyevolved serve` neu starten), sonst gilt das alte Passwort.",
+      "theServiceIsStillRunningSystemctl": "Der Dienst läuft noch: systemctl restart caddyevolved (ohne systemd: `caddyevolved serve` neu starten), sonst gilt die alte Anmeldung.",
       "inputIsVisible": "{a} (Eingabe ist sichtbar):",
       "theTwoInputsDiffer": "die beiden Eingaben unterscheiden sich",
       "bindAddressDefaultFromStateJson": "Bind-Adresse (Standard: aus state.json, sonst 0.0.0.0)",
@@ -3567,7 +3673,9 @@
       "caddyVersion": "Caddy-Version",
       "rootLiveSystem": "Root {a} (Live-System)",
       "stopCaddy": "caddy anhalten",
-      "virtualization": "{a} · {b} · Virtualisierung {c}"
+      "virtualization": "{a} · {b} · Virtualisierung {c}",
+      "turnOffSecondFactor": "zweiten Faktor ausschalten und alle Passkeys entfernen (Handy verloren)",
+      "twoFactorOffPasskeysRemoved": "Zwei-Faktor-Anmeldung ausgeschaltet, alle Passkeys entfernt."
     },
     "cloudflare": {
       "createdByCaddyevolved": "angelegt von caddyEvolved",
@@ -4186,7 +4294,8 @@
       "localFileInclusionSystemFiles": "Local File Inclusion (../, Systemdateien)",
       "botProtectionRedirectTargetLikeHttps": "Bot-Abwehr: Weiterleitungsziel wie https://example.com",
       "wafParanoiaLevel1To4": "WAF: Paranoia-Level 1 bis 4",
-      "siteAlreadyExists": "Site {a} existiert bereits"
+      "siteAlreadyExists": "Site {a} existiert bereits",
+      "twoFactorNeedsUser": "Zweiter Faktor braucht mindestens einen Benutzer"
     },
     "supervisor": {
       "caddyHadStoppedTheRestartFailed": "caddy lief nicht mehr, Neustart fehlgeschlagen: {a}",
@@ -4253,6 +4362,43 @@
       "webuiCaddyevolvedUiDistNotReadable": "webui: CADDYEVOLVED_UI_DIST={a} nicht lesbar, nutze eingebettete Assets",
       "webuiEmbeddedAssetsAreMissing": "webui: embeddede Assets fehlen: {a}",
       "theWebuiIsNotEmbeddedRun": "WebUI ist nicht eingebettet – `npm run build` im Ordner ui/ und dann erneut bauen"
+    },
+    "sitelogin": {
+      "wrongLogin": "Name oder Passwort falsch",
+      "wrongCode": "Code falsch",
+      "locked": "zu viele Fehlversuche – bitte später erneut versuchen",
+      "expired": "Anmeldung abgelaufen"
     }
+  },
+  "passkeys": {
+    "title": "Passkeys",
+    "help": "Anmelden ohne Passwort und Code: mit Bitwarden oder Vaultwarden, mit dem Fingerabdruck des Geräts oder einem Sicherheitsschlüssel. Das Passwort funktioniert weiterhin.",
+    "needsHost": "Browser erlauben Passkeys nicht auf einer IP-Adresse. Die WebUI unter „WebUI-Zugang“ mit einem Hostnamen veröffentlichen und dort öffnen.",
+    "needsCert": "Dieser Browser bietet hier keine Passkeys an. Nötig ist ein gültiges Zertifikat für diese Adresse, ein selbstsigniertes reicht nicht.",
+    "name": "Name",
+    "bound": "Gilt nur für {host}. Für eine andere Adresse einen eigenen Passkey anlegen.",
+    "add": "Passkey anlegen",
+    "used": "zuletzt benutzt {time}",
+    "created": "angelegt {time}"
+  },
+  "siteLoginPage": {
+    "title": "Anmelden",
+    "user": "Name",
+    "password": "Passwort",
+    "next": "Weiter",
+    "codeTitle": "Code eingeben",
+    "codeText": "Den aktuellen Code aus deiner Authenticator-App eingeben.",
+    "setupTitle": "Authenticator-App einrichten",
+    "setupText": "Diesen QR-Code mit einer App wie Authy, Google Authenticator oder Bitwarden scannen und den angezeigten Code eingeben.",
+    "qr": "QR-Code für die Authenticator-App",
+    "secret": "Ohne Kamera diesen Schlüssel eintragen:",
+    "code": "Code (6 Stellen)",
+    "login": "Anmelden",
+    "logout": "Abmelden",
+    "loggedIn": "Angemeldet als {name}.",
+    "wrong": "Name oder Passwort falsch.",
+    "wrongCode": "Der Code ist falsch oder schon benutzt. Bitte den nächsten Code eingeben.",
+    "locked": "Zu viele Fehlversuche. Bitte später erneut versuchen.",
+    "expired": "Die Anmeldung ist abgelaufen. Bitte neu anmelden."
   }
 }

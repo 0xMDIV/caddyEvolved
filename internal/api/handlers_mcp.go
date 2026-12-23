@@ -284,6 +284,7 @@ const (
 
 // riskOf is the tool's class for these arguments: explicit, else read for
 // read-only tools, never-autonomous for destructive ones, write otherwise.
+// For the agent agentRisk looks at the arguments as well.
 func riskOf(t mcpTool, args map[string]any) string {
 	if t.RiskFor != nil {
 		if r := t.RiskFor(args); r != "" {
@@ -443,7 +444,7 @@ var mcpTools = []mcpTool{
 		Request: func(a map[string]any) (string, string, any, error) {
 			return http.MethodPost, "/api/sites/preview", a, nil
 		}},
-	{Name: "create_site", Description: "Create a site. caddy validates and reloads; on rejection nothing changes and the error is returned.",
+	{Name: "create_site", Risk: RiskNever, Description: "Create a site. caddy validates and reloads; on rejection nothing changes and the error is returned.",
 		Schema: siteSchema,
 		Request: func(a map[string]any) (string, string, any, error) {
 			if _, ok := a["enabled"]; !ok {
@@ -475,7 +476,7 @@ var mcpTools = []mcpTool{
 			id, err := needID(a)
 			return http.MethodDelete, "/api/sites/" + id + "/staging", nil, err
 		}},
-	{Name: "set_site_enabled", Description: "Switch a site on or off.",
+	{Name: "set_site_enabled", Risk: RiskNever, Description: "Switch a site on or off.",
 		Schema: obj(map[string]any{"id": str("site id"), "enabled": boolean("")}, "id", "enabled"),
 		Request: func(a map[string]any) (string, string, any, error) {
 			id, err := needID(a)
@@ -544,12 +545,7 @@ var mcpTools = []mcpTool{
 		}},
 	{Name: "restore_version", Description: "Put a site (id) or, without id, the global options back to a saved version from get_history. Ask the user first.",
 		Schema: obj(map[string]any{"id": str("site id; empty = global options"), "version": str("version id")}, "version"),
-		RiskFor: func(a map[string]any) string {
-			if argString(a, "id") == "" {
-				return RiskNever // includes the firewall and trusted proxies
-			}
-			return RiskWrite
-		},
+		Risk:   RiskNever, // an old version may have less protection
 		Request: func(a map[string]any) (string, string, any, error) {
 			return http.MethodPost, historyPath(a) + "/" + url.PathEscape(argString(a, "version")) + "/restore", nil, nil
 		}},
@@ -560,7 +556,7 @@ var mcpTools = []mcpTool{
 		Request: func(a map[string]any) (string, string, any, error) {
 			return http.MethodPost, "/api/access-lists", a, nil
 		}},
-	{Name: "update_access_list", Description: "Replace an access list (users without password keep theirs).",
+	{Name: "update_access_list", Risk: RiskNever, Description: "Replace an access list (users without password keep theirs).",
 		Schema: func() map[string]any {
 			s := obj(nil, "id", "name")
 			props := map[string]any{"id": str("access list id")}
@@ -749,7 +745,7 @@ var mcpTools = []mcpTool{
 			id, err := needID(a)
 			return http.MethodPost, "/api/presets/" + id + "/apply", map[string]any{"sites": a["sites"]}, err
 		}},
-	{Name: "undo_preset", Description: "Undo a preset application (id from apply_preset or GET /api/presets/applied). Refuses when the settings were edited since, unless force is true.",
+	{Name: "undo_preset", Risk: RiskNever, Description: "Undo a preset application (id from apply_preset or GET /api/presets/applied). Refuses when the settings were edited since, unless force is true.",
 		Schema: obj(map[string]any{"id": str("application id"), "force": boolean("restore even if edited since")}, "id"),
 		Request: func(a map[string]any) (string, string, any, error) {
 			id, err := needID(a)
@@ -766,7 +762,7 @@ var mcpTools = []mcpTool{
 		}},
 	{Name: "firewall_ip", Description: "Block or allow one IP or CIDR on every site, or lift a block or auto-ban.",
 		RiskFor: func(a map[string]any) string {
-			if argString(a, "action") == "allow" {
+			if x := argString(a, "action"); x == "allow" || x == "unblock" {
 				return RiskNever // a permanent release
 			}
 			return RiskWrite

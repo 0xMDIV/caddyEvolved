@@ -126,3 +126,16 @@ func TestTokenIPLimit(t *testing.T) {
 		t.Errorf("zuletzt benutzt von: %q", l[0].LastIP)
 	}
 }
+
+func TestAgentRequiresBrowser(t *testing.T) {
+	s, _, _ := aiServer(t)
+	token, _, err := s.Auth.CreateToken(auth.TokenSpec{Name: "system", Scope: auth.ScopeWrite})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for path, method := range map[string]string{"/api/agent": "PUT", "/api/agent/stop": "POST", "/api/agent/run": "POST"} {
+		if code, _ := tokenCall(s, token, method, path, "127.0.0.1:1234", "", "{}"); code != 403 {
+			t.Errorf("%s: %d", path, code)
+		}
+	}
+}

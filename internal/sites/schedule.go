@@ -88,7 +88,10 @@ func (c *Schedule) Open(t time.Time) bool {
 	if c == nil {
 		return true
 	}
-	t = t.In(c.location())
+	return c.openLocal(t.In(c.location()))
+}
+
+func (c *Schedule) openLocal(t time.Time) bool {
 	clock := t.Format("15:04")
 	day := (int(t.Weekday())+6)%7 + 1
 	before := (day+5)%7 + 1
@@ -108,10 +111,14 @@ func (c *Schedule) Open(t time.Time) bool {
 
 // NextOpen is the next opening after t, zero when there is none.
 func (c *Schedule) NextOpen(t time.Time) time.Time {
-	t = t.Truncate(time.Minute)
+	if c == nil {
+		return t.Truncate(time.Minute).Add(time.Minute)
+	}
+	loc := c.location()
+	t = t.In(loc).Truncate(time.Minute)
 	for i := 1; i <= 8*24*60; i++ {
-		if n := t.Add(time.Duration(i) * time.Minute); c.Open(n) {
-			return n.In(c.location())
+		if n := t.Add(time.Duration(i) * time.Minute); c.openLocal(n) {
+			return n
 		}
 	}
 	return time.Time{}

@@ -112,6 +112,7 @@ export default function AccessLists() {
                             {u.username}
                           </Badge>
                         ))}
+                        {a.twoFactor && <Badge kind="ok">{tr("accesslistsPage.withCode")}</Badge>}
                         {(a.users ?? []).length === 0 && <span className="muted small">–</span>}
                       </div>
                     </td>
@@ -158,6 +159,7 @@ interface UserRow {
   username: string;
   password: string;
   hasPassword: boolean;
+  enrolled: boolean;
 }
 
 function ACLEditor({ initial, geoAvailable, onDone }: { initial: AccessList | null; geoAvailable: boolean; onDone: (saved: boolean) => void }) {
@@ -168,7 +170,8 @@ function ACLEditor({ initial, geoAvailable, onDone }: { initial: AccessList | nu
   const [allowCountries, setAllowCountries] = useState((initial?.allowCountries ?? []).join(" "));
   const [denyCountries, setDenyCountries] = useState((initial?.denyCountries ?? []).join(" "));
   const [geoDb, setGeoDb] = useState(initial?.geoDb ?? "");
-  const [users, setUsers] = useState<UserRow[]>((initial?.users ?? []).map((u) => ({ username: u.username, password: "", hasPassword: u.hasPassword })));
+  const [users, setUsers] = useState<UserRow[]>((initial?.users ?? []).map((u) => ({ username: u.username, password: "", hasPassword: u.hasPassword, enrolled: u.enrolled })));
+  const [twoFactor, setTwoFactor] = useState(initial?.twoFactor ?? false);
   const [err, setErr] = useState<unknown>(null);
   const [saving, setSaving] = useState(false);
   const toast = useToast();
@@ -185,6 +188,17 @@ function ACLEditor({ initial, geoAvailable, onDone }: { initial: AccessList | nu
     setUsers((v) => v.map((u, j) => (j === i ? { ...u, ...patch } : u)));
   }
 
+  async function resetApp(u: UserRow) {
+    setErr(null);
+    try {
+      await api.post(`/api/access-lists/${encodeURIComponent(initial!.id)}/users/${encodeURIComponent(u.username)}/reset-2fa`);
+      setUsers((v) => v.map((x) => (x.username === u.username ? { ...x, enrolled: false } : x)));
+      toast("ok", tr("accesslistsPage.appReset", { name: u.username }));
+    } catch (e) {
+      setErr(e);
+    }
+  }
+
   async function save() {
     setSaving(true);
     setErr(null);
@@ -198,6 +212,7 @@ function ACLEditor({ initial, geoAvailable, onDone }: { initial: AccessList | nu
       denyCountries: dc,
       geoDb: ac.length + dc.length > 0 ? geoDb.trim() : "",
       users: users.filter((u) => u.username.trim()).map((u) => ({ username: u.username.trim(), password: u.password })),
+      twoFactor: twoFactor && users.some((u) => u.username.trim()),
     };
     try {
       const r = isNew
@@ -277,7 +292,7 @@ function ACLEditor({ initial, geoAvailable, onDone }: { initial: AccessList | nu
 
           <div className="feature">
             <div className="feature-head">
-              {tr("accesslistsPage.users")}{" "}<span className="hint">{tr("accesslistsPage.basicAuthTheBrowserAsks")}</span>
+              {tr("accesslistsPage.users")}{" "}<span className="hint">{tr(twoFactor ? "accesslistsPage.loginPageAsks" : "accesslistsPage.basicAuthTheBrowserAsks")}</span>
             </div>
             {users.length === 0 && <div className="small muted">{tr("accesslistsPage.noUsersOnlyTheIp")}</div>}
             {users.map((u, i) => (
@@ -291,16 +306,30 @@ function ACLEditor({ initial, geoAvailable, onDone }: { initial: AccessList | nu
                   onChange={(e) => setUser(i, { password: e.target.value })}
                 />
                 {u.hasPassword && !u.password && <Badge kind="ok">{tr("accesslistsPage.passwordSet")}</Badge>}
+                {u.enrolled && (
+                  <ConfirmButton className="btn sm" onConfirm={() => resetApp(u)}>
+                    {tr("accesslistsPage.resetApp")}
+                  </ConfirmButton>
+                )}
                 <button className="btn sm" onClick={() => setUsers((v) => v.filter((_, j) => j !== i))}>
                   {tr("ui.remove")}
                 </button>
               </div>
             ))}
             <div>
-              <button className="btn sm" onClick={() => setUsers((v) => [...v, { username: "", password: "", hasPassword: false }])}>
+              <button className="btn sm" onClick={() => setUsers((v) => [...v, { username: "", password: "", hasPassword: false, enrolled: false }])}>
                 {tr("accesslistsPage.user")}
               </button>
             </div>
+            {users.length > 0 && (
+              <label className="check">
+                <input type="checkbox" checked={twoFactor} onChange={(e) => setTwoFactor(e.target.checked)} />
+                <span>
+                  {tr("accesslistsPage.twoFactor")}
+                  <span className="small muted" style={{ display: "block" }}>{tr("accesslistsPage.twoFactorHelp")}</span>
+                </span>
+              </label>
+            )}
           </div>
           <ErrorBox error={err} />
         </div>

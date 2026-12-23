@@ -292,10 +292,15 @@ func (s *Server) saveApplied(list []appliedPreset) error {
 // commitPresetConfig stores the global options (if changed) and replaces the
 // given sites in one transaction; a failure restores the global options.
 func (s *Server) commitPresetConfig(ctx context.Context, g *sites.Global, replace map[string]sites.Site, summary string) (bool, error) {
-	prev, prevErr := os.ReadFile(s.globalFile())
+	s.globalWrite.Lock()
+	defer s.globalWrite.Unlock()
+	if _, err := s.globalState(); err != nil {
+		return false, err
+	}
+	prev, _ := os.ReadFile(s.globalFile())
 	if g != nil {
 		data, _ := json.MarshalIndent(g, "", "  ")
-		if err := os.WriteFile(s.globalFile(), data, 0o644); err != nil {
+		if err := s.writeGlobal(data); err != nil {
 			return false, err
 		}
 	}
@@ -313,11 +318,7 @@ func (s *Server) commitPresetConfig(ctx context.Context, g *sites.Global, replac
 	}, s.siteCommit(&reloaded))
 	if err != nil {
 		if g != nil {
-			if prevErr == nil {
-				_ = os.WriteFile(s.globalFile(), prev, 0o644)
-			} else {
-				_ = os.Remove(s.globalFile())
-			}
+			_ = s.writeGlobal(prev)
 			s.Sites.SetOptions(s.siteOptions())
 		}
 		return false, err

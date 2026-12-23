@@ -13,6 +13,7 @@ import (
 	"caddyevolved/internal/accesslog"
 	"caddyevolved/internal/autoban"
 	"caddyevolved/internal/events"
+	"caddyevolved/internal/ipspec"
 )
 
 // Proactive defence (F7): a rule-based detector in the daemon notices
@@ -22,6 +23,9 @@ import (
 
 // defenseConfig are the detector's thresholds.
 type defenseConfig struct {
+	SpikeFactor  int `json:"spikeFactor"`
+	PatternIPs   int `json:"patternIps"`
+	PerNetPerMin int `json:"perNetPerMin"`
 	// PerIPPerMin: requests of one address per minute.
 	PerIPPerMin int `json:"perIpPerMin"`
 	// DeniedPerIPPerMin: 401/403/404/429 of one address per minute (brute
@@ -35,7 +39,7 @@ type defenseConfig struct {
 	MaxBansPerMin int `json:"maxBansPerMin"`
 	MaxNetBans    int `json:"maxNetBans"`
 	// MaxSharePct: never ban more than this share of the addresses seen in
-	// the last hour (from 50 addresses on).
+	// the last seven days (from 50 addresses on).
 	MaxSharePct int `json:"maxSharePct"`
 }
 
@@ -45,6 +49,9 @@ func (d *defenseConfig) defaults() {
 			*v = x
 		}
 	}
+	def(&d.SpikeFactor, 10)
+	def(&d.PatternIPs, 25)
+	def(&d.PerNetPerMin, 6000)
 	def(&d.PerIPPerMin, 600)
 	def(&d.DeniedPerIPPerMin, 60)
 	def(&d.NetIPs, 8)
@@ -61,6 +68,9 @@ func (d defenseConfig) validate() []string {
 			p = append(p, fmt.Sprintf("Abwehr %s: %d bis %d", name, lo, hi))
 		}
 	}
+	in(d.SpikeFactor, 2, 100, "Faktor")
+	in(d.PatternIPs, 3, 1000, "IPs pro Muster")
+	in(d.PerNetPerMin, 100, 10000000, "Anfragen pro Netz")
 	in(d.PerIPPerMin, 30, 100000, "Anfragen pro IP und Minute")
 	in(d.DeniedPerIPPerMin, 5, 10000, "Abweisungen pro IP und Minute")
 	in(d.NetIPs, 2, 256, "gesperrte IPs pro Netz")
@@ -88,6 +98,7 @@ type attackIncident struct {
 }
 
 type attackDetector struct {
+	signals  trafficSignals
 	mu       sync.Mutex
 	on       bool
 	cfg      defenseConfig
@@ -118,7 +129,7 @@ func (s *Server) defenseObserve(e accesslog.Entry) {
 		return
 	}
 	d.init()
-	if len(d.seen) < 50000 {
+	if t, known := d.seen[e.IP]; (known || len(d.seen) < 50000) && e.TS.After(t) {
 		d.seen[e.IP] = e.TS
 	}
 	if m := e.TS.Unix() / 60; m != d.minute {
@@ -127,6 +138,7 @@ func (s *Server) defenseObserve(e accesslog.Entry) {
 		}
 		d.minute, d.perIP = m, map[string]*ipCount{}
 	}
+	d.signals.observe(e, d.cfg)
 	c := d.perIP[e.IP]
 	if c == nil {
 		if len(d.perIP) > 100000 {
@@ -189,16 +201,48 @@ func (s *Server) defenseTick(ctx context.Context, now time.Time) {
 		}
 	}
 	for ip, t := range d.seen {
-		if now.Sub(t) > time.Hour {
+		if now.Sub(t) > 7*24*time.Hour {
 			delete(d.seen, ip)
 		}
 	}
 	visitors := len(d.seen)
+	signals := d.signals.take()
+	if !d.on {
+		pending = nil
+		signals = nil
+		d.signals = trafficSignals{}
+		d.perIP = map[string]*ipCount{}
+	}
 	d.mu.Unlock()
+	if len(signals) > 0 {
+		detail := strings.Join(signals, "; ")
+		s.Events.Record(events.Event{Kind: events.KindBackground, Step: "defense", Summary: "Auffaellige Anfragemuster", Meta: map[string]any{"detail": detail}})
+		if s.alarm != nil {
+			s.alarm(AlarmSpike, "defense", false, "Auffaellige Anfragemuster", detail)
+		}
+		if cfg.Enabled && !cfg.Stopped && s.agentDue("defense", 30*time.Minute, now) {
+			s.queueAgentRun("defense", detail)
+		}
+	}
 
+	var active []netip.Prefix
+	if len(pending) > 0 {
+		active = ipspec.Prefixes(s.Bans.Active(), ipspec.Env{})
+	}
 	var banned []string
 	started := false
 	for _, ip := range pending {
+		if ipspec.Contains(active, ip) {
+			// Still knocking although banned: the attack goes on, but this
+			// is neither another address nor another ban.
+			d.mu.Lock()
+			if d.incident != nil {
+				d.incident.Last = now
+			}
+			d.mu.Unlock()
+			continue
+		}
+		key0 := s.Bans.BanKey(ip)
 		c := counts[ip]
 		d.mu.Lock()
 		if d.incident == nil {
@@ -215,7 +259,6 @@ func (s *Server) defenseTick(ctx context.Context, now time.Time) {
 		}
 		limited := d.bansMin >= d.cfg.MaxBansPerMin
 		share := visitors >= 50 && (len(inc.Banned)+1)*100 > visitors*d.cfg.MaxSharePct
-		key0 := ip
 		dur := time.Duration(d.cfg.BanMinutes) * time.Minute << min(d.times[key0], 5)
 		d.mu.Unlock()
 		if why, protected := s.NeverBan.Check(ip); protected {
@@ -243,17 +286,21 @@ func (s *Server) defenseTick(ctx context.Context, now time.Time) {
 		}
 		banned = append(banned, key)
 		d.mu.Lock()
-		d.times[key]++
+		d.times[key] = min(d.times[key]+1, 5)
 		d.bansMin++
-		inc.Banned = append(inc.Banned, key)
 		net := netOf(ip)
-		d.perNet[net]++
-		netDue := net != "" && d.perNet[net] == d.cfg.NetIPs && d.netBans < d.cfg.MaxNetBans
+		fresh := !slices.Contains(inc.Banned, key)
+		if fresh {
+			inc.Banned = append(inc.Banned, key)
+			d.perNet[net]++
+		}
+		netDue := d.bansMin < d.cfg.MaxBansPerMin && fresh && net != "" && d.perNet[net] == d.cfg.NetIPs && d.netBans < d.cfg.MaxNetBans
 		d.mu.Unlock()
 		if netDue {
 			if nk, err := s.Bans.BanFor(net, "attack", fmt.Sprintf("Angriffserkennung: %d Adressen aus %s", cfg.Defense.NetIPs, net), dur); err == nil {
 				d.mu.Lock()
 				d.netBans++
+				d.bansMin++
 				inc.Nets = append(inc.Nets, nk)
 				d.mu.Unlock()
 				banned = append(banned, nk)
@@ -265,7 +312,7 @@ func (s *Server) defenseTick(ctx context.Context, now time.Time) {
 	if len(banned) > 0 {
 		s.Bans.TakeChanges()
 		rctx, cancel := context.WithTimeout(ctx, time.Minute)
-		s.resyncSites(rctx, "Angriffserkennung: "+strings.Join(banned[:min(len(banned), 5)], ", ")+" gesperrt")
+		_ = s.resyncSites(rctx, "Angriffserkennung: "+strings.Join(banned[:min(len(banned), 5)], ", ")+" gesperrt")
 		cancel()
 	}
 	d.mu.Lock()
@@ -293,7 +340,7 @@ func (s *Server) defenseTick(ctx context.Context, now time.Time) {
 			s.alarm(AlarmAttack, "attack", false, summary, text)
 		}
 		if cfg.Enabled && !cfg.Stopped && s.agentDue("defense", 30*time.Minute, now) {
-			_, _ = s.startAgentRun("defense", clipRunes(text, 2000))
+			s.queueAgentRun("defense", clipRunes(text, 2000))
 		}
 	}
 	if ended != nil {

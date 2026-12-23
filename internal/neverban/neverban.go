@@ -103,9 +103,20 @@ func (g *Guard) Refresh(ctx context.Context, withHome bool) {
 		home = g.det.Home(ctx)
 	}
 	g.mu.Lock()
-	if !withHome || len(home) == 0 {
-		home = g.env.Home // a failed lookup keeps the last address
+	// A failed lookup keeps the last address, IPv4 and IPv6 each for itself:
+	// the /64 comes from the interface even when asking for the IPv4 failed.
+	for _, v4 := range []bool{true, false} {
+		family := func(p netip.Prefix) bool { return p.Addr().Is4() == v4 }
+		if slices.ContainsFunc(home, family) {
+			continue
+		}
+		for _, p := range g.env.Home {
+			if family(p) {
+				home = append(home, p)
+			}
+		}
 	}
+	slices.SortFunc(home, netip.Prefix.Compare) // the order is no change
 	before := stable(g.env)
 	g.env = ipspec.Env{Server: server, LAN: lan, Home: home, SSH: ssh}
 	g.gateway = gw
