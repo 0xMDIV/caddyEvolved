@@ -118,11 +118,11 @@ export function ObservabilityCard() {
             <div className="form-grid">
               <label className="field">
                 {tr("observability.lokiAddress")}
-                <input className="mono" value={loki.url} placeholder="http://192.168.10.5:3100" onChange={(e) => setLoki({ ...loki, url: e.target.value })} />
+                <input className="mono" value={loki.url} placeholder="http://192.168.10.5:3100" onChange={(e) => setLoki({ ...loki, tokenSet: false, token: "", url: e.target.value })} />
               </label>
               <label className="field">
                 {tr("observability.userOptionalEGGrafana")}
-                <input value={loki.user ?? ""} onChange={(e) => setLoki({ ...loki, user: e.target.value })} />
+                <input value={loki.user ?? ""} onChange={(e) => setLoki({ ...loki, tokenSet: false, token: "", user: e.target.value })} />
               </label>
               <label className="field">
                 {tr("observability.tokenPasswordOptional")}
@@ -130,7 +130,7 @@ export function ObservabilityCard() {
               </label>
               <label className="field">
                 {tr("observability.tenantXScopeOrgidOptional")}
-                <input value={loki.tenant ?? ""} onChange={(e) => setLoki({ ...loki, tenant: e.target.value })} />
+                <input value={loki.tenant ?? ""} onChange={(e) => setLoki({ ...loki, tokenSet: false, token: "", tenant: e.target.value })} />
               </label>
             </div>
           )}

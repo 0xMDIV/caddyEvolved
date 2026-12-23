@@ -255,7 +255,7 @@ func TestAgentRollback(t *testing.T) {
 // F2: the agent cannot change its own settings, even by calling the API.
 func TestAgentCannotChangeItself(t *testing.T) {
 	s, _ := agentServer(t, agentConfig{Level: AgentActFull})
-	for _, p := range []string{"/api/agent", "/api/agent/stop", "/api/ai/config"} {
+	for _, p := range []string{"/api/agent", "/api/agent/stop", "/api/ai/config", "/api/update/caddy", "/api/backups/offsite"} {
 		if agentPathAllowed(p) {
 			t.Errorf("%s erlaubt", p)
 		}

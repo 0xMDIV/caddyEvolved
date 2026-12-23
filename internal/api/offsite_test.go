@@ -120,7 +120,7 @@ func TestOffsiteBackup(t *testing.T) {
 			t.Fatal(id, c, b)
 		}
 		data, _ := fresh.backupStore().Read(list.Files[0].Name)
-		changes, err := backup.Changes(fresh.Paths, data, "korrekt pferd batterie")
+		_, _, changes, err := backup.Preview(fresh.Paths, data, "korrekt pferd batterie")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -132,13 +132,13 @@ func TestOffsiteBackup(t *testing.T) {
 			return changes[i].Kind
 		}
 		if id == "s3" {
-			if kind("caddy-etc/sites/a.caddy") != "added" || kind("caddy-etc/sites/alt.caddy") != "removed" || kind("caddyevolved-etc/sites.json") != "changed" {
+			if kind(filepath.Join(fresh.Paths.SitesDir, "a.caddy")) != "added" || kind(filepath.Join(fresh.Paths.SitesDir, "alt.caddy")) != "removed" || kind(fresh.Paths.SitesFile) != "changed" {
 				t.Errorf("%+v", changes)
 			}
 			if _, err := backup.Restore(fresh.Paths, data, "korrekt pferd batterie", backup.RestoreOptions{}); err != nil {
 				t.Fatal(err)
 			}
-		} else if kind("caddy-etc/sites/a.caddy") != "" {
+		} else if kind(filepath.Join(fresh.Paths.SitesDir, "a.caddy")) != "" {
 			t.Errorf("nach der Wiederherstellung noch anders: %+v", changes)
 		}
 	}

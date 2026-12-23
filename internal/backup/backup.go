@@ -58,6 +58,8 @@ type Manifest struct {
 	Reason    string    `json:"reason,omitempty"`
 	// Digest identifies the content: same files, same digest.
 	Digest string `json:"digest,omitempty"`
+	// Complete marks snapshots covering both managed configuration trees.
+	Complete bool `json:"complete,omitempty"`
 }
 
 // Options select what goes into an archive.
@@ -80,8 +82,18 @@ func Create(paths config.Paths, w io.Writer, o Options) (Manifest, error) {
 	gz := gzip.NewWriter(&payload)
 	tw := tar.NewWriter(gz)
 	sum := sha256.New()
+	var hasConfig, hasCaddyfile bool
 
 	add := func(prefix, root string, skip func(rel string) bool) error {
+		// Docker mounts the configuration trees via symlinks into /data.
+		if resolved, err := filepath.EvalSymlinks(root); err == nil {
+			if resolved == "/" {
+				return fmt.Errorf("ungültiges Sicherungsverzeichnis: %s", root)
+			}
+			root = resolved
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
 		return filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 			if err != nil {
 				if errors.Is(err, fs.ErrNotExist) && p == root {
@@ -92,6 +104,9 @@ func Create(paths config.Paths, w io.Writer, o Options) (Manifest, error) {
 			rel, _ := filepath.Rel(root, p)
 			rel = filepath.ToSlash(rel)
 			if rel == "." {
+				if !d.IsDir() {
+					return fmt.Errorf("kein Sicherungsverzeichnis: %s", p)
+				}
 				return nil
 			}
 			if skip != nil && skip(rel) {
@@ -101,6 +116,9 @@ func Create(paths config.Paths, w io.Writer, o Options) (Manifest, error) {
 				return nil
 			}
 			if !d.Type().IsRegular() {
+				if !d.IsDir() {
+					return fmt.Errorf("nicht sicherbare Datei: %s", p)
+				}
 				return nil
 			}
 			info, err := d.Info()
@@ -120,11 +138,15 @@ func Create(paths config.Paths, w io.Writer, o Options) (Manifest, error) {
 			}
 			fmt.Fprintf(sum, "%s %d\n", hdr.Name, len(data))
 			sum.Write(data)
-			m.Files++
-			m.Bytes += int64(len(data))
-			if prefix == prefixEtc && (rel == "env" || rel == "auth.json" || rel == "ai.json" || rel == "site-logins.json" || rel == "cloudflare.json") {
+			if prefix == prefixEtc {
+				hasConfig = true
 				m.Secrets = true
 			}
+			if prefix == prefixCaddyEtc && rel == "Caddyfile" {
+				hasCaddyfile = true
+			}
+			m.Files++
+			m.Bytes += int64(len(data))
 			return nil
 		})
 	}
@@ -148,9 +170,14 @@ func Create(paths config.Paths, w io.Writer, o Options) (Manifest, error) {
 		}
 	}
 	m.Sites = countSites(paths.SitesFile)
+	m.Complete = hasConfig && hasCaddyfile
+	m.Secrets = m.Secrets || o.Certs
 	m.Digest = hex.EncodeToString(sum.Sum(nil))
 
 	mdata, _ := json.MarshalIndent(m, "", "  ")
+	if m.Bytes+int64(len(mdata)) > 512<<20 {
+		return m, errors.New("Archiv zu groß für die Wiederherstellung")
+	}
 	if err := tw.WriteHeader(&tar.Header{Name: manifestName, Mode: 0o600, Size: int64(len(mdata)), ModTime: m.CreatedAt, Typeflag: tar.TypeReg}); err != nil {
 		return m, err
 	}
@@ -222,6 +249,9 @@ func open(data []byte, passphrase string) (Manifest, []member, error) {
 	var m Manifest
 	var members []member
 	var total int64
+	seen := map[string]bool{}
+	sum := sha256.New()
+	var size int64
 	for {
 		hdr, err := tr.Next()
 		if err == io.EOF {
@@ -230,9 +260,10 @@ func open(data []byte, passphrase string) (Manifest, []member, error) {
 		if err != nil {
 			return m, nil, fmt.Errorf("Archiv beschädigt: %w", err)
 		}
-		if hdr.Typeflag != tar.TypeReg {
-			continue
+		if hdr.Typeflag != tar.TypeReg || seen[hdr.Name] || !fs.ValidPath(hdr.Name) || strings.ContainsAny(hdr.Name, "\\\x00") {
+			return m, nil, fmt.Errorf("ungültiger Archiveintrag: %q", hdr.Name)
 		}
+		seen[hdr.Name] = true
 		total += hdr.Size
 		if total > 512<<20 {
 			return m, nil, errors.New("Archiv zu groß")
@@ -247,9 +278,37 @@ func open(data []byte, passphrase string) (Manifest, []member, error) {
 			}
 			continue
 		}
+		switch {
+		case strings.HasPrefix(hdr.Name, prefixEtc), strings.HasPrefix(hdr.Name, prefixCaddyData),
+			hdr.Name == prefixCaddyEtc+"Caddyfile", strings.HasPrefix(hdr.Name, prefixCaddyEtc+"sites/"):
+		default:
+			return m, nil, fmt.Errorf("unbekannter Archivpfad: %q", hdr.Name)
+		}
+		fmt.Fprintf(sum, "%s %d\n", hdr.Name, len(body))
+		sum.Write(body)
+		size += int64(len(body))
 		members = append(members, member{name: hdr.Name, mode: os.FileMode(hdr.Mode).Perm(), data: body})
 	}
-	if m.Format == 0 {
+	// Force gzip to verify the trailer even after tar's end marker.
+	if n, err := io.Copy(io.Discard, io.LimitReader(gz, 1)); err != nil || n != 0 {
+		return m, nil, errors.New("Archivende beschädigt")
+	}
+	if m.Files != len(members) || size != m.Bytes || (m.Digest != "" || m.Complete) && m.Digest != hex.EncodeToString(sum.Sum(nil)) {
+		return m, nil, errors.New("Dateianzahl, Größe oder SHA-256-Prüfsumme stimmt nicht")
+	}
+	hasConfig := false
+	for _, mb := range members {
+		if strings.HasPrefix(mb.name, prefixEtc) {
+			hasConfig = true
+		}
+		if strings.HasPrefix(mb.name, prefixCaddyData) && !m.Certs {
+			return m, nil, errors.New("Zertifikatsangabe fehlt")
+		}
+	}
+	if m.Complete && (!hasConfig || !seen[prefixCaddyEtc+"Caddyfile"]) {
+		return m, nil, errors.New("Konfiguration fehlt")
+	}
+	if m.Format <= 0 {
 		return m, nil, errors.New("keine caddyEvolved-Sicherung (Manifest fehlt)")
 	}
 	if m.Format > Format {
@@ -274,6 +333,7 @@ func Inspect(data []byte, passphrase string) (Manifest, []string, error) {
 
 // RestoreOptions narrow what a restore writes.
 type RestoreOptions struct {
+	Exact bool
 	// Certs restores caddy's storage when the archive contains it.
 	Certs bool
 }
@@ -282,10 +342,26 @@ type RestoreOptions struct {
 // are removed, so the site set matches the backup exactly. The caller takes a
 // safety backup first and validates/reloads afterwards.
 func Restore(paths config.Paths, data []byte, passphrase string, o RestoreOptions) (Manifest, error) {
+	return restore(paths, data, passphrase, o, false)
+}
+
+// Rollback is only for the local snapshot made immediately before a restore.
+// The previous installation can be incomplete or even empty.
+func Rollback(paths config.Paths, data []byte, certs bool) (Manifest, error) {
+	return restore(paths, data, "", RestoreOptions{Exact: true, Certs: certs}, true)
+}
+
+func restore(paths config.Paths, data []byte, passphrase string, o RestoreOptions, safety bool) (Manifest, error) {
 	m, members, err := open(data, passphrase)
 	if err != nil {
 		return m, err
 	}
+	return apply(paths, m, members, o, safety, nil)
+}
+
+// apply uses the same destination checks and cleanup rules in both modes.
+// A non-nil preview collects metadata without writing to disk.
+func apply(paths config.Paths, m Manifest, members []member, o RestoreOptions, safety bool, preview *comparison) (Manifest, error) {
 	type target struct {
 		path  string
 		mode  os.FileMode
@@ -293,6 +369,13 @@ func Restore(paths config.Paths, data []byte, passphrase string, o RestoreOption
 		caddy bool
 	}
 	var targets []target
+	if safety && (m.Digest == "" || m.Reason != "vor Wiederherstellung") {
+		return m, errors.New("ungültige lokale Rücksicherung")
+	}
+	if o.Exact && !m.Complete && !safety {
+		return m, errors.New("exakte Wiederherstellung benötigt eine neue Konfigurationssicherung")
+	}
+	keep := map[string]bool{}
 	keepSnippets := map[string]bool{}
 	for _, mb := range members {
 		var base, rel string
@@ -314,27 +397,50 @@ func Restore(paths config.Paths, data []byte, passphrase string, o RestoreOption
 			continue
 		}
 		clean := path.Clean("/" + rel)
-		if clean == "/" || strings.Contains(rel, "..") {
+		if clean == "/" || !filepath.IsLocal(rel) || base == "" || filepath.Clean(base) != base {
 			return m, fmt.Errorf("unsicherer Pfad im Archiv: %s", mb.name)
 		}
-		targets = append(targets, target{path: filepath.Join(base, filepath.FromSlash(clean)), mode: mb.mode, data: mb.data, caddy: caddyOwned})
+		dest := filepath.Join(base, filepath.FromSlash(clean))
+		for dir := filepath.Dir(dest); dir != base; dir = filepath.Dir(dir) {
+			if info, err := os.Lstat(dir); err == nil && !info.IsDir() {
+				return m, fmt.Errorf("kein Verzeichnis: %s", dir)
+			}
+		}
+		keep[dest] = true
+		targets = append(targets, target{path: dest, mode: mb.mode, data: mb.data, caddy: caddyOwned})
 	}
 
-	uid, gid := caddyIDs()
+	uid, gid := -1, -1
+	if preview == nil {
+		uid, gid = caddyIDs()
+	}
 	for _, t := range targets {
-		dir := filepath.Dir(t.path)
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			return m, err
-		}
 		mode := t.mode
 		if mode == 0 {
 			mode = 0o600
 		}
-		tmp := t.path + ".restore-tmp"
-		if err := os.WriteFile(tmp, t.data, mode); err != nil {
+		if preview != nil {
+			if err := preview.compare(t.path, t.data, mode, t.caddy); err != nil {
+				return m, err
+			}
+			continue
+		}
+		dir := filepath.Dir(t.path)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return m, err
+		}
+		f, err := os.CreateTemp(dir, ".restore-*")
+		if err != nil {
+			return m, err
+		}
+		tmp := f.Name()
+		_, writeErr := f.Write(t.data)
+		if err := errors.Join(writeErr, f.Close()); err != nil {
+			os.Remove(tmp)
 			return m, err
 		}
 		if err := os.Chmod(tmp, mode); err != nil {
+			os.Remove(tmp)
 			return m, err
 		}
 		if t.caddy && uid >= 0 {
@@ -347,13 +453,77 @@ func Restore(paths config.Paths, data []byte, passphrase string, o RestoreOption
 		}
 	}
 
+	if o.Exact {
+		roots := []string{paths.Etc, paths.CaddyEtc}
+		if o.Certs && m.Certs {
+			roots = append(roots, paths.CaddyStorage)
+		}
+		for _, root := range roots {
+			resolved, err := filepath.EvalSymlinks(root)
+			if errors.Is(err, fs.ErrNotExist) {
+				continue
+			}
+			if err != nil {
+				return m, err
+			}
+			if resolved == "/" {
+				return m, errors.New("ungültiges Ziel für Bereinigung")
+			}
+			err = filepath.WalkDir(resolved, func(p string, d fs.DirEntry, err error) error {
+				if err != nil {
+					return err
+				}
+				rel, err := filepath.Rel(resolved, p)
+				if err != nil {
+					return err
+				}
+				if rel == "." {
+					return nil
+				}
+				top, _, _ := strings.Cut(filepath.ToSlash(rel), "/")
+				if root == paths.CaddyEtc && top != "sites" && rel != "Caddyfile" || root == paths.CaddyStorage && (top == "locks" || top == "ocsp") {
+					if d.IsDir() {
+						return fs.SkipDir
+					}
+					return nil
+				}
+				if d.Type().IsRegular() && !keep[filepath.Join(root, rel)] {
+					if preview != nil {
+						name := filepath.Join(root, rel)
+						normal := keep[paths.Caddyfile] && filepath.Dir(name) == paths.SitesDir && strings.HasSuffix(name, ".caddy") && !keepSnippets[d.Name()]
+						preview.removed(name, root == paths.CaddyStorage, !normal)
+						return nil
+					}
+					return os.Remove(p)
+				}
+				return nil
+			})
+			if err != nil {
+				return m, err
+			}
+		}
+		return m, nil
+	}
+	// Older container archives can lack the whole Caddy configuration.
+	if !keep[paths.Caddyfile] {
+		return m, nil
+	}
 	// Sites that did not exist at backup time go away.
 	if entries, err := os.ReadDir(paths.SitesDir); err == nil {
 		for _, e := range entries {
 			if strings.HasSuffix(e.Name(), ".caddy") && !keepSnippets[e.Name()] {
-				_ = os.Remove(filepath.Join(paths.SitesDir, e.Name()))
+				name := filepath.Join(paths.SitesDir, e.Name())
+				if preview != nil {
+					preview.removed(name, false, false)
+					continue
+				}
+				if err := os.Remove(name); err != nil {
+					return m, err
+				}
 			}
 		}
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return m, err
 	}
 	return m, nil
 }

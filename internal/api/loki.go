@@ -228,7 +228,12 @@ func (s *Server) handleObservabilitySave(w http.ResponseWriter, r *http.Request)
 	}
 	in.Loki.URL = strings.TrimSpace(in.Loki.URL)
 	if in.Loki.Token == "" && in.Loki.TokenSet {
-		in.Loki.Token = s.loadObservability().Loki.Token
+		prev := s.loadObservability().Loki
+		if prev.Token != "" && (prev.URL != in.Loki.URL || prev.User != in.Loki.User || prev.Tenant != in.Loki.Tenant) {
+			writeErr(w, http.StatusBadRequest, "token_target", "Token nach Zielwechsel neu eingeben")
+			return
+		}
+		in.Loki.Token = prev.Token
 	}
 	in.Loki.TokenSet = false
 	if err := in.Loki.validate(); err != nil {

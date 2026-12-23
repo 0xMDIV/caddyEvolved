@@ -254,11 +254,12 @@ func (h *Hub) queue(x Hook, e Event) {
 			}
 			time.Sleep(h.Retry[try])
 			// The hook may have been changed or removed meanwhile.
-			i := slices.IndexFunc(h.Hooks(), func(n Hook) bool { return n.ID == x.ID && n.Enabled })
+			current := h.Hooks()
+			i := slices.IndexFunc(current, func(n Hook) bool { return n.ID == x.ID && n.Enabled })
 			if i < 0 {
 				return
 			}
-			x = h.Hooks()[i]
+			x = current[i]
 		}
 	}()
 }

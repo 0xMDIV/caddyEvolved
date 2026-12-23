@@ -3,11 +3,42 @@ package builder
 import (
 	"archive/tar"
 	"compress/gzip"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 )
+
+func TestSchemaRetry(t *testing.T) {
+	const conflict = "github.com/corazawaf/coraza/v3@v3.8.2/internal/operators/validate_schema.go:175:27: schema.GetUnresolvedReferenceURIs undefined"
+	failure := errors.New("compilation failed")
+	for _, tc := range []struct {
+		line, arg string
+		retry     bool
+	}{
+		{conflict, "build", true},
+		{conflict, "github.com/kaptinlin/jsonschema@v0.7.7", false},
+		{"unrelated error", "build", false},
+		{strings.ReplaceAll(conflict, "v3.8.2", "v3.9.0"), "build", false},
+	} {
+		calls := 0
+		err := buildWithSchemaRetry(t.Context(), []string{tc.arg}, func(string) {}, func(args []string, log func(string)) error {
+			calls++
+			if calls == 1 {
+				log(tc.line)
+				return failure
+			}
+			if !tc.retry || calls != 2 || strings.Join(args, " ") != "build --replace github.com/kaptinlin/jsonschema=github.com/kaptinlin/jsonschema@v0.4.6" {
+				t.Fatalf("unexpected retry: %v", args)
+			}
+			return nil
+		})
+		if (err == nil) != tc.retry {
+			t.Fatalf("retry=%v: %v", tc.retry, err)
+		}
+	}
+}
 
 func TestParseModules(t *testing.T) {
 	out := `dns.providers.cloudflare v0.2.1 github.com/caddy-dns/cloudflare

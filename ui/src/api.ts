@@ -922,6 +922,8 @@ export interface BackupSettings {
   certs: boolean;
 }
 export interface BackupManifest {
+  complete?: boolean;
+  digest?: string;
   format: number;
   version: string;
   createdAt: string;
