@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -31,6 +32,8 @@ type aclIn struct {
 	DenyCountries  []string    `json:"denyCountries"`
 	GeoDB          string      `json:"geoDb"`
 	Users          []aclUserIn `json:"users"`
+	// TwoFactor missing keeps the current setting.
+	TwoFactor *bool `json:"twoFactor"`
 }
 
 // aclOut never carries hashes back to the browser.
@@ -44,6 +47,8 @@ type aclOut struct {
 type aclUserOut struct {
 	Username    string `json:"username"`
 	HasPassword bool   `json:"hasPassword"`
+	// Enrolled: an authenticator app is set up.
+	Enrolled bool `json:"enrolled"`
 }
 
 func (s *Server) handleACLList(w http.ResponseWriter, r *http.Request) {
@@ -59,6 +64,11 @@ func (s *Server) handleACLList(w http.ResponseWriter, r *http.Request) {
 			used[st.AccessList] = append(used[st.AccessList], st.ID)
 		}
 	}
+	logins, err := s.siteLogins()
+	if err != nil {
+		s.fail(w, r, err, 0)
+		return
+	}
 	out := make([]aclOut, 0, len(lists))
 	for _, a := range lists {
 		o := aclOut{AccessList: a, UsedBy: used[a.ID], NeedGeo: a.UsesGeo(), Users: []aclUserOut{}}
@@ -66,7 +76,7 @@ func (s *Server) handleACLList(w http.ResponseWriter, r *http.Request) {
 			o.UsedBy = []string{}
 		}
 		for _, u := range a.Users {
-			o.Users = append(o.Users, aclUserOut{Username: u.Username, HasPassword: u.Hash != ""})
+			o.Users = append(o.Users, aclUserOut{Username: u.Username, HasPassword: u.Hash != "", Enrolled: logins.Enrolled(a.ID, u.Username)})
 		}
 		o.AccessList.Users = nil
 		out = append(out, o)
@@ -92,6 +102,14 @@ func (s *Server) upsertACL(w http.ResponseWriter, r *http.Request, create bool) 
 	a := sites.AccessList{
 		ID: in.ID, Name: in.Name, Allow: in.Allow, Deny: in.Deny,
 		AllowCountries: in.AllowCountries, DenyCountries: in.DenyCountries, GeoDB: in.GeoDB,
+	}
+	if in.TwoFactor != nil {
+		a.TwoFactor = *in.TwoFactor
+	} else if lists, err := s.Sites.ListACL(); err != nil {
+		s.fail(w, r, err, 0)
+		return
+	} else if i := slices.IndexFunc(lists, func(x sites.AccessList) bool { return x.ID == strings.ToLower(strings.TrimSpace(a.ID)) }); i >= 0 {
+		a.TwoFactor = lists[i].TwoFactor && len(in.Users) > 0
 	}
 	for _, u := range in.Users {
 		hash := ""
@@ -136,6 +154,13 @@ func (s *Server) upsertACL(w http.ResponseWriter, r *http.Request, create bool) 
 		s.siteError(w, r, err)
 		return
 	}
+	var names []string
+	for _, u := range saved.Users {
+		names = append(names, u.Username)
+	}
+	if !s.keepLogins(w, r, saved.ID, names) {
+		return
+	}
 	status := http.StatusOK
 	if create {
 		status = http.StatusCreated
@@ -156,7 +181,22 @@ func (s *Server) handleACLDelete(w http.ResponseWriter, r *http.Request) {
 		s.siteError(w, r, err)
 		return
 	}
+	if !s.keepLogins(w, r, id, nil) {
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "reloaded": reloaded})
+}
+
+// keepLogins forgets the apps of users that are no longer on the list.
+func (s *Server) keepLogins(w http.ResponseWriter, r *http.Request, list string, names []string) bool {
+	st, err := s.siteLogins()
+	if err == nil {
+		err = st.Keep(list, names)
+	}
+	if err != nil {
+		s.fail(w, r, err, 0)
+	}
+	return err == nil
 }
 
 // --- certificates ---------------------------------------------------------

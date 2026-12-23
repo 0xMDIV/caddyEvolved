@@ -20,6 +20,7 @@ import (
 
 	"caddyevolved/internal/ai"
 	"caddyevolved/internal/events"
+	"caddyevolved/internal/hooks"
 	"caddyevolved/internal/probe"
 	"caddyevolved/internal/sites"
 )
@@ -186,11 +187,16 @@ type agentChange struct {
 type agentState struct {
 	mu       sync.Mutex
 	running  map[string]context.CancelFunc
+	busy     bool // a run has the slot: one at a time, so budgets hold
+	waiting  []agentTask
 	lastSent map[string]time.Time // debounce per event and schedule slot
 	// health and settle are replaced in tests.
 	health func(ctx context.Context) agentHealth
 	settle time.Duration
 }
+
+// agentTask is a trigger that waits for the current run to end.
+type agentTask struct{ trigger, task string }
 
 func (s *Server) agentDir() string        { return filepath.Join(s.Paths.Etc, "agent") }
 func (s *Server) agentConfigFile() string { return filepath.Join(s.Paths.Etc, "agent.json") }
@@ -338,11 +344,53 @@ func (c agentConfig) budgetLeft(u agentUsage, run ai.Usage) string {
 var (
 	errAgentOff     = errors.New("Maintenance Agent ist aus")
 	errAgentStopped = errors.New("Not-Aus ist aktiv – erst in den Agent-Einstellungen freigeben")
+	errAgentBusy    = errors.New("Der Agent arbeitet gerade – erst nach diesem Lauf wieder")
 	errAgentBudget  = errors.New("Budget für heute oder diesen Monat erreicht")
 )
 
-// startAgentRun begins a run in the background and returns its ID.
+// startAgentRun begins a run in the background and returns its ID. Only one
+// run at a time: errAgentBusy while another works.
 func (s *Server) startAgentRun(trigger, task string) (string, error) {
+	return s.startAgent(trigger, task, false)
+}
+
+// queueAgentRun starts a run nobody waits for. While the agent works the task
+// waits; tasks with the same trigger then share one run.
+func (s *Server) queueAgentRun(trigger, task string) {
+	_, _ = s.startAgent(trigger, task, true)
+}
+
+// agentRunDone frees the slot and starts what waited.
+func (s *Server) agentRunDone(id string) {
+	st := s.agentStateOf()
+	st.mu.Lock()
+	delete(st.running, id)
+	st.busy = false
+	var next agentTask
+	var rest []agentTask
+	for _, t := range st.waiting {
+		switch {
+		case next.trigger == "":
+			next = t
+		case t.trigger == next.trigger:
+			next.task += "\n\n" + t.task
+		default:
+			rest = append(rest, t)
+		}
+	}
+	st.waiting = rest
+	st.mu.Unlock()
+	if next.trigger == "" {
+		return
+	}
+	if _, err := s.startAgent(next.trigger, clipRunes(next.task, 4000), true); err != nil && !errors.Is(err, errAgentBusy) {
+		st.mu.Lock()
+		st.waiting = nil // stopped or out of budget: old news later help nobody
+		st.mu.Unlock()
+	}
+}
+
+func (s *Server) startAgent(trigger, task string, wait bool) (string, error) {
 	cfg := s.loadAgentConfig()
 	switch {
 	case !cfg.Enabled:
@@ -356,6 +404,25 @@ func (s *Server) startAgentRun(trigger, task string) (string, error) {
 	if !aiCfg.Configured() {
 		return "", errors.New("KI ist nicht eingerichtet – Einstellungen → KI")
 	}
+	st := s.agentStateOf()
+	st.mu.Lock()
+	if st.busy {
+		if wait && len(st.waiting) < 50 {
+			st.waiting = append(st.waiting, agentTask{trigger, task})
+		}
+		st.mu.Unlock()
+		return "", errAgentBusy
+	}
+	st.busy = true
+	st.mu.Unlock()
+	started := false
+	defer func() {
+		if !started {
+			st.mu.Lock()
+			st.busy = false
+			st.mu.Unlock()
+		}
+	}()
 	if why := cfg.budgetLeft(s.agentUsageNow(time.Now(), ""), ai.Usage{}); why != "" {
 		return "", fmt.Errorf("%w: %s", errAgentBudget, why)
 	}
@@ -367,6 +434,7 @@ func (s *Server) startAgentRun(trigger, task string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	chat.Agent = true
 	chat.Title = clipRunes("Agent: "+agentTriggerLabel(trigger), 60)
 	b := make([]byte, 6)
 	_, _ = rand.Read(b)
@@ -376,7 +444,7 @@ func (s *Server) startAgentRun(trigger, task string) (string, error) {
 	}
 	s.saveRun(run)
 
-	st := s.agentStateOf()
+	started = true
 	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(cfg.MaxMinutes)*time.Minute)
 	st.mu.Lock()
 	st.running[run.ID] = cancel
@@ -417,12 +485,9 @@ After changes, record with write_ai_log what you did and why.`
 
 // runAgent runs the conversation and writes the report.
 func (s *Server) runAgent(ctx context.Context, cancel context.CancelFunc, cfg agentConfig, model string, p ai.Provider, chat *ai.Chat, run *agentRun) {
-	st := s.agentStateOf()
 	defer func() {
 		cancel()
-		st.mu.Lock()
-		delete(st.running, run.ID)
-		st.mu.Unlock()
+		s.agentRunDone(run.ID)
 	}()
 	x := &agentExecutor{s: s, cfg: cfg, run: run}
 	var budgetErr error
@@ -480,10 +545,12 @@ func (s *Server) runAgent(ctx context.Context, cancel context.CancelFunc, cfg ag
 	unlock := s.AIChats.Lock(chat.ID)
 	_ = s.AIChats.Save(chat)
 	unlock()
+	s.pushProposals(chat)
 	s.saveRun(run)
 	s.Events.Record(events.Event{Kind: events.KindBackground, Step: "agent", OK: run.State == "done",
 		Summary: fmt.Sprintf("Maintenance Agent (%s): %s, %d Tokens, %d Änderungen", agentTriggerLabel(run.Trigger), run.State, run.Tokens.Total(), len(run.Changes)),
 		Error:   run.Error, Meta: map[string]any{"run": run.ID}})
+	s.hub.Publish(hooks.TypeAgent, "Maintenance Agent: "+run.State, map[string]any{"run": run.ID, "trigger": run.Trigger, "state": run.State, "changes": len(run.Changes), "error": run.Error})
 	if cfg.Notify && s.alarm != nil {
 		summary := "Agent-Bericht: " + agentTriggerLabel(run.Trigger)
 		if run.State == "budget" || run.State == "stopped" {
@@ -524,7 +591,7 @@ type agentExecutor struct {
 
 // agentForbidden are API paths the agent never calls, whatever the tool:
 // its own settings, the AI, logins and tokens, backups and updates.
-var agentForbidden = []string{"/api/agent", "/api/ai", "/api/auth", "/api/tokens", "/api/backup", "/api/restore", "/api/selfupdate", "/api/mcp"}
+var agentForbidden = []string{"/api/agent", "/api/ai", "/api/auth", "/api/password", "/api/sessions", "/api/tokens", "/api/webui", "/api/backups", "/api/backup", "/api/restore", "/api/update", "/api/selfupdate", "/api/mcp"}
 
 func agentPathAllowed(path string) bool {
 	for _, p := range agentForbidden {
@@ -548,6 +615,8 @@ func (x *agentExecutor) Tools() []ai.ToolSpec {
 		desc := t.Description
 		switch {
 		case static == RiskRead:
+		case static == RiskWrite && x.autoLevel(static):
+			desc += " (runs at once; a proposal if it would loosen protection)"
 		case x.autoLevel(static):
 			desc += " (runs at once)"
 		default:
@@ -576,7 +645,7 @@ func (x *agentExecutor) AutoFor(tool string, raw json.RawMessage) bool {
 	if !ok {
 		return false
 	}
-	if !x.autoLevel(riskOf(t, toolArgs(raw))) || !x.cfg.windowOpen(time.Now()) {
+	if !x.autoLevel(x.s.agentRisk(t, toolArgs(raw))) || !x.cfg.windowOpen(time.Now()) {
 		return false
 	}
 	x.mu.Lock()
@@ -603,7 +672,7 @@ func (x *agentExecutor) Run(ctx context.Context, tool string, raw json.RawMessag
 		return ai.RunResult{Text: "Werkzeug nicht freigegeben: " + tool, IsError: true}
 	}
 	args := toolArgs(raw)
-	risk := riskOf(t, args)
+	risk := x.s.agentRisk(t, args)
 	x.mu.Lock()
 	x.run.Calls++
 	over := x.run.Calls > x.cfg.MaxCalls
@@ -626,6 +695,9 @@ func (x *agentExecutor) Run(ctx context.Context, tool string, raw json.RawMessag
 		snap = x.s.takeSnapshot()
 	}
 	text, isErr, method, path, status := x.s.callTool(agentContext(ctx, x.run.ID), agentRequest(), t, args, "agent", x.run.Chat)
+	if snap != nil {
+		snap.after(x.s, argString(args, "id"))
+	}
 	res := ai.RunResult{Text: "<tool-data>\n" + sanitizeData(text) + "\n</tool-data>", IsError: isErr, Method: method, Path: path, Status: status}
 	if risk == RiskRead {
 		return res
@@ -642,12 +714,20 @@ func (x *agentExecutor) Run(ctx context.Context, tool string, raw json.RawMessag
 			rbErr := x.s.rollbackAgentChange(context.WithoutCancel(ctx), tool, args, snap)
 			ch.RolledBack, ch.Note = rbErr == nil, "schlechter als vorher: "+worse
 			if rbErr != nil {
-				ch.Note += " – Zurückrollen fehlgeschlagen: " + errText(rbErr)
+				ch.Note += " – nicht zurückgerollt: " + errText(rbErr)
 			}
 			if x.s.alarm != nil {
-				x.s.alarm(AlarmAgent, x.run.ID+"|rollback", false, "Agent-Änderung zurückgerollt: "+tool, ch.Note)
+				summary := "Agent-Änderung zurückgerollt: " + tool
+				if rbErr != nil {
+					summary = "Agent-Änderung nicht zurückgerollt: " + tool
+				}
+				x.s.alarm(AlarmAgent, x.run.ID+"|rollback", false, summary, ch.Note)
 			}
-			res.Text += "\nZURÜCKGEROLLT: " + ch.Note
+			if rbErr == nil {
+				res.Text += "\nZURÜCKGEROLLT: " + ch.Note
+			} else {
+				res.Text += "\nNICHT ZURÜCKGEROLLT: " + ch.Note
+			}
 			res.IsError = true
 		}
 	}
@@ -724,10 +804,18 @@ func (s *Server) agentHealthCheck(ctx context.Context) agentHealth {
 	return h
 }
 
-// configSnapshot is the global options and every site before a change.
+// configSnapshot is the global options and the sites before a change, and
+// what the change made of them.
 type configSnapshot struct {
-	global sites.Global
-	sites  []sites.Site
+	global, globalAfter sites.Global
+	sites               []sites.Site
+	changed             []siteChange
+}
+
+// siteChange is one site before and after; nil = did not exist.
+type siteChange struct {
+	id            string
+	before, after *sites.Site
 }
 
 func (s *Server) takeSnapshot() *configSnapshot {
@@ -735,8 +823,39 @@ func (s *Server) takeSnapshot() *configSnapshot {
 	return &configSnapshot{global: s.loadGlobal(), sites: list}
 }
 
-// rollbackAgentChange undoes one change: a ban is lifted, anything else
-// returns to the snapshot (global options and the complete site list).
+func siteByID(list []sites.Site, id string) *sites.Site {
+	if i := slices.IndexFunc(list, func(x sites.Site) bool { return x.ID == id }); i >= 0 {
+		return &list[i]
+	}
+	return nil
+}
+
+// after records right after the call what it changed. A call that names a
+// site counts only for that site and its test copy: somebody else may have
+// edited another one meanwhile.
+func (c *configSnapshot) after(s *Server, id string) {
+	c.globalAfter = s.loadGlobal()
+	now, _ := s.Sites.List()
+	seen := map[string]bool{}
+	for _, x := range slices.Concat(c.sites, now) {
+		if seen[x.ID] || siteByID(c.sites, id) != nil && x.ID != id && x.ID != sites.StagingID(id) {
+			continue
+		}
+		seen[x.ID] = true
+		if a, b := siteByID(c.sites, x.ID), siteByID(now, x.ID); !sameJSONValue(a, b) {
+			c.changed = append(c.changed, siteChange{x.ID, a, b})
+		}
+	}
+}
+
+var (
+	errNothingToRollBack = errors.New("die Änderung betrifft weder Sites noch globale Optionen")
+	errEditedSince       = errors.New("inzwischen von jemand anderem geändert")
+)
+
+// rollbackAgentChange undoes one change: a ban is lifted, otherwise the sites
+// and options the call changed return to the snapshot. It refuses when they
+// were edited since.
 func (s *Server) rollbackAgentChange(ctx context.Context, tool string, args map[string]any, snap *configSnapshot) error {
 	if tool == "ban_ip" {
 		ip := argString(args, "ip")
@@ -746,21 +865,54 @@ func (s *Server) rollbackAgentChange(ctx context.Context, tool string, args map[
 		}
 		if lifted {
 			s.Bans.TakeChanges()
-			s.resyncSites(ctx, "Agent: Sperre "+ip+" zurückgerollt")
+			return s.resyncSites(ctx, "Agent: Sperre "+ip+" zurückgerollt")
 		}
-		return nil
+		return errNothingToRollBack
 	}
 	if snap == nil {
 		return errors.New("kein Schnappschuss")
 	}
-	data, _ := json.MarshalIndent(snap.global, "", "  ")
-	if err := os.WriteFile(s.globalFile(), data, 0o644); err != nil {
-		return err
+	global := !sameJSONValue(snap.global, snap.globalAfter)
+	if !global && len(snap.changed) == 0 {
+		return errNothingToRollBack
+	}
+	s.globalWrite.Lock()
+	defer s.globalWrite.Unlock()
+	prev, _ := os.ReadFile(s.globalFile())
+	if global {
+		if cur, err := s.globalState(); err != nil {
+			return err
+		} else if !sameJSONValue(cur, snap.globalAfter) {
+			return errEditedSince
+		}
+		data, _ := json.MarshalIndent(snap.global, "", "  ")
+		if err := s.writeGlobal(data); err != nil {
+			return err
+		}
 	}
 	s.Sites.SetOptions(s.siteOptions())
 	var reloaded bool
-	_, err := s.Sites.Transform(ctx, func([]sites.Site) ([]sites.Site, error) { return slices.Clone(snap.sites), nil }, s.siteCommit(&reloaded))
+	_, err := s.Sites.Transform(ctx, func(list []sites.Site) ([]sites.Site, error) {
+		list = slices.Clone(list)
+		for _, c := range snap.changed {
+			if !sameJSONValue(siteByID(list, c.id), c.after) {
+				return nil, errEditedSince
+			}
+			list = slices.DeleteFunc(list, func(x sites.Site) bool { return x.ID == c.id })
+			if c.before != nil {
+				list = append(list, *c.before)
+			}
+		}
+		return list, nil
+	}, s.siteCommit(&reloaded))
+	if err != nil && global {
+		_ = s.writeGlobal(prev)
+		s.Sites.SetOptions(s.siteOptions())
+	}
 	s.Events.Record(events.Event{Kind: events.KindConfig, Step: "agent", OK: err == nil, Summary: "Agent-Änderung zurückgerollt (" + tool + ")", Error: errText(err)})
+	if err == nil && global {
+		s.recordGlobalChange(ctx, prev, snap.global)
+	}
 	return err
 }
 

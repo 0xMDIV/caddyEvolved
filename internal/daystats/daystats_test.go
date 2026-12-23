@@ -146,3 +146,48 @@ func TestMissingDaysAreMarked(t *testing.T) {
 		t.Errorf("NoData falsch: %+v", r.Days)
 	}
 }
+
+func TestOldAddressesAreShortened(t *testing.T) {
+	dir := t.TempDir()
+	stats := filepath.Join(dir, "stats")
+	s := newStore(t, stats)
+	now := time.Now().In(berlin)
+	old, recent := now.AddDate(0, 0, -20), now.AddDate(0, 0, -3)
+	s.AddLine([]byte(logLine(old, "a.example.com", "/", 200, 0.01, "")))
+	s.AddLine([]byte(logLine(recent, "a.example.com", "/", 200, 0.01, "")))
+	s.Flush()
+	if err := s.SetAnonDays(14); err != nil {
+		t.Fatal(err)
+	}
+	s.Flush()
+	read := func(at time.Time) string {
+		b, _ := os.ReadFile(filepath.Join(stats, at.Format("2006-01-02")+".json"))
+		return string(b)
+	}
+	if !strings.Contains(read(old), "/24") {
+		t.Errorf("alter Tag nicht gekürzt: %s", read(old))
+	}
+	var d day
+	readJSON(filepath.Join(stats, recent.Format("2006-01-02")+".json"), &d)
+	for ip := range d.Hosts["a.example.com"].Top["ips"] {
+		if strings.Contains(ip, "/") {
+			t.Errorf("junger Tag gekürzt: %s", ip)
+		}
+	}
+	// Settings survive a retention change and a restart.
+	s.SetRetention(100)
+	if s2 := newStore(t, stats); s2.AnonDays() != 14 || s2.Retention() != 100 {
+		t.Errorf("%d %d", s2.AnonDays(), s2.Retention())
+	}
+}
+
+func TestShortIP(t *testing.T) {
+	for in, want := range map[string]string{
+		"203.0.113.7": "203.0.113.0/24", "::ffff:203.0.113.7": "203.0.113.0/24",
+		"2001:db8:932e:f900::5": "2001:db8:932e::/48", "203.0.113.0/24": "203.0.113.0/24", "": "",
+	} {
+		if got := shortIP(in); got != want {
+			t.Errorf("%q: %q", in, got)
+		}
+	}
+}

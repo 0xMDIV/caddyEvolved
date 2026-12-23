@@ -3,6 +3,7 @@ import { api, errMsg, Site } from "../api";
 import { navigate } from "../router";
 import { Badge, CopyBlock, ErrorBox, PageHead, Spinner } from "../components/ui";
 import { IconCheck, IconX } from "@tabler/icons-react";
+import { tr, Rich, lazy } from "../i18n";
 
 // ---------- Types (docs/API.md "Import") ----------
 
@@ -61,12 +62,12 @@ interface ApplyResponse {
 
 // ---------- Format descriptions ----------
 
-const FORMATS: { id: Format; title: string; line: string; text: boolean }[] = [
-  { id: "caddyfile", title: "Caddyfile", line: "Bestehende Caddy-Konfiguration – einfache Proxys werden strukturiert, der Rest als Raw-Site.", text: true },
-  { id: "zoraxy", title: "Zoraxy", line: "Proxy-Regeln, Access Rules und Weiterleitungen aus Zoraxy.", text: false },
-  { id: "traefik", title: "Traefik", line: "Dynamische Datei-Konfiguration oder Docker-Labels (Traefik v2/v3).", text: true },
-  { id: "npm", title: "Nginx Proxy Manager", line: "Proxy- und Redirect-Hosts samt Access Lists als JSON-Export.", text: true },
-];
+const FORMATS: { id: Format; title: string; line: string; text: boolean }[] = lazy(() => ([
+  { id: "caddyfile", title: "Caddyfile", line: tr("importPage.existingCaddyConfigurationSimpleProxies"), text: true },
+  { id: "zoraxy", title: "Zoraxy", line: tr("importPage.proxyRulesAccessRulesAnd"), text: false },
+  { id: "traefik", title: "Traefik", line: tr("importPage.dynamicFileConfigurationOrDocker"), text: true },
+  { id: "npm", title: "Nginx Proxy Manager", line: tr("importPage.proxyAndRedirectHostsWith"), text: true },
+]));
 
 const NPM_CURL = `# Token holen (E-Mail/Passwort des NPM-Admins)
 TOKEN=$(curl -s http://NPM-HOST:81/api/tokens -H 'Content-Type: application/json' \\
@@ -84,42 +85,42 @@ function Instructions({ format }: { format: Format }) {
     case "caddyfile":
       return (
         <ul className="list-plain small">
-          <li>Ein oder mehrere Caddyfiles hochladen oder den Inhalt unten einfügen.</li>
-          <li>Globale Optionen und Snippets werden nicht übernommen, sondern als Hinweis gemeldet.</li>
+          <li>{tr("importPage.uploadOneOrMoreCaddyfiles")}</li>
+          <li>{tr("importPage.globalOptionsAndSnippetsAre")}</li>
         </ul>
       );
     case "zoraxy":
       return (
         <ul className="list-plain small">
           <li>
-            Am einfachsten: das <b>Backup-ZIP</b> aus Zoraxy (Einstellungen → Backup &amp; Restore → Export).
+            <Rich k="importPage.easiestTheBackupZipFrom" tags={[(c) => <b>{c}</b>]} />
           </li>
           <li>
-            Alternativ einzelne Dateien aus <code>conf/proxy/*.config</code>, <code>conf/access/*.json</code> und <code>conf/redirect/*.json</code>.
+            <Rich k="importPage.orSingleFilesFromAnd" tags={[<code>conf/proxy/*.config</code>, <code>conf/access/*.json</code>, <code>conf/redirect/*.json</code>]} />
           </li>
-          <li>Basic-Auth-Passwörter lassen sich nicht übertragen – Benutzer danach neu setzen.</li>
+          <li>{tr("importPage.basicAuthPasswordsCannotBe")}</li>
         </ul>
       );
     case "traefik":
       return (
         <ul className="list-plain small">
           <li>
-            Dynamische Konfiguration als <code>.yml</code>/<code>.yaml</code>/<code>.toml</code> (Bereich <code>http.routers</code>, <code>services</code>, <code>middlewares</code>).
+            <Rich k="importPage.dynamicConfigurationAsSection" tags={[<code>.yml</code>, <code>.yaml</code>, <code>.toml</code>, <code>http.routers</code>, <code>services</code>, <code>middlewares</code>]} />
           </li>
           <li>
-            Oder eine <code>docker-compose.yml</code> mit <code>traefik.*</code>-Labels – Container-Namen danach durch IP:Port ersetzen.
+            <Rich k="importPage.orAWithLabelsReplace" tags={[<code>docker-compose.yml</code>, <code>traefik.*</code>]} />
           </li>
-          <li>basicAuth-Benutzer mit bcrypt-Hash werden übernommen, apr1/sha1 nicht.</li>
+          <li>{tr("importPage.basicauthUsersWithABcrypt")}</li>
         </ul>
       );
     case "npm":
       return (
         <div className="stack small">
-          <div>Variante A – über die NPM-API (Proxy- und Redirect-Hosts inkl. Access Lists):</div>
+          <div>{tr("importPage.optionAThroughTheNpm")}</div>
           <CopyBlock text={NPM_CURL} />
-          <div>Variante B – direkt aus der Datenbank im NPM-Container:</div>
+          <div>{tr("importPage.optionBDirectlyFromThe")}</div>
           <CopyBlock text={NPM_SQLITE} />
-          <div className="muted">Die entstandenen .json-Dateien hier hochladen. Passwörter aus Access Lists gibt NPM nicht heraus.</div>
+          <div className="muted">{tr("importPage.uploadTheResultingJsonFiles")}</div>
         </div>
       );
   }
@@ -168,7 +169,7 @@ function siteTarget(s: Site): string {
   }
 }
 
-const TLS_LABEL: Record<string, string> = { auto: "automatisch", internal: "intern", dns: "DNS", off: "aus (HTTP)" };
+const TLS_LABEL: Record<string, string> = lazy(() => ({ auto: tr("ui.automatic"), internal: tr("importPage.internal"), dns: "DNS", off: tr("importPage.offHttp") }));
 
 // ---------- Page ----------
 
@@ -263,16 +264,16 @@ export default function Import() {
 
   return (
     <>
-      <PageHead title="Import" sub="Konfiguration aus Caddy, Zoraxy, Traefik oder Nginx Proxy Manager übernehmen. Die Vorschau schreibt nichts.">
+      <PageHead title="Import" sub={tr("importPage.importTheConfigurationOfCaddy")}>
         {step > 1 && (
           <button className="btn" onClick={reset} disabled={busy}>
-            Neuer Import
+            {tr("importPage.newImport")}
           </button>
         )}
       </PageHead>
 
       <div className="import-steps">
-        {(["Quelle", "Vorschau", "Übernehmen"] as const).map((label, i) => (
+        {([tr("ui.source"), tr("ui.preview"), tr("ui.apply")] as const).map((label, i) => (
           <div key={label} className={`import-step ${step === i + 1 ? "active" : ""} ${step > i + 1 ? "done" : ""}`}>
             <span className="import-step-num">{step > i + 1 ? <IconCheck size={13} stroke={2.5} /> : i + 1}</span>
             {label}
@@ -348,7 +349,7 @@ function SourceStep(props: {
       const names = new Set(added.map((a) => a.name));
       setFiles([...files.filter((f) => !names.has(f.name)), ...added]);
     } catch (e) {
-      setReadErr("Datei nicht lesbar: " + errMsg(e));
+      setReadErr(tr("importPage.fileNotReadable") + errMsg(e));
     }
   };
 
@@ -364,7 +365,7 @@ function SourceStep(props: {
       </div>
 
       <div className="card stack">
-        <h3 style={{ margin: 0 }}>Was hochladen?</h3>
+        <h3 style={{ margin: 0 }}>{tr("importPage.whatToUpload")}</h3>
         <Instructions format={format} />
 
         <div
@@ -384,8 +385,8 @@ function SourceStep(props: {
           tabIndex={0}
           onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && input.current?.click()}
         >
-          <div>Dateien hierher ziehen oder klicken</div>
-          <div className="small muted">mehrere Dateien möglich{format === "zoraxy" ? " – auch ein ZIP" : ""}</div>
+          <div>{tr("importPage.dragFilesHereOrClick")}</div>
+          <div className="small muted">{tr("importPage.severalFilesPossible")}{format === "zoraxy" ? tr("importPage.aZipWorksToo") : ""}</div>
           <input
             ref={input}
             type="file"
@@ -404,7 +405,7 @@ function SourceStep(props: {
             {files.map((f) => (
               <span key={f.name} className="badge info">
                 {f.name} <span className="muted">({Math.max(1, Math.round(f.size / 1024))} KB)</span>{" "}
-                <button className="import-chip-x" aria-label={`${f.name} entfernen`} onClick={() => setFiles(files.filter((x) => x.name !== f.name))}>
+                <button className="import-chip-x" aria-label={tr("importPage.remove", { name: f.name })} onClick={() => setFiles(files.filter((x) => x.name !== f.name))}>
                   <IconX size={14} />
                 </button>
               </span>
@@ -414,7 +415,7 @@ function SourceStep(props: {
 
         {textAllowed && (
           <label className="field">
-            <span>oder Inhalt einfügen</span>
+            <span>{tr("importPage.orPasteTheContent")}</span>
             <textarea
               className="code"
               rows={10}
@@ -428,7 +429,7 @@ function SourceStep(props: {
 
         <div className="row" style={{ justifyContent: "flex-end" }}>
           <button className="btn primary" disabled={!canContinue || busy} onClick={onPreview}>
-            {busy && <Spinner />} Vorschau erstellen
+            {busy && <Spinner />}{" "}{tr("importPage.createPreview")}
           </button>
         </div>
       </div>
@@ -468,10 +469,10 @@ function PreviewStep(props: {
     return (
       <div className="card stack">
         {warnings.length > 0 && <WarningList items={warnings} />}
-        <div className="empty">Nichts gefunden, was übernommen werden könnte.</div>
+        <div className="empty">{tr("importPage.nothingFoundThatCouldBe")}</div>
         <div className="row">
           <button className="btn" onClick={onBack}>
-            Zurück
+            {tr("importPage.back")}
           </button>
         </div>
       </div>
@@ -482,33 +483,33 @@ function PreviewStep(props: {
     <div className="stack">
       {warnings.length > 0 && (
         <div className="card stack">
-          <h3 style={{ margin: 0 }}>Hinweise zum Import</h3>
+          <h3 style={{ margin: 0 }}>{tr("importPage.notesOnTheImport")}</h3>
           <WarningList items={warnings} />
         </div>
       )}
 
       {acls.length > 0 && (
         <div className="card stack">
-          <h3 style={{ margin: 0 }}>Access Lists ({acls.length})</h3>
+          <h3 style={{ margin: 0 }}>{tr("importPage.accessLists", { count: acls.length })}</h3>
           <div className="table-wrap">
             <table>
               <thead>
                 <tr>
                   <th style={{ width: 32 }} />
                   <th>Name</th>
-                  <th>Regeln</th>
-                  <th>Herkunft</th>
+                  <th>{tr("ui.rules")}</th>
+                  <th>{tr("importPage.origin")}</th>
                 </tr>
               </thead>
               <tbody>
                 {acls.map((a, i) => {
                   const acl = a.cand.accessList;
                   const rules = [
-                    list(acl.allow).length && `erlaubt: ${list(acl.allow).join(", ")}`,
-                    list(acl.deny).length && `gesperrt: ${list(acl.deny).join(", ")}`,
-                    list(acl.allowCountries).length && `Länder erlaubt: ${list(acl.allowCountries).join(" ")}`,
-                    list(acl.denyCountries).length && `Länder gesperrt: ${list(acl.denyCountries).join(" ")}`,
-                    list(acl.users).length && `${list(acl.users).length} Benutzer`,
+                    list(acl.allow).length && tr("ui.allowed2", { allow: list(acl.allow).join(", ") }),
+                    list(acl.deny).length && tr("ui.blocked2", { deny: list(acl.deny).join(", ") }),
+                    list(acl.allowCountries).length && tr("ui.countriesAllowed", { allowCountries: list(acl.allowCountries).join(" ") }),
+                    list(acl.denyCountries).length && tr("ui.countriesBlocked", { denyCountries: list(acl.denyCountries).join(" ") }),
+                    list(acl.users).length && tr("importPage.users", { count: list(acl.users).length }),
                   ].filter(Boolean) as string[];
                   return (
                     <tr key={i}>
@@ -516,7 +517,7 @@ function PreviewStep(props: {
                         <input
                           type="checkbox"
                           checked={a.selected}
-                          aria-label={`Access List ${acl.name} übernehmen`}
+                          aria-label={tr("importPage.importAccessList", { name: acl.name })}
                           onChange={(e) => setAcls(acls.map((x, j) => (j === i ? { ...x, selected: e.target.checked } : x)))}
                         />
                       </td>
@@ -537,7 +538,7 @@ function PreviewStep(props: {
               </tbody>
             </table>
           </div>
-          <div className="small muted">Access Lists, die eine ausgewählte Site benutzt, werden immer mit übernommen.</div>
+          <div className="small muted">{tr("importPage.accessListsUsedByA")}</div>
         </div>
       )}
 
@@ -546,10 +547,10 @@ function PreviewStep(props: {
           <h3 style={{ margin: 0 }}>Sites ({rows.length})</h3>
           <span className="spacer" />
           <button className="btn sm" onClick={() => setRows(rows.map((r) => ({ ...r, selected: true })))}>
-            Alle
+            {tr("ui.all")}
           </button>
           <button className="btn sm" onClick={() => setRows(rows.map((r) => ({ ...r, selected: false })))}>
-            Keine
+            {tr("importPage.none")}
           </button>
         </div>
         <div className="stack">
@@ -559,23 +560,23 @@ function PreviewStep(props: {
             return (
               <div key={i} className={`import-row ${r.selected ? "" : "off"} ${problems.length ? "has-problems" : ""}`}>
                 <div className="import-row-head">
-                  <input type="checkbox" checked={r.selected} aria-label={`Site ${r.site.id} übernehmen`} onChange={(e) => update(i, { selected: e.target.checked })} />
+                  <input type="checkbox" checked={r.selected} aria-label={tr("importPage.importSite", { id: r.site.id })} onChange={(e) => update(i, { selected: e.target.checked })} />
                   <div className="import-row-main">
                     <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
-                      <b>{list(r.site.domains).join(", ") || <span className="muted">keine Domain</span>}</b>
+                      <b>{list(r.site.domains).join(", ") || <span className="muted">{tr("importPage.noDomain")}</span>}</b>
                       <Badge kind="info">{r.site.mode}</Badge>
                       <Badge>TLS {TLS_LABEL[r.site.tls] ?? r.site.tls}</Badge>
                       {r.site.accessList && <Badge>ACL {r.site.accessList}</Badge>}
-                      {!r.site.enabled && <Badge kind="warn">deaktiviert</Badge>}
-                      {problems.length > 0 && <Badge kind="err">{problems.length} Problem(e)</Badge>}
-                      {warns.length > 0 && <Badge kind="warn">{warns.length} Hinweis(e)</Badge>}
+                      {!r.site.enabled && <Badge kind="warn">{tr("ui.disabled")}</Badge>}
+                      {problems.length > 0 && <Badge kind="err">{tr("importPage.problemS", { count: problems.length })}</Badge>}
+                      {warns.length > 0 && <Badge kind="warn">{tr("importPage.noteS", { count: warns.length })}</Badge>}
                     </div>
                     <div className="small muted">
                       {siteTarget(r.site)} · {r.cand.source}
                     </div>
                   </div>
                   <button className="btn sm" onClick={() => (r.open ? update(i, { open: false }) : loadPreview(i))}>
-                    {r.open ? "Zuklappen" : "Details"}
+                    {r.open ? tr("importPage.collapse") : "Details"}
                   </button>
                 </div>
 
@@ -596,21 +597,21 @@ function PreviewStep(props: {
                         <input value={r.site.id} onChange={(e) => updateSite(i, { id: e.target.value.toLowerCase() })} />
                       </label>
                       <label className="field">
-                        <span>Domains (Komma-getrennt)</span>
+                        <span>{tr("importPage.domainsSeparatedByCommas")}</span>
                         <input value={list(r.site.domains).join(", ")} onChange={(e) => updateSite(i, { domains: splitList(e.target.value) })} />
                       </label>
                       {r.site.mode === "proxy" && (
                         <label className="field full">
-                          <span>Ziele (Komma-getrennt)</span>
+                          <span>{tr("importPage.targetsSeparatedByCommas")}</span>
                           <input value={list(r.site.upstreams).join(", ")} onChange={(e) => updateSite(i, { upstreams: splitList(e.target.value) })} />
                         </label>
                       )}
                     </div>
                     <div className="row">
-                      <span className="small muted">Gerenderter Caddyfile-Block</span>
+                      <span className="small muted">{tr("importPage.renderedCaddyfileBlock")}</span>
                       <span className="spacer" />
                       <button className="btn sm" onClick={() => loadPreview(i)}>
-                        Aktualisieren
+                        {tr("ui.refresh")}
                       </button>
                     </div>
                     {r.previewErr && <pre className="import-msgs err code">{r.previewErr}</pre>}
@@ -625,14 +626,14 @@ function PreviewStep(props: {
 
       <div className="row">
         <button className="btn" onClick={onBack} disabled={busy}>
-          Zurück
+          {tr("importPage.back")}
         </button>
         <span className="spacer" />
         <span className="small muted">
-          {nSites} Site(s), {nAcls} Access List(s) ausgewählt
+          {tr("importPage.siteSAccessListS", { nSites, nAcls })}
         </span>
         <button className="btn primary" disabled={busy || (nSites === 0 && nAcls === 0)} onClick={onApply}>
-          {busy && <Spinner />} Übernehmen
+          {busy && <Spinner />}{" "}{tr("ui.apply")}
         </button>
       </div>
     </div>
@@ -658,25 +659,25 @@ function ResultStep({ results, onAgain }: { results: ApplyResponse; onAgain: () 
   return (
     <div className="stack">
       <div className={`alert ${failed ? "warn" : "ok"}`}>
-        {results.imported} von {sites} Site(s) übernommen{failed ? ` – ${failed} Eintrag/Einträge fehlgeschlagen` : ""}.
+        {tr("importPage.ofSiteSImported", { imported: results.imported, sites, value: failed ? tr("importPage.failed", { failed }) : "" })}
       </div>
       <div className="card">
         <div className="table-wrap">
           <table>
             <thead>
               <tr>
-                <th>Art</th>
+                <th>{tr("ui.type")}</th>
                 <th>ID</th>
-                <th>Ergebnis</th>
+                <th>{tr("ui.result")}</th>
               </tr>
             </thead>
             <tbody>
               {items.map((r, i) => (
                 <tr key={i}>
-                  <td>{r.kind === "site" ? "Site" : "Access List"}</td>
+                  <td>{r.kind === "site" ? "Site" : tr("ui.accessList")}</td>
                   <td className="mono">{r.id}</td>
                   <td>
-                    {r.ok ? <Badge kind="ok">ok</Badge> : <Badge kind="err">Fehler</Badge>} {r.error && <span className="small">{r.error}</span>}
+                    {r.ok ? <Badge kind="ok">ok</Badge> : <Badge kind="err">{tr("ui.error2")}</Badge>} {r.error && <span className="small">{r.error}</span>}
                     {list(r.details).length > 0 && <pre className="code small">{list(r.details).join("\n")}</pre>}
                   </td>
                 </tr>
@@ -688,12 +689,12 @@ function ResultStep({ results, onAgain }: { results: ApplyResponse; onAgain: () 
       <div className="row">
         {failed > 0 && (
           <button className="btn" onClick={onAgain}>
-            Zurück zur Vorschau
+            {tr("importPage.backToThePreview")}
           </button>
         )}
         <span className="spacer" />
         <button className="btn primary" onClick={() => navigate("/sites")}>
-          Zu den Sites
+          {tr("importPage.toTheSites")}
         </button>
       </div>
     </div>

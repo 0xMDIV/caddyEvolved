@@ -97,14 +97,23 @@ func (s *Server) handleAgentStop(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "bad_request", errText(err))
 		return
 	}
-	cfg := s.loadAgentConfig()
-	cfg.Stopped = in.Stopped
-	if err := s.saveAgentConfig(cfg); err != nil {
+	stopped, err := s.setAgentStopped(in.Stopped)
+	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "write", errText(err))
 		return
 	}
+	writeJSON(w, http.StatusOK, map[string]any{"stopped": in.Stopped, "cancelled": stopped})
+}
+
+// setAgentStopped stores the emergency stop and ends running runs.
+func (s *Server) setAgentStopped(on bool) (int, error) {
+	cfg := s.loadAgentConfig()
+	cfg.Stopped = on
+	if err := s.saveAgentConfig(cfg); err != nil {
+		return 0, err
+	}
 	stopped := 0
-	if in.Stopped {
+	if on {
 		st := s.agentStateOf()
 		st.mu.Lock()
 		for _, cancel := range st.running {
@@ -113,7 +122,7 @@ func (s *Server) handleAgentStop(w http.ResponseWriter, r *http.Request) {
 		}
 		st.mu.Unlock()
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"stopped": in.Stopped, "cancelled": stopped})
+	return stopped, nil
 }
 
 func (s *Server) handleAgentRuns(w http.ResponseWriter, r *http.Request) {
@@ -171,7 +180,7 @@ func (s *Server) agentEvent(kind, subject string, ok bool, summary, detail strin
 	if detail != "" {
 		task += "\n" + detail
 	}
-	_, _ = s.startAgentRun("event:"+kind, clipRunes(task, 2000))
+	s.queueAgentRun("event:"+kind, clipRunes(task, 2000))
 }
 
 // agentLoop starts the scheduled rounds.
@@ -200,5 +209,5 @@ func (s *Server) agentSchedule(now time.Time) {
 	if cfg.WeeklyReport && now.Weekday() == time.Monday {
 		trigger = "weekly"
 	}
-	_, _ = s.startAgentRun(trigger, "")
+	s.queueAgentRun(trigger, "")
 }

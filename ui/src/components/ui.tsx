@@ -1,5 +1,6 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { ApiError, errMsg } from "../api";
+import { tr } from "../i18n";
 
 // ---------- Toasts ----------
 
@@ -75,7 +76,7 @@ export function ErrorBox({ error }: { error: unknown }) {
 export function ConfirmButton({
   onConfirm,
   children,
-  confirmText = "Wirklich?",
+  confirmText = tr("ui.really"),
   className = "btn danger sm",
   disabled,
 }: {
@@ -108,10 +109,10 @@ export function ConfirmButton({
           onConfirm();
         }}
       >
-        Ja
+        {tr("ui.yes")}
       </button>
       <button className="btn sm" onClick={() => setArmed(false)}>
-        Nein
+        {tr("ui.no")}
       </button>
     </span>
   );
@@ -195,7 +196,7 @@ export function CopyBlock({ text, wrap }: { text: string; wrap?: boolean }) {
           }
         }}
       >
-        {copied ? "Kopiert" : "Kopieren"}
+        {copied ? tr("ui.copied") : tr("ui.copy")}
       </button>
     </div>
   );

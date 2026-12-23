@@ -286,7 +286,7 @@ func RenderFirewall(o Options) string {
 		if f.Drop {
 			fmt.Fprintf(&b, "\t\tabort %s\n", matcher)
 		} else {
-			fmt.Fprintf(&b, "\t\trespond %s \"Zugriff verweigert\" 403\n", matcher)
+			b.WriteString(refuse(o.Global.ErrorPages, matcher, "Zugriff verweigert"))
 		}
 	}
 	// Exempt from every block: the allowlist and the never-ban networks.
@@ -301,6 +301,14 @@ func RenderFirewall(o Options) string {
 		}
 		if len(ranges) > 0 {
 			writeIPLines(&b, "\t\t\tnot client_ip", ranges)
+		}
+	}
+
+	// Country rules also spare guests; the site marked them (guests.go).
+	exemptGeo := func(withPrivate bool) {
+		exempt(withPrivate)
+		if len(o.Guests) > 0 {
+			b.WriteString("\t\t\tnot vars cev_guest 1\n")
 		}
 	}
 
@@ -362,10 +370,10 @@ func RenderFirewall(o Options) string {
 		deny("@cev_fw_ip", "firewall-ip")
 	}
 	if f.UsesCountries() && f.CountrySource != CountryMaxMind {
-		renderCountryFromHeader(&b, o, f, exempt, deny)
+		renderCountryFromHeader(&b, o, f, exemptGeo, deny)
 	} else if f.UsesGeo() && o.Caps.Geo && o.GeoDB != "" {
 		b.WriteString("\t\t@cev_fw_geo {\n")
-		exempt(true)
+		exemptGeo(true)
 		renderMaxMindCountry(&b, o, f)
 		b.WriteString("\t\t}\n")
 		deny("@cev_fw_geo", "firewall-country")

@@ -87,6 +87,9 @@ func TestShippedPresetsLoad(t *testing.T) {
 	for _, p := range list {
 		// Every shipped preset must apply to an empty setup and a site.
 		site := sites.Site{ID: "s", Domains: []string{"s.example.com"}, Mode: "proxy", Upstreams: []string{"127.0.0.1:1"}, TLS: "auto", Enabled: true}
+		if p.WildcardFromSites { // needs to know the DNS provider
+			site.TLS, site.DNSProvider = sites.TLSDNS, "cloudflare"
+		}
 		res, err := Apply(list, p, sites.Global{}, []sites.Site{site}, nil)
 		if err != nil {
 			t.Errorf("%s: %v", p.ID, err)
@@ -100,6 +103,9 @@ func TestShippedPresetsLoad(t *testing.T) {
 			if p.WAFProfile != "" && (s.WAF == nil || s.WAF.Profile != p.WAFProfile || !s.WAF.Enabled) {
 				t.Errorf("%s: WAF-Profil nicht gesetzt: %+v", p.ID, s.WAF)
 			}
+		}
+		if p.WildcardFromSites && (len(res.Global.Wildcards) != 1 || res.Global.Wildcards[0].Domain != "example.com") {
+			t.Errorf("%s: %+v", p.ID, res.Global.Wildcards)
 		}
 		if p.Source != "builtin" {
 			t.Errorf("%s: Quelle %q", p.ID, p.Source)

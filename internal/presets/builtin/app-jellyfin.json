@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "id": "app-jellyfin",
+  "name": "App: Jellyfin",
+  "description": "Media server: standard headers and health check.",
+  "level": "safe",
+  "risks": "Add the address of this server as known proxy in Jellyfin (Networking), otherwise it logs the wrong address.",
+  "app": {
+    "images": [
+      "jellyfin/jellyfin",
+      "linuxserver/jellyfin"
+    ],
+    "ports": [
+      8096
+    ],
+    "ownLogin": true,
+    "webSocket": true,
+    "match": [
+      "<title>Jellyfin</title>"
+    ]
+  },
+  "site": {
+    "app": "jellyfin",
+    "securityHeaders": "standard",
+    "compress": true,
+    "healthUri": "/health",
+    "healthInterval": "30s",
+    "healthTimeout": "5s",
+    "adminPaths": {
+      "paths": [
+        "/metrics"
+      ]
+    }
+  }
+}

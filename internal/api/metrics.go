@@ -141,6 +141,14 @@ func (s *Server) renderMetrics() string {
 	w.vec("cev_blocked_total", "counter", "Refused requests by reason and site.", s.metrics.blocked.snapshot())
 	w.vec("cev_blocked_country_total", "counter", "Refused requests by visitor country.", s.metrics.countries.snapshot())
 
+	if list, err := s.Sites.List(); err == nil {
+		scores := map[string]float64{}
+		for id, g := range s.siteGrades(list) {
+			scores[labels("site", id)] = float64(g.Points)
+		}
+		w.vec("cev_site_security_score", "gauge", "Security score of each site, 0 to 100.", scores)
+	}
+
 	bans := 0
 	if s.Bans != nil {
 		bans = len(s.Bans.Active())

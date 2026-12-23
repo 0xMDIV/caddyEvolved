@@ -60,7 +60,7 @@ func TestACLWildcardAndPrivate(t *testing.T) {
 	if err := a.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	if out := renderACL(a, Options{}); !strings.Contains(out, "not client_ip private_ranges 192.168.20.0/24\n") {
+	if out := renderACL(a, "s", Options{}, false); !strings.Contains(out, "not client_ip private_ranges 192.168.20.0/24\n") {
 		t.Errorf("ACL:\n%s", out)
 	}
 }

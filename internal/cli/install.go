@@ -231,7 +231,10 @@ func printLogin(w io.Writer, a install.Answers, generated string, given bool) {
 // openUI uses the arrow-key interface on a terminal and numbered prompts
 // everywhere else.
 func openUI(ctx context.Context, stdout io.Writer) tui.UI {
-	if out, ok := stdout.(*os.File); ok {
+	if out, ok := tui.Unwrap(stdout).(*os.File); ok {
+		if _, plain := stdout.(*os.File); !plain {
+			return tui.Localized(tui.New(ctx, os.Stdin, out), terminalLanguage())
+		}
 		return tui.New(ctx, os.Stdin, out)
 	}
 	return tui.NewPlain(ctx, os.Stdin, stdout)

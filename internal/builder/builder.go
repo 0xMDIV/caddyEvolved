@@ -73,11 +73,15 @@ type Build struct {
 	// WAFTest is "ok" or "failed" after requests with allowed methods went
 	// through every site's WAF on the new binary; empty when no site has a
 	// WAF. A failed self-test blocks activation.
-	WAFTest       string    `json:"wafTest,omitempty"`
-	WAFTestError  string    `json:"wafTestError,omitempty"`
-	WAFTestOutput string    `json:"wafTestOutput,omitempty"`
-	Active        bool      `json:"active"`
-	ActivatedAt   time.Time `json:"activatedAt,omitzero"`
+	WAFTest       string `json:"wafTest,omitempty"`
+	WAFTestError  string `json:"wafTestError,omitempty"`
+	WAFTestOutput string `json:"wafTestOutput,omitempty"`
+	// VulnCheck is the result of govulncheck: ok, found or failed.
+	VulnCheck   string    `json:"vulnCheck,omitempty"`
+	VulnError   string    `json:"vulnError,omitempty"`
+	Vulns       []Vuln    `json:"vulns,omitempty"`
+	Active      bool      `json:"active"`
+	ActivatedAt time.Time `json:"activatedAt,omitzero"`
 }
 
 // Spec is a build request after plugin resolution.
@@ -353,15 +357,22 @@ func (m *Manager) run(ctx context.Context, id string) {
 		for _, mod := range b.Modules {
 			args = append(args, "--with", mod)
 		}
-		log("$ xcaddy " + strings.Join(args, " "))
-		cmd := exec.CommandContext(ctx, m.xcaddyBin(), args...)
-		cmd.Env = m.buildEnv()
-		cmd.Dir = m.buildDir(id)
-		if err := m.stream(cmd, log); err != nil {
+		err := buildWithSchemaRetry(ctx, args, log, func(argv []string, output func(string)) error {
+			log("$ xcaddy " + strings.Join(argv, " "))
+			cmd := exec.CommandContext(ctx, m.xcaddyBin(), argv...)
+			cmd.Env = m.buildEnv()
+			cmd.Dir = m.buildDir(id)
+			return m.stream(cmd, output)
+		})
+		if err != nil {
 			return fmt.Errorf("xcaddy build: %w", err)
 		}
 		setStage(StatusVerifying, "Binary prüfen")
-		return m.verify(ctx, id, log)
+		if err := m.verify(ctx, id, log); err != nil {
+			return err
+		}
+		m.recordVulns(ctx, id, out, log)
+		return nil
 	}()
 
 	m.update(id, func(b *Build) {
@@ -488,6 +499,30 @@ func (m *Manager) verify(ctx context.Context, id string, log func(string)) error
 		b.ValidateOK, b.ValidateOutput = validateOK, validateOut
 	})
 	return nil
+}
+
+// CrowdSec can pull in jsonschema 0.7, which removed an API used by Coraza
+// 3.8.2. Only retry this specific failure with Coraza's own dependency.
+func buildWithSchemaRetry(ctx context.Context, args []string, log func(string), run func([]string, func(string)) error) error {
+	conflict := false
+	err := run(args, func(line string) {
+		if strings.Contains(line, "coraza/v3@v3.8.2/internal/operators/validate_schema.go:") &&
+			strings.Contains(line, "schema.GetUnresolvedReferenceURIs undefined") {
+			conflict = true
+		}
+		log(line)
+	})
+	if err == nil || !conflict || ctx.Err() != nil {
+		return err
+	}
+	const schema = "github.com/kaptinlin/jsonschema"
+	for _, arg := range args {
+		if strings.HasPrefix(arg, schema) {
+			return err
+		}
+	}
+	log("Retrying Coraza 3.8.2 with jsonschema v0.4.6")
+	return run(append(args, "--replace", schema+"="+schema+"@v0.4.6"), log)
 }
 
 // stream runs cmd and forwards every output line. Stdout and stderr share one

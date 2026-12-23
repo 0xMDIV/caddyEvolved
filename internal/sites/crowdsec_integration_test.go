@@ -80,7 +80,7 @@ func TestIntegrationCrowdSecBouncer(t *testing.T) {
 	optNB := opt
 	optNB.NeverBan = []string{"127.0.0.0/8"}
 	// One caddy, two sites: a plain one and one rendered with 127/8 as never-ban.
-	global := RenderGlobal(opt)
+	global := strings.Replace(RenderGlobal(opt), "ticker_interval 15s", "ticker_interval 2s", 1) // same path, shorter wait
 	cfg := "{\n\tadmin off\n\tskip_install_trust\n" + indentGlobal(global) + "}\n\n" + RenderWith(site("a", port), nil, opt) + "\n" + RenderWith(site("b", port2), nil, optNB)
 	base := startCaddyRaw(t, bin, dir, cfg, port)
 	base2 := fmt.Sprintf("http://127.0.0.1:%d", port2)

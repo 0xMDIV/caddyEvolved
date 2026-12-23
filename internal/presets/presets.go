@@ -58,6 +58,9 @@ type ConfigPreset struct {
 	Global json.RawMessage `json:"global,omitempty"`
 	// Site is a JSON merge patch on each site it is applied to.
 	Site json.RawMessage `json:"site,omitempty"`
+	// WildcardFromSites adds a wildcard certificate for every domain the
+	// sites use subdomains of (names differ per installation, so no patch).
+	WildcardFromSites bool `json:"wildcardFromSites,omitempty"`
 	// Includes are other presets applied first (full-hardening).
 	Includes []string `json:"includes,omitempty"`
 	// Requires names things outside caddyEvolved, e.g. "crowdsec-engine".
@@ -65,8 +68,41 @@ type ConfigPreset struct {
 	// WAFProfile marks a preset as WAF profile for one app (vaultwarden,
 	// immich …); the site editor offers these in its WAF section.
 	WAFProfile string `json:"wafProfile,omitempty"`
+	// App marks a preset as template for one app (id app-<id>).
+	App *AppInfo `json:"app,omitempty"`
 	// Source is "builtin" or "custom" (set when loading).
 	Source string `json:"source"`
+}
+
+// AppInfo says how to recognize an app and what it needs.
+type AppInfo struct {
+	// Images are container image names without registry and tag.
+	Images []string `json:"images"`
+	// Ports the app listens on in the container; HTTPSPorts speak TLS.
+	Ports      []int `json:"ports"`
+	HTTPSPorts []int `json:"httpsPorts,omitempty"`
+	OwnLogin   bool  `json:"ownLogin,omitempty"`
+	WebSocket  bool  `json:"webSocket,omitempty"`
+	// Match are texts in the start page that identify the app.
+	Match []string `json:"match,omitempty"`
+}
+
+// AppID is the id sites carry in their app field, "" for other presets.
+func (p ConfigPreset) AppID() string {
+	if p.App == nil {
+		return ""
+	}
+	return strings.TrimPrefix(p.ID, "app-")
+}
+
+// ForApp finds the template of an app id.
+func ForApp(list []ConfigPreset, app string) (ConfigPreset, bool) {
+	for _, p := range list {
+		if app != "" && p.AppID() == app {
+			return p, true
+		}
+	}
+	return ConfigPreset{}, false
 }
 
 // PluginRef names a plugin by its catalog id (internal/plugins), or by
@@ -103,7 +139,7 @@ func (p ConfigPreset) Validate() error {
 			problems = append(problems, "global/site müssen JSON-Objekte sein")
 		}
 	}
-	if len(p.Global) == 0 && len(p.Site) == 0 && len(p.Includes) == 0 && len(p.Plugins) == 0 {
+	if len(p.Global) == 0 && len(p.Site) == 0 && len(p.Includes) == 0 && len(p.Plugins) == 0 && !p.WildcardFromSites {
 		problems = append(problems, "ändert nichts")
 	}
 	if len(problems) > 0 {
@@ -219,6 +255,13 @@ func Apply(all []ConfigPreset, p ConfigPreset, g sites.Global, list []sites.Site
 			if err := patch(&res.Global, step.Global); err != nil {
 				return Result{}, fmt.Errorf("%s (global): %w", step.ID, err)
 			}
+		}
+		if step.WildcardFromSites {
+			wc, err := sites.WildcardsFromSites(res.Sites, res.Global.Wildcards)
+			if err != nil {
+				return Result{}, fmt.Errorf("%s: %w", step.ID, err)
+			}
+			res.Global.Wildcards = wc
 		}
 		if len(step.Site) > 0 {
 			for i := range res.Sites {

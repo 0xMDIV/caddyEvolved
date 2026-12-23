@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "id": "app-plex",
+  "name": "App: Plex",
+  "description": "Media server: standard headers, tested WAF profile and health check.",
+  "level": "safe",
+  "risks": "Enter the public address in Plex under Network → Custom server access URLs, with port 443.",
+  "includes": [
+    "waf-profile-plex"
+  ],
+  "app": {
+    "images": [
+      "plexinc/pms-docker",
+      "linuxserver/plex"
+    ],
+    "ports": [
+      32400
+    ],
+    "ownLogin": true,
+    "webSocket": true,
+    "match": [
+      "MediaContainer",
+      "X-Plex-Protocol"
+    ]
+  },
+  "site": {
+    "app": "plex",
+    "securityHeaders": "standard",
+    "compress": true,
+    "healthUri": "/identity",
+    "healthInterval": "30s",
+    "healthTimeout": "5s"
+  }
+}

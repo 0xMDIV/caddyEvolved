@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "id": "app-immich",
+  "name": "App: Immich",
+  "description": "Photos and videos: standard headers, WAF profile for uploads of any size, health check.",
+  "level": "safe",
+  "includes": [
+    "waf-profile-immich"
+  ],
+  "app": {
+    "images": [
+      "immich-app/immich-server"
+    ],
+    "ports": [
+      2283
+    ],
+    "ownLogin": true,
+    "webSocket": true,
+    "match": [
+      "<title>Immich</title>",
+      "content=\"Immich"
+    ]
+  },
+  "site": {
+    "app": "immich",
+    "securityHeaders": "standard",
+    "compress": true,
+    "healthUri": "/api/server/ping",
+    "healthInterval": "30s",
+    "healthTimeout": "5s"
+  }
+}
