@@ -34,7 +34,7 @@ func (s *Server) newAIProvider(c ai.Config) (ai.Provider, error) {
 func (s *Server) browserOnly(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if sess, _ := sessionFromContext(r.Context()); sess.Token != "" || sess.Bearer {
-			writeErr(w, http.StatusForbidden, "ai_session_only", "Der KI-Chat ist nur in der Weboberfläche verfügbar – API-Tokens nutzen /mcp")
+			writeErr(w, http.StatusForbidden, "ai_session_only", "Das geht nur in der Weboberfläche, nicht mit einem API-Token")
 			return
 		}
 		next(w, r)
@@ -43,7 +43,7 @@ func (s *Server) browserOnly(next http.HandlerFunc) http.HandlerFunc {
 
 func (s *Server) handleAISettingsGet(w http.ResponseWriter, r *http.Request) {
 	out := s.loadAIConfig().Public()
-	out["presets"] = ai.Presets
+	out["templates"] = ai.ProviderTemplates
 	out["defaultModel"] = ai.DefaultModel
 	writeJSON(w, http.StatusOK, out)
 }
@@ -111,7 +111,7 @@ func (s *Server) handleAIModels(w http.ResponseWriter, r *http.Request) {
 func chatView(c *ai.Chat) map[string]any {
 	return map[string]any{
 		"id": c.ID, "title": c.Title, "created": c.Created, "updated": c.Updated,
-		"display": c.Display, "proposals": c.Proposals, "pending": c.Pending(),
+		"display": c.Display, "proposals": c.Proposals, "pending": c.Pending(), "tokens": c.Tokens,
 	}
 }
 

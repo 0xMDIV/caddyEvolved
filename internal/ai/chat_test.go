@@ -181,6 +181,25 @@ func TestExpiredProposalNotRun(t *testing.T) {
 	}
 }
 
+// Nobody watches an agent run: its proposals live for days and across a
+// restart, and expired ones are no longer counted as open.
+func TestAgentProposalsLiveLonger(t *testing.T) {
+	_, _, _, st, _ := setup(t)
+	c, _ := st.Create()
+	c.Agent = true
+	c.Proposals = []Proposal{{ID: "a", State: StatePending, Created: time.Now().Add(-20 * time.Hour)}, {ID: "b", State: StatePending, Created: time.Now().Add(-100 * time.Hour)}}
+	st.Save(c)
+	later := NewStore(st.dir, time.Now())
+	c, _ = later.Get(c.ID)
+	if c.expired(c.Proposals[0]) || !c.expired(c.Proposals[1]) || c.Pending() != 1 {
+		t.Errorf("a %v b %v offen %d", c.expired(c.Proposals[0]), c.expired(c.Proposals[1]), c.Pending())
+	}
+	c.Agent = false
+	if c.Pending() != 0 {
+		t.Error("verfallene Vorschläge gelten als offen")
+	}
+}
+
 func TestSendAfterExpiryClosesOpenCalls(t *testing.T) {
 	e, p, _, st, _ := setup(t, Message{Role: RoleAssistant, Calls: []ToolCall{call("1", "delete_site", `{}`)}})
 	c, _ := st.Create()
@@ -320,3 +339,48 @@ func (f providerFunc) Turn(_ context.Context, system string, _ []ToolDef, h []Me
 	return f(system, h)
 }
 func (f providerFunc) Models(context.Context) ([]string, error) { return nil, nil }
+
+func TestUsageAndOnTurn(t *testing.T) {
+	turns := 0
+	p := providerFunc(func(system string, h []Message) (Message, error) {
+		turns++
+		return Message{Role: RoleAssistant, Calls: []ToolCall{{ID: "c" + strings.Repeat("x", turns), Name: "list_sites", Args: json.RawMessage(`{}`)}}, Usage: &Usage{In: 600, Out: 100}}, nil
+	})
+	log, _ := aiaudit.Open(t.TempDir())
+	e := &Engine{Provider: p, Exec: &fakeExec{}, Audit: log}
+	spent := 0
+	e.OnTurn = func(u Usage) error {
+		spent += u.Total()
+		if spent > 1000 {
+			return errors.New("Budget erreicht")
+		}
+		return nil
+	}
+	c := &Chat{ID: "u"}
+	err := e.Send(context.Background(), c, "los", "")
+	if err == nil || err.Error() != "Budget erreicht" || turns != 2 || c.Tokens.Total() != 1400 {
+		t.Fatalf("err=%v turns=%d tokens=%+v", err, turns, c.Tokens)
+	}
+	last := c.Display[len(c.Display)-1]
+	if last.Kind != "error" || last.Text != "Budget erreicht" {
+		t.Errorf("%+v", last)
+	}
+}
+
+func TestAutoRunsWithoutProposal(t *testing.T) {
+	e, _, x, _, _ := setup(t, Message{Role: RoleAssistant, Calls: []ToolCall{call("1", "delete_site", `{}`)}}, Message{Role: RoleAssistant, Text: "fertig"})
+	e.Exec = autoExec{x}
+	c := &Chat{ID: "a"}
+	if err := e.Send(context.Background(), c, "x", ""); err != nil {
+		t.Fatal(err)
+	}
+	if len(c.Proposals) != 0 || !slices.Equal(x.ran, []string{"delete_site"}) {
+		t.Errorf("Auto: %v / %v", c.Proposals, x.ran)
+	}
+}
+
+type autoExec struct{ *fakeExec }
+
+func (a autoExec) Tools() []ToolSpec {
+	return []ToolSpec{{Name: "delete_site", Auto: true}}
+}

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { IconCheck, IconCopy, IconWorldSearch } from "@tabler/icons-react";
 import { api } from "../api";
 import { countryName } from "./countries";
+import { tr } from "../i18n";
 
 /** Country and network of an IP, as the API returns it in "ipGeo". */
 export interface IPGeo {
@@ -70,20 +71,27 @@ async function copy(text: string) {
 }
 
 /** IPCell shows an IP with its country, a copy button and the lookup link. */
-export function IPCell({ ip, geo, onFilter }: { ip: string; geo?: IPGeo; onFilter?: () => void }) {
+export function IPCell({ ip, geo, onFilter, cdnCountry }: { ip: string; geo?: IPGeo; onFilter?: () => void; cdnCountry?: string }) {
   const url = useLookupUrl();
   const [copied, setCopied] = useState(false);
   if (!ip) return <span className="muted">–</span>;
   const net = geo?.asnOrg ? `AS${geo.asn} ${geo.asnOrg}` : "";
   return (
     <span className="ip-cell" onClick={(e) => e.stopPropagation()}>
-      {geo?.country && (
-        <span className="ip-country" title={[countryName(geo.country), net].filter(Boolean).join(" · ")}>
-          {flag(geo.country)} {geo.country}
+      {cdnCountry ? (
+        <span className="ip-country" title={[countryName(cdnCountry), tr("ip.countryFromTheCdnHeader"), net].filter(Boolean).join(" · ")}>
+          {flag(cdnCountry)} {cdnCountry}
+          <sup className="muted">CDN</sup>
         </span>
+      ) : (
+        geo?.country && (
+          <span className="ip-country" title={[countryName(geo.country), tr("ip.countryFromMaxmindDbIp"), net].filter(Boolean).join(" · ")}>
+            {flag(geo.country)} {geo.country}
+          </span>
+        )
       )}
       {onFilter ? (
-        <button className="link-btn mono" title={net ? `${net} – nach dieser IP filtern` : "Nach dieser IP filtern"} onClick={onFilter}>
+        <button className="link-btn mono" title={net ? tr("ip.filterByThisIp", { net }) : tr("ip.filterByThisIp2")} onClick={onFilter}>
           {ip}
         </button>
       ) : (
@@ -93,8 +101,8 @@ export function IPCell({ ip, geo, onFilter }: { ip: string; geo?: IPGeo; onFilte
       )}
       <button
         className="icon-btn"
-        title="IP kopieren"
-        aria-label="IP kopieren"
+        title={tr("ip.copyIp")}
+        aria-label={tr("ip.copyIp")}
         onClick={() => {
           copy(ip).then(() => {
             setCopied(true);
@@ -104,7 +112,7 @@ export function IPCell({ ip, geo, onFilter }: { ip: string; geo?: IPGeo; onFilte
       >
         {copied ? <IconCheck size={14} /> : <IconCopy size={14} />}
       </button>
-      <a className="icon-btn" title="IP prüfen" aria-label="IP prüfen" href={url.replace("{ip}", encodeURIComponent(ip))} target="_blank" rel="noopener noreferrer">
+      <a className="icon-btn" title={tr("ip.checkIp")} aria-label={tr("ip.checkIp")} href={url.replace("{ip}", encodeURIComponent(ip))} target="_blank" rel="noopener noreferrer">
         <IconWorldSearch size={14} />
       </a>
     </span>
@@ -126,7 +134,7 @@ export function Redacted({ text }: { text: string }) {
           <span
             key={i}
             className={shown ? "redacted shown" : "redacted"}
-            title={shown ? "Gekürzt – der volle Wert wird nicht gespeichert" : "Geschwärzt – klicken zum Anzeigen"}
+            title={shown ? tr("ip.shortenedTheFullValueIs") : tr("ip.hiddenClickToShow")}
             onClick={(e) => (e.stopPropagation(), setShown(true))}
           >
             {p}

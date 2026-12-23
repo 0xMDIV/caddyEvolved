@@ -18,7 +18,7 @@ func (s *Server) startNeverBan(ctx context.Context) {
 	s.NeverBan.OnStableChange(func() {
 		rctx, cancel := context.WithTimeout(ctx, time.Minute)
 		defer cancel()
-		s.resyncSites(rctx, "Never-Ban: Adressen des Servers/Anschlusses geändert")
+		_ = s.resyncSites(rctx, "Never-Ban: Adressen des Servers/Anschlusses geändert")
 	})
 	go func() {
 		tick := time.NewTicker(time.Minute)

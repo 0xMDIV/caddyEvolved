@@ -106,3 +106,16 @@ func TestQueryAcrossRotation(t *testing.T) {
 		t.Fatalf("filter matched %d", r.Matched)
 	}
 }
+
+func TestParseCountryFromCDNHeader(t *testing.T) {
+	raw := `{"ts":1700000000.5,"msg":"handled request","status":403,"cev_block":"firewall-country","cev_country":"cn","cev_country_src":"cdn-header","request":{"remote_ip":"173.245.48.9","client_ip":"203.0.113.5","host":"a.example.com","method":"GET","uri":"/"}}`
+	e, ok := Parse([]byte(raw))
+	if !ok || e.Country != "CN" || e.CountrySource != "cdn-header" || e.IP != "203.0.113.5" {
+		t.Errorf("%+v", e)
+	}
+	// Without the source tag the value is not believed.
+	e, _ = Parse([]byte(strings.Replace(raw, `,"cev_country_src":"cdn-header"`, "", 1)))
+	if e.Country != "" {
+		t.Errorf("Land ohne Quelle übernommen: %+v", e)
+	}
+}

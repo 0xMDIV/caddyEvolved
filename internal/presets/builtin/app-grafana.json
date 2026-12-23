@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "id": "app-grafana",
+  "name": "App: Grafana",
+  "description": "Dashboards: standard headers, health check, metrics blocked.",
+  "level": "safe",
+  "risks": "Set root_url in Grafana to the public address.",
+  "app": {
+    "images": [
+      "grafana/grafana",
+      "grafana/grafana-oss",
+      "grafana/grafana-enterprise"
+    ],
+    "ports": [
+      3000
+    ],
+    "ownLogin": true,
+    "webSocket": true,
+    "match": [
+      "<title>Grafana</title>"
+    ]
+  },
+  "site": {
+    "app": "grafana",
+    "securityHeaders": "standard",
+    "compress": true,
+    "healthUri": "/api/health",
+    "healthInterval": "30s",
+    "healthTimeout": "5s",
+    "adminPaths": {
+      "paths": [
+        "/metrics"
+      ]
+    }
+  }
+}

@@ -69,7 +69,7 @@ func sendEvent(w http.ResponseWriter, e events.Event) bool {
 	if err != nil {
 		return true // a broken record must not kill the stream
 	}
-	_, err = fmt.Fprintf(w, "event: %s\nid: %s\ndata: %s\n\n", e.Kind, e.ID, data)
+	_, err = fmt.Fprintf(w, "event: %s\nid: %s\ndata: %s\n\n", e.Kind, e.ID, localize(w, data, !e.OK))
 	return err == nil
 }
 

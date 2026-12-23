@@ -44,7 +44,7 @@ func TestProxyRangesFallback(t *testing.T) {
 }
 
 func TestUpdateProxyKeepsOldOnEmpty(t *testing.T) {
-	body := `{"addresses":["198.51.100.0/24"]}`
+	body := `{"addresses":["104.16.0.0/13"]}`
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte(body)) }))
 	defer srv.Close()
 	p := ProxyProvider{ID: "test", URLs: []string{srv.URL}}
@@ -56,7 +56,7 @@ func TestUpdateProxyKeepsOldOnEmpty(t *testing.T) {
 	if _, err := updateProxy(context.Background(), dir, p); err == nil {
 		t.Fatal("leere Antwort ohne Fehler")
 	}
-	if got := proxyCache(dir, "test"); !slices.Equal(got, []string{"198.51.100.0/24"}) {
+	if got := proxyCache(dir, "test"); !slices.Equal(got, []string{"104.16.0.0/13"}) {
 		t.Fatalf("alte Liste verloren: %v", got)
 	}
 }

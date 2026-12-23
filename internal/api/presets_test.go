@@ -22,7 +22,7 @@ func presetServer(t *testing.T) (*Server, string) {
 	paths := config.NewPaths(root)
 	store, _ := auth.LoadStore(filepath.Join(root, "auth.json"))
 	store.SetPassword("Sehr-Geheim-123!")
-	write, _, _ := store.CreateToken("schreiber", auth.ScopeWrite, 0)
+	write, _, _ := store.CreateToken(auth.TokenSpec{Name: "schreiber", Scope: auth.ScopeWrite})
 	for _, d := range []string{filepath.Dir(paths.CaddyBin), filepath.Dir(paths.Caddyfile), paths.SitesDir, paths.Etc} {
 		os.MkdirAll(d, 0o755)
 	}

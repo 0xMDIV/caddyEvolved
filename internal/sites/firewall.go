@@ -36,6 +36,15 @@ type Firewall struct {
 	// private addresses always pass, the plugin would see them as unknown.
 	BlockCountries []string `json:"blockCountries,omitempty"`
 	AllowCountries []string `json:"allowCountries,omitempty"`
+	// CountrySource picks where the country comes from (countrysource.go):
+	// "" MaxMind, "cdn-header", "cdn-header-with-maxmind-fallback".
+	CountrySource string `json:"countrySource,omitempty"`
+	// CountryHeaderProvider is a proxy provider id or "custom" (own edge);
+	// CountryHeader overrides the header name, CountryHeaderNets add
+	// trusted direct sources (needed for "custom").
+	CountryHeaderProvider string   `json:"countryHeaderProvider,omitempty"`
+	CountryHeader         string   `json:"countryHeader,omitempty"`
+	CountryHeaderNets     []string `json:"countryHeaderNets,omitempty"`
 	// BlockASN are network operators, e.g. 14061 for DigitalOcean.
 	BlockASN []int `json:"blockAsn,omitempty"`
 	// Drop closes the connection instead of answering 403.
@@ -57,6 +66,12 @@ type CustomList struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
 	URL  string `json:"url"`
+	// Feed settings, see blocklists.List.
+	Level         string `json:"level,omitempty"`
+	Column        int    `json:"column,omitempty"`
+	IntervalHours int    `json:"intervalHours,omitempty"`
+	MaxAgeHours   int    `json:"maxAgeHours,omitempty"`
+	Target        string `json:"target,omitempty"`
 }
 
 var reCustomList = regexp.MustCompile(`^` + blocklists.CustomPrefix + `[a-z0-9-]{1,40}$`)
@@ -68,7 +83,8 @@ func (f Firewall) ListByID(id string) (blocklists.List, bool) {
 	}
 	for _, c := range f.CustomLists {
 		if c.ID == id {
-			return blocklists.List{ID: c.ID, Name: c.Name, URLs: []string{c.URL}, Source: c.URL, Custom: true}, true
+			return blocklists.List{ID: c.ID, Name: c.Name, URLs: []string{c.URL}, Source: c.URL, Custom: true, Level: c.Level,
+				Column: c.Column, IntervalHours: c.IntervalHours, MaxAgeHours: c.MaxAgeHours, Target: c.Target}, true
 		}
 	}
 	return blocklists.List{}, false
@@ -136,6 +152,11 @@ func (f *Firewall) Normalize() {
 	f.Allow = ipList(f.Allow)
 	f.Block = ipList(f.Block)
 	f.NeverBan = ipList(f.NeverBan)
+	f.CountryHeaderNets = ipList(f.CountryHeaderNets)
+	f.CountryHeader = strings.TrimSpace(f.CountryHeader)
+	if f.CountrySource == CountryMaxMind {
+		f.CountryHeaderProvider, f.CountryHeader, f.CountryHeaderNets = "", "", nil
+	}
 	f.Lists = cleanList(f.Lists)
 	f.BlockCountries = upper(cleanList(f.BlockCountries))
 	f.AllowCountries = upper(cleanList(f.AllowCountries))
@@ -185,6 +206,16 @@ func (f Firewall) validate() []string {
 			problems = append(problems, "Firewall: eigene Sperrliste braucht einen Namen (bis 80 Zeichen)")
 		case !blocklists.ValidURL(c.URL):
 			problems = append(problems, fmt.Sprintf("Firewall: Sperrliste %q – Adresse muss mit https:// oder http:// beginnen", c.Name))
+		case c.Column < 0 || c.Column > 50:
+			problems = append(problems, fmt.Sprintf("Firewall: Sperrliste %q – Spalte 1 bis 50", c.Name))
+		case c.IntervalHours < 0 || c.IntervalHours > 168:
+			problems = append(problems, fmt.Sprintf("Firewall: Sperrliste %q – Intervall 1 bis 168 Stunden", c.Name))
+		case c.MaxAgeHours != 0 && (c.MaxAgeHours < 1 || c.MaxAgeHours > 24*90 || c.MaxAgeHours < c.IntervalHours):
+			problems = append(problems, fmt.Sprintf("Firewall: Sperrliste %q – Ablauf muss mindestens so lang wie das Intervall sein (höchstens 90 Tage)", c.Name))
+		case c.Target != "" && c.Target != "firewall" && c.Target != "crowdsec":
+			problems = append(problems, fmt.Sprintf("Firewall: Sperrliste %q – Ziel firewall oder crowdsec", c.Name))
+		case c.Level != "" && c.Level != "sicher" && c.Level != "mittel" && c.Level != "streng":
+			problems = append(problems, fmt.Sprintf("Firewall: Sperrliste %q – Stufe sicher, mittel oder streng", c.Name))
 		}
 		seen[c.ID] = true
 	}
@@ -193,6 +224,7 @@ func (f Firewall) validate() []string {
 			problems = append(problems, fmt.Sprintf("Firewall: Ländercode %q ungültig (zwei Buchstaben, z. B. CN)", c))
 		}
 	}
+	problems = append(problems, f.validateCountrySource()...)
 	if len(f.BlockCountries) > 0 && len(f.AllowCountries) > 0 {
 		problems = append(problems, "Firewall: Länder entweder sperren oder nur bestimmte erlauben, nicht beides")
 	}
@@ -207,7 +239,12 @@ func (f Firewall) validate() []string {
 }
 
 // UsesGeo / UsesASN report which database the rules need.
-func (f Firewall) UsesGeo() bool { return f.Enabled && len(f.BlockCountries)+len(f.AllowCountries) > 0 }
+func (f Firewall) UsesGeo() bool { return f.UsesCountries() && f.CountrySource != CountryCDNHeader }
+
+// UsesCountries reports whether country rules are set, whatever the source.
+func (f Firewall) UsesCountries() bool {
+	return f.Enabled && len(f.BlockCountries)+len(f.AllowCountries) > 0
+}
 func (f Firewall) UsesASN() bool { return f.Enabled && len(f.BlockASN) > 0 }
 
 // firewallOn reports whether the site imports the firewall rules.
@@ -249,7 +286,7 @@ func RenderFirewall(o Options) string {
 		if f.Drop {
 			fmt.Fprintf(&b, "\t\tabort %s\n", matcher)
 		} else {
-			fmt.Fprintf(&b, "\t\trespond %s \"Zugriff verweigert\" 403\n", matcher)
+			b.WriteString(refuse(o.Global.ErrorPages, matcher, "Zugriff verweigert"))
 		}
 	}
 	// Exempt from every block: the allowlist and the never-ban networks.
@@ -264,6 +301,14 @@ func RenderFirewall(o Options) string {
 		}
 		if len(ranges) > 0 {
 			writeIPLines(&b, "\t\t\tnot client_ip", ranges)
+		}
+	}
+
+	// Country rules also spare guests; the site marked them (guests.go).
+	exemptGeo := func(withPrivate bool) {
+		exempt(withPrivate)
+		if len(o.Guests) > 0 {
+			b.WriteString("\t\t\tnot vars cev_guest 1\n")
 		}
 	}
 
@@ -324,16 +369,13 @@ func RenderFirewall(o Options) string {
 		b.WriteString("\t\t}\n")
 		deny("@cev_fw_ip", "firewall-ip")
 	}
-	if f.UsesGeo() && o.Caps.Geo && o.GeoDB != "" {
+	if f.UsesCountries() && f.CountrySource != CountryMaxMind {
+		renderCountryFromHeader(&b, o, f, exemptGeo, deny)
+	} else if f.UsesGeo() && o.Caps.Geo && o.GeoDB != "" {
 		b.WriteString("\t\t@cev_fw_geo {\n")
-		exempt(true)
-		fmt.Fprintf(&b, "\t\t\tnot maxmind_geolocation {\n\t\t\t\tdb_path %s\n", filepath.ToSlash(o.GeoDB))
-		if len(f.AllowCountries) > 0 {
-			fmt.Fprintf(&b, "\t\t\t\tallow_countries %s\n", strings.Join(f.AllowCountries, " "))
-		} else {
-			fmt.Fprintf(&b, "\t\t\t\tdeny_countries %s\n", strings.Join(f.BlockCountries, " "))
-		}
-		b.WriteString("\t\t\t}\n\t\t}\n")
+		exemptGeo(true)
+		renderMaxMindCountry(&b, o, f)
+		b.WriteString("\t\t}\n")
 		deny("@cev_fw_geo", "firewall-country")
 	}
 	if f.UsesASN() && o.Caps.Geo && o.ASNDB != "" {
@@ -367,3 +409,5 @@ func dedent(s, prefix string) string {
 	}
 	return strings.Join(lines, "\n")
 }
+
+func slashPath(p string) string { return filepath.ToSlash(p) }

@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -162,19 +164,61 @@ func updateProxy(ctx context.Context, dir string, p ProxyProvider) (int, error) 
 	if parse == nil {
 		parse = parseRanges
 	}
-	var all []string
-	for _, u := range p.URLs {
-		data, err := get(ctx, u, 8<<20)
-		if err != nil {
-			return 0, err
-		}
-		all = append(all, parse(data)...)
+	all, err := fetchProxy(ctx, p, parse)
+	if err == nil {
+		err = plausible(proxyFile(dir, p.ID), len(all))
 	}
-	if len(all) == 0 {
-		return 0, errors.New(p.Label + ": keine Adressbereiche in der Antwort")
+	if err != nil {
+		err = fmt.Errorf("%s: %w", p.Label, err)
+		recordFailure(proxyFile(dir, p.ID), err)
+		return 0, err
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return 0, err
 	}
-	return len(all), writeAtomic(proxyFile(dir, p.ID), []byte(strings.Join(all, "\n")+"\n"))
+	if err := writeAtomic(proxyFile(dir, p.ID), []byte(strings.Join(all, "\n")+"\n")); err != nil {
+		return 0, err
+	}
+	recordSuccess(proxyFile(dir, p.ID), 0)
+	return len(all), nil
 }
+
+// maxProxyRanges: no provider publishes more; more means a wrong document.
+const maxProxyRanges = 5000
+
+// fetchProxy downloads and strictly checks a provider's ranges. Trusting a
+// range lets it name any visitor IP, so one bad entry refuses the update.
+func fetchProxy(ctx context.Context, p ProxyProvider, parse func([]byte) []string) ([]string, error) {
+	var all []string
+	for _, u := range p.URLs {
+		var data []byte
+		err := stream(ctx, u, 8<<20, func(r io.Reader) error {
+			var err error
+			data, err = io.ReadAll(r)
+			return err
+		})
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, parse(data)...)
+	}
+	if len(all) == 0 {
+		return nil, errors.New("keine Adressbereiche in der Antwort")
+	}
+	if len(all) > maxProxyRanges {
+		return nil, fmt.Errorf("%d Adressbereiche – mehr als %d, die Antwort ist kein Adressverzeichnis", len(all), maxProxyRanges)
+	}
+	for _, r := range all {
+		pr, ok := prefix(r)
+		if !ok {
+			return nil, fmt.Errorf("ungültiger Eintrag %q", r)
+		}
+		if why := CheckPrefix(pr); why != "" {
+			return nil, fmt.Errorf("Eintrag %s abgelehnt: %s – die Liste wird nicht übernommen", r, why)
+		}
+	}
+	return all, nil
+}
+
+// ProxyStatus is the outcome of the last download of a provider's ranges.
+func ProxyStatus(dir, id string) Status { return ReadStatus(proxyFile(dir, id)) }

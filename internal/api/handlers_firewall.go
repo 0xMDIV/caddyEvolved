@@ -57,6 +57,9 @@ type listOut struct {
 	blocklists.List
 	Entries int       `json:"entries"`
 	Updated time.Time `json:"updated,omitzero"`
+	// Error is the last failed download; the stored list stays in use.
+	Error   string `json:"error,omitempty"`
+	Dropped int    `json:"dropped,omitempty"`
 }
 
 func (s *Server) handleFirewallGet(w http.ResponseWriter, r *http.Request) {
@@ -74,7 +77,8 @@ func (s *Server) handleFirewallGet(w http.ResponseWriter, r *http.Request) {
 	stats := blocklists.Stat(s.listDir(), ids)
 	lists := make([]listOut, 0, len(all))
 	for _, l := range all {
-		lists = append(lists, listOut{List: l, Entries: stats[l.ID].Entries, Updated: stats[l.ID].Updated})
+		st := stats[l.ID]
+		lists = append(lists, listOut{List: l, Entries: st.Entries, Updated: st.Updated, Error: st.Error, Dropped: st.Dropped})
 	}
 	out := map[string]any{
 		"firewall": fw,
@@ -104,10 +108,19 @@ func (s *Server) handleFirewallGet(w http.ResponseWriter, r *http.Request) {
 // handleFirewallSave replaces the firewall rules. Lists and databases the
 // rules need are fetched first, so the rules work as soon as they are saved.
 func (s *Server) handleFirewallSave(w http.ResponseWriter, r *http.Request) {
-	var f sites.Firewall
-	if err := decode(r, &f); err != nil {
+	// GET answers {"firewall": …}; sent back like that it must not count as
+	// empty rules.
+	var in struct {
+		sites.Firewall
+		Wrapped *sites.Firewall `json:"firewall"`
+	}
+	if err := decode(r, &in); err != nil {
 		writeErr(w, http.StatusBadRequest, "bad_request", errText(err))
 		return
+	}
+	f := in.Firewall
+	if in.Wrapped != nil {
+		f = *in.Wrapped
 	}
 	g := s.loadGlobal()
 	before := g.Firewall
@@ -202,7 +215,8 @@ func (s *Server) handleIPSpecResolve(w http.ResponseWriter, r *http.Request) {
 // operator sees before adding it whether the address works.
 func (s *Server) handleFirewallListTest(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		URL string `json:"url"`
+		URL    string `json:"url"`
+		Column int    `json:"column"`
 	}
 	if err := decode(r, &in); err != nil {
 		writeErr(w, http.StatusBadRequest, "bad_request", errText(err))
@@ -215,7 +229,7 @@ func (s *Server) handleFirewallListTest(w http.ResponseWriter, r *http.Request) 
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
 	defer cancel()
-	entries, err := blocklists.Fetch(ctx, []string{in.URL})
+	entries, err := blocklists.FetchColumn(ctx, []string{in.URL}, in.Column)
 	if err != nil {
 		writeErr(w, http.StatusBadGateway, "download", err.Error())
 		return
@@ -241,13 +255,16 @@ func (s *Server) handleFirewallQuick(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.Bans.TakeChanges()
-		s.resyncSites(r.Context(), "Auto-Bann: "+in.IP+" entsperrt")
+		if resyncFailed(w, s.resyncSites(r.Context(), "Auto-Bann: "+in.IP+" entsperrt")) {
+			return
+		}
 		writeJSON(w, http.StatusOK, map[string]any{"unbanned": in.IP})
 		return
 	}
 	// A manual decision replaces the automatic one.
 	if s.Bans.Unban(in.IP) {
 		s.Bans.TakeChanges()
+		s.resyncOpen.Store(true) // written below or, if that fails, by the retry
 	}
 	g := s.loadGlobal()
 	f := &g.Firewall
@@ -296,7 +313,9 @@ func (s *Server) handleFirewallRefresh(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadGateway, "download", err.Error())
 		return
 	}
-	s.resyncSites(ctx, "Firewall-Listen aktualisiert")
+	if resyncFailed(w, s.resyncSites(ctx, "Firewall-Listen aktualisiert")) {
+		return
+	}
 	s.handleFirewallGet(w, r)
 }
 
@@ -304,27 +323,79 @@ func (s *Server) handleFirewallRefresh(w http.ResponseWriter, r *http.Request) {
 // databases always, stale ones when force is set or they are old enough.
 // A failed refresh of data already on disk is not an error.
 func (s *Server) ensureFirewallData(ctx context.Context, f sites.Firewall, force bool) error {
+	_, err := s.refreshFirewallLists(ctx, f, force)
+	return err
+}
+
+// firewallListIDs are the active lists rendered into the firewall: not
+// those that feed CrowdSec, and not those whose copy expired.
+func (s *Server) firewallListIDs(f sites.Firewall) []string {
+	var out []string
+	for _, id := range f.Lists {
+		l, ok := f.ListByID(id)
+		if ok && (l.ToCrowdSec() || l.Stale(s.listDir())) {
+			continue
+		}
+		out = append(out, id)
+	}
+	return out
+}
+
+// refreshFirewallLists downloads the due lists; changed reports whether
+// any stored list was replaced (only then must the sites be rendered).
+func (s *Server) refreshFirewallLists(ctx context.Context, f sites.Firewall, force bool) (changed bool, err error) {
 	if !f.Enabled {
-		return nil
+		return false, nil
 	}
 	var errs []error
+	var got []*blocklists.Downloaded
+	due, missing := 0, 0
 	for _, id := range f.Lists {
 		age := blocklists.Age(s.listDir(), id)
-		if !force && age < 20*time.Hour {
-			continue
-		}
 		l, ok := f.ListByID(id)
-		if !ok {
+		if !ok || !force && age < l.Interval() {
 			continue
 		}
-		if _, err := blocklists.Update(ctx, s.listDir(), l); err != nil && age > 1<<61 {
+		due++
+		d, err := blocklists.Download(ctx, s.listDir(), l)
+		if err != nil {
+			if age > 1<<61 {
+				missing++
+				errs = append(errs, err)
+			}
+			continue
+		}
+		got = append(got, d)
+	}
+	// Replace only when the round as a whole worked: if most downloads
+	// fail (an outage, a proxy in the way), keep every list as it is.
+	if due >= 2 && float64(len(got)) < blocklists.RoundQuorum*float64(due) {
+		reason := fmt.Errorf("nur %d von %d Listen geladen – Aktualisierung zurückgehalten, alter Stand bleibt aktiv", len(got), due)
+		for _, d := range got {
+			d.Hold(reason)
+		}
+		got = nil
+		if missing == 0 {
+			errs = append(errs, reason)
+		}
+	}
+	for _, d := range got {
+		if _, err := d.Commit(); err != nil {
 			errs = append(errs, err)
+			continue
+		}
+		changed = true
+		if d.List().ToCrowdSec() {
+			if err := s.pushCrowdSecFeed(ctx, d.List(), d.Entries()); err != nil {
+				d.Hold(err)
+				errs = append(errs, err)
+			}
 		}
 	}
 	if err := s.ensureGeoRules(ctx, f.UsesGeo(), f.UsesASN()); err != nil {
 		errs = append(errs, err)
 	}
-	return errors.Join(errs...)
+	return changed, errors.Join(errs...)
 }
 
 // ensureGeoRules makes sure the geo plugin is built and the databases exist.
@@ -352,9 +423,10 @@ func (s *Server) ensureGeoRules(ctx context.Context, country, asn bool) error {
 // firewallLoop keeps lists and databases fresh: lists daily, the geo
 // databases when DB-IP publishes the new month.
 func (s *Server) firewallLoop(ctx context.Context) {
-	tick := time.NewTicker(6 * time.Hour)
+	// Hourly: feeds may ask for short intervals. Proxy ranges stay at 6 h.
+	tick := time.NewTicker(time.Hour)
 	defer tick.Stop()
-	for {
+	for n := 1; ; n++ {
 		select {
 		case <-ctx.Done():
 			return
@@ -370,11 +442,19 @@ func (s *Server) firewallLoop(ctx context.Context) {
 		}
 		before := s.siteOptions()
 		rctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
-		_ = s.ensureFirewallData(rctx, g.Firewall, false)
+		listsChanged, _ := s.refreshFirewallLists(rctx, g.Firewall, false)
+		if s.loadCFMirror().Enabled {
+			_, _ = s.syncCFMirror(rctx, false) // pushes only when the entries changed
+		}
 		_ = s.ensureGeoRules(rctx, geo, g.Firewall.UsesASN())
-		_ = s.ensureProxyRanges(rctx, g, true)
-		if after := s.siteOptions(); after.GeoDB != before.GeoDB || after.ASNDB != before.ASNDB || len(g.Firewall.Lists) > 0 || len(g.RealIP.Providers) > 0 {
-			s.resyncSites(rctx, "Firewall-Listen aktualisiert")
+		proxies := n%6 == 0 && len(g.RealIP.Providers) > 0
+		if proxies {
+			_ = s.ensureProxyRanges(rctx, g, true)
+		}
+		// A list that just expired drops out of the rendered firewall too.
+		expired := len(blocklists.Load(s.listDir(), s.firewallListIDs(g.Firewall))) != len(before.FirewallLists)
+		if after := s.siteOptions(); after.GeoDB != before.GeoDB || after.ASNDB != before.ASNDB || listsChanged || proxies || expired {
+			_ = s.resyncSites(rctx, "Firewall-Listen aktualisiert")
 		}
 		cancel()
 	}

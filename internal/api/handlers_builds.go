@@ -15,6 +15,7 @@ import (
 	"caddyevolved/internal/caddyctl"
 	"caddyevolved/internal/config"
 	"caddyevolved/internal/events"
+	"caddyevolved/internal/hooks"
 	"caddyevolved/internal/plugins"
 	"caddyevolved/internal/releases"
 )
@@ -84,6 +85,9 @@ type buildRequest struct {
 	Plugins      []string `json:"plugins"`
 	// Activate swaps the binary in as soon as the build succeeded.
 	Activate bool `json:"activate"`
+	// UpdatePlugins builds the newest plugin versions; by default plugins
+	// stay on the versions the running binary has.
+	UpdatePlugins bool `json:"updatePlugins"`
 }
 
 func (s *Server) handleBuildStart(w http.ResponseWriter, r *http.Request) {
@@ -92,7 +96,7 @@ func (s *Server) handleBuildStart(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "bad_request", errText(err))
 		return
 	}
-	b, notes, err := s.startBuild(r.Context(), req.CaddyVersion, req.Plugins, req.Activate)
+	b, notes, err := s.startBuild(r.Context(), req.CaddyVersion, req.Plugins, req.Activate, !req.UpdatePlugins)
 	if err != nil {
 		s.failBuildStart(w, r, err)
 		return
@@ -125,7 +129,7 @@ func (s *Server) failBuildStart(w http.ResponseWriter, r *http.Request, err erro
 
 // startBuild resolves version and plugins and queues the build. An empty
 // version or "latest" means the newest caddy release.
-func (s *Server) startBuild(ctx context.Context, version string, pluginIDs []string, activate bool) (builder.Build, []string, error) {
+func (s *Server) startBuild(ctx context.Context, version string, pluginIDs []string, activate, keepVersions bool) (builder.Build, []string, error) {
 	version = strings.TrimSpace(version)
 	if version == "" || version == "latest" {
 		recent, err := s.recentVersions(ctx)
@@ -155,6 +159,13 @@ func (s *Server) startBuild(ctx context.Context, version string, pluginIDs []str
 		// refuse anything that is not shaped like a module path.
 		if strings.ContainsAny(m, " \t\n;|&$`'\"\\") || strings.HasPrefix(m, "-") {
 			return builder.Build{}, nil, &buildStartError{http.StatusBadRequest, "bad_plugin", "ungültiger Modulpfad: " + m, ""}
+		}
+	}
+	if keepVersions {
+		var pinned []string
+		res.Modules, pinned = builder.PinVersions(res.Modules, s.installedModules(ctx))
+		for _, p := range pinned {
+			res.Notes = append(res.Notes, "Version beibehalten: "+p)
 		}
 	}
 	b, err := s.Builder.Start(builder.Spec{CaddyVersion: version, Plugins: ids, Modules: res.Modules})
@@ -190,6 +201,8 @@ func (s *Server) recordBuildOutcome(id string, activate bool) {
 			Error:   b.Error,
 			Meta:    map[string]any{"build": b.ID},
 		})
+		s.hub.Publish(hooks.TypeBuild, fmt.Sprintf("Build %s: %s", b.ID, b.Status), map[string]any{"build": b.ID, "ok": b.Status == builder.StatusSucceeded, "status": b.Status, "seconds": b.DurationSec, "error": b.Error})
+		s.reportVulns(b)
 		if activate && b.Status == builder.StatusSucceeded {
 			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 			defer cancel()
@@ -197,6 +210,25 @@ func (s *Server) recordBuildOutcome(id string, activate bool) {
 		}
 		return
 	}
+}
+
+// reportVulns raises the alarm for vulnerable code in a finished build and
+// clears it when the next one is clean.
+func (s *Server) reportVulns(b builder.Build) {
+	if b.VulnCheck != builder.VulnNone && b.VulnCheck != builder.VulnFound {
+		return
+	}
+	var lines []string
+	for _, v := range b.Vulns {
+		if v.InBinary {
+			lines = append(lines, strings.TrimSpace(v.ID+" "+strings.Join(v.CVEs, " "))+" – "+v.Module+": "+v.Summary)
+		}
+	}
+	if len(lines) == 0 {
+		s.raiseAlarm(AlarmVuln, "caddy", true, "Neuer Build ohne bekannte Schwachstellen", "")
+		return
+	}
+	s.raiseAlarm(AlarmVuln, "caddy", false, fmt.Sprintf("Build %s: %d bekannte Schwachstelle(n)", b.ID, len(lines)), strings.Join(lines[:min(len(lines), 10)], "\n"))
 }
 
 func (s *Server) handleBuildGet(w http.ResponseWriter, r *http.Request) {
@@ -395,5 +427,5 @@ func (s *Server) recordBinaryState(ctx context.Context, version string, pluginID
 	}
 	st.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
 	config.SaveState(s.Paths.StateFile, st)
-	s.resyncSites(ctx, "Neue Binary – Sites und globale Optionen neu geschrieben")
+	_ = s.resyncSites(ctx, "Neue Binary – Sites und globale Optionen neu geschrieben")
 }

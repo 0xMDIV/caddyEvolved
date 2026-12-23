@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"io"
 	"math"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"sort"
@@ -158,10 +159,15 @@ type day struct {
 type state struct {
 	LastTS   time.Time `json:"lastTs"`
 	FirstDay string    `json:"firstDay,omitempty"`
+	// AnonUntil: this day and all before hold networks instead of addresses.
+	AnonUntil string `json:"anonUntil,omitempty"`
 }
 
 type settings struct {
 	RetentionDays int `json:"retentionDays"`
+	// AnonDays shortens addresses of days older than this to /24 or /48;
+	// 0 keeps them.
+	AnonDays int `json:"anonDays,omitempty"`
 }
 
 // Config sets up a Store.
@@ -218,8 +224,91 @@ func (s *Store) SetRetention(days int) error {
 	s.mu.Lock()
 	s.set.RetentionDays = days
 	s.lastPrune = time.Time{}
+	set := s.set
 	s.mu.Unlock()
-	return writeJSON(filepath.Join(s.dir, "settings.json"), settings{RetentionDays: days})
+	return writeJSON(filepath.Join(s.dir, "settings.json"), set)
+}
+
+// AnonDays returns after how many days addresses are shortened (0 = never).
+func (s *Store) AnonDays() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.set.AnonDays
+}
+
+// SetAnonDays changes it (0–3650). Shortened days cannot be restored.
+func (s *Store) SetAnonDays(days int) error {
+	days = min(max(days, 0), 3650)
+	s.mu.Lock()
+	s.set.AnonDays = days
+	s.lastPrune = time.Time{}
+	set := s.set
+	s.mu.Unlock()
+	return writeJSON(filepath.Join(s.dir, "settings.json"), set)
+}
+
+// anonymize replaces the addresses in the lists of a day by their network.
+func (d *day) anonymize() (changed bool) {
+	for _, c := range d.Hosts {
+		for _, name := range []string{"ips", "blockedIps"} {
+			short := map[string]int64{}
+			for ip, n := range c.Top[name] {
+				k := shortIP(ip)
+				changed = changed || k != ip
+				short[k] += n
+			}
+			c.Top[name] = short
+		}
+	}
+	return changed
+}
+
+// shortIP is the /24 or /48 of an address; anything else stays.
+func shortIP(ip string) string {
+	a, err := netip.ParseAddr(ip)
+	if err != nil {
+		return ip
+	}
+	a = a.Unmap().WithZone("")
+	bits := 48
+	if a.Is4() {
+		bits = 24
+	}
+	p, err := a.Prefix(bits)
+	if err != nil {
+		return ip
+	}
+	return p.String()
+}
+
+// anonymizeLocked shortens every day past AnonDays that is not done yet.
+func (s *Store) anonymizeLocked() error {
+	if s.set.AnonDays <= 0 {
+		return nil
+	}
+	cut := time.Now().In(s.loc).AddDate(0, 0, -s.set.AnonDays).Format("2006-01-02")
+	if cut <= s.st.AnonUntil {
+		return nil
+	}
+	entries, err := os.ReadDir(s.dir)
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		date, ok := strings.CutSuffix(e.Name(), ".json")
+		if !ok || len(date) != 10 || date[4] != '-' || date > cut || date <= s.st.AnonUntil {
+			continue
+		}
+		d := s.loadDay(date)
+		if d.anonymize() {
+			if err := writeJSON(s.path(date), d); err != nil {
+				return err // tried again next time
+			}
+		}
+		delete(s.days, date)
+	}
+	s.st.AnonUntil = cut
+	return nil
 }
 
 // FirstDay is the oldest date with data ("" while empty).
@@ -238,8 +327,8 @@ func (s *Store) AddLine(raw []byte) {
 
 // Add counts an entry unless it is not newer than the last one counted.
 func (s *Store) Add(e accesslog.Entry) {
-	var country string
-	if s.country != nil && e.IP != "" {
+	country := e.Country // from a trusted CDN header (D17)
+	if country == "" && s.country != nil && e.IP != "" {
 		country = s.country(e.IP)
 	}
 	s.mu.Lock()
@@ -258,6 +347,9 @@ func (s *Store) Add(e accesslog.Entry) {
 	if c == nil {
 		c = newCounters()
 		d.Hosts[e.Host] = c
+	}
+	if date <= s.st.AnonUntil {
+		e.IP = shortIP(e.IP) // a late line for a day already shortened
 	}
 	record(c, e, country)
 }
@@ -433,12 +525,15 @@ func (s *Store) Flush() error {
 			delete(s.days, date)
 		}
 	}
-	if err := writeJSON(filepath.Join(s.dir, "state.json"), s.st); err != nil && firstErr == nil {
-		firstErr = err
-	}
 	if time.Since(s.lastPrune) > time.Hour {
 		s.pruneLocked()
+		if err := s.anonymizeLocked(); err != nil && firstErr == nil {
+			firstErr = err
+		}
 		s.lastPrune = time.Now()
+	}
+	if err := writeJSON(filepath.Join(s.dir, "state.json"), s.st); err != nil && firstErr == nil {
+		firstErr = err
 	}
 	return firstErr
 }
