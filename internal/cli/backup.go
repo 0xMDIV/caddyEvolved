@@ -60,7 +60,7 @@ func cmdBackup(ctx context.Context, args []string, stdout, stderr io.Writer) err
 	if err != nil {
 		return err
 	}
-	if pass != "" && len(pass) < 8 {
+	if (*encrypt || *passFile != "" || pass != "") && len(pass) < 8 {
 		return errors.New("Passwort: mindestens 8 Zeichen")
 	}
 
@@ -98,6 +98,9 @@ func cmdRestore(ctx context.Context, args []string, stdout, stderr io.Writer) er
 	certs := fs.Bool("certs", false, "auch Zertifikate wiederherstellen, falls im Backup")
 	passFile := fs.String("passphrase-file", "", "Passwort aus dieser Datei")
 	yes := fs.Bool("yes", false, "ohne Rückfrage")
+	verify := fs.Bool("verify", false, "nur Archiv prüfen, nichts schreiben")
+	exact := fs.Bool("exact", false, "zusätzliche verwaltete Dateien löschen")
+	offline := fs.Bool("offline", false, "Dienste nach der Wiederherstellung nicht starten")
 	root := fs.String("root", envDefault("CADDYEVOLVED_ROOT", ""), "Installation in diesem Baum")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -123,6 +126,25 @@ func cmdRestore(ctx context.Context, args []string, stdout, stderr io.Writer) er
 	p := tui.PaintFor(stdout)
 	fmt.Fprintf(stdout, "Backup vom %s (%s, caddyEvolved %s): %d Sites, %d Dateien%s\n",
 		m.CreatedAt.Local().Format("02.01.2006 15:04"), m.Host, m.Version, m.Sites, m.Files, map[bool]string{true: ", mit Zertifikaten"}[m.Certs])
+	if m.Version != buildinfo.Version {
+		fmt.Fprintf(stderr, "Warnung: Backup-Version %q weicht von %q ab.\n", m.Version, buildinfo.Version)
+	}
+	if m.Digest == "" {
+		fmt.Fprintln(stderr, "Altarchiv ohne SHA-256-Prüfsumme.")
+	}
+	if *exact && !m.Complete {
+		return errors.New("keine vollständige Konfigurationssicherung für --exact")
+	}
+	if *certs && !m.Certs {
+		return errors.New("Archiv ohne Zertifikatssicherung")
+	}
+	if *verify {
+		fmt.Fprintln(stdout, "Archivprüfung erfolgreich.")
+		return nil
+	}
+	if *exact {
+		fmt.Fprintln(stderr, "Achtung: Zusätzliche verwaltete Dateien werden gelöscht.")
+	}
 	if !*yes {
 		ui := openUI(ctx, stdout)
 		ok, err := ui.Confirm("Aktuelle Konfiguration ersetzen? (Der jetzige Stand wird vorher gesichert)", false)
@@ -144,9 +166,14 @@ func cmdRestore(ctx context.Context, args []string, stdout, stderr io.Writer) er
 	if err := store.Save(safetyName, safety.Bytes()); err != nil {
 		return err
 	}
-	if _, err := backup.Restore(l.paths, data, pass, backup.RestoreOptions{Certs: *certs}); err != nil {
-		backup.Restore(l.paths, safety.Bytes(), "", backup.RestoreOptions{Certs: *certs})
-		return fmt.Errorf("Wiederherstellen: %w – alter Stand ist zurück", err)
+	rollback := func(cause error) error {
+		if _, err := backup.Rollback(l.paths, safety.Bytes(), *certs); err != nil {
+			return fmt.Errorf("%w – Rücksicherung fehlgeschlagen (%s): %v", cause, safetyName, err)
+		}
+		return fmt.Errorf("%w – alter Stand ist zurück", cause)
+	}
+	if _, err := backup.Restore(l.paths, data, pass, backup.RestoreOptions{Certs: *certs, Exact: *exact}); err != nil {
+		return rollback(err)
 	}
 
 	c := caddyctl.New(l.paths.CaddyBin, l.runner)
@@ -157,22 +184,28 @@ func cmdRestore(ctx context.Context, args []string, stdout, stderr io.Writer) er
 	}
 	if c.Exists() {
 		if out, err := c.Validate(ctx, l.paths.Caddyfile, "caddyfile"); err != nil {
-			backup.Restore(l.paths, safety.Bytes(), "", backup.RestoreOptions{Certs: *certs})
-			return fmt.Errorf("Caddy lehnt die wiederhergestellte Konfiguration ab – alter Stand ist zurück:\n%s", out)
+			return rollback(fmt.Errorf("Caddy-Validierung: %w\n%s", err, out))
 		}
 	}
-	if l.hasSystemd(ctx) {
+	note := "Dienste bitte manuell starten und prüfen."
+	if !*offline && l.hasSystemd(ctx) {
 		svc := l.units()
 		if *certs && m.Certs {
-			_ = svc.Restart(ctx, "caddy.service")
+			err = svc.Restart(ctx, "caddy.service")
 		} else {
-			_ = svc.ReloadOrRestart(ctx, "caddy.service")
+			err = svc.ReloadOrRestart(ctx, "caddy.service")
 		}
-		_ = svc.Restart(ctx, "caddyevolved.service")
+		if err != nil {
+			return fmt.Errorf("Caddy-Start: %w (Sicherung %s)", err, safetyName)
+		}
+		if err = svc.Restart(ctx, "caddyevolved.service"); err != nil {
+			return fmt.Errorf("WebUI-Start: %w (Sicherung %s)", err, safetyName)
+		}
+		note = "Dienste neu geladen, bitte neu anmelden."
 	}
 	tui.Done(stdout, "Konfiguration wiederhergestellt", []tui.Row{
 		{Label: "Stand vom", Value: m.CreatedAt.Local().Format("02.01.2006 15:04")},
 		{Label: "Vorher gesichert", Value: filepath.Join(store.Dir, safetyName)},
-	}, p.Dim("Caddy wurde neu geladen, die WebUI neu gestartet – bitte neu anmelden."))
+	}, p.Dim(note))
 	return nil
 }

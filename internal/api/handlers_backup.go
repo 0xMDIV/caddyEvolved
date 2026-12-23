@@ -171,7 +171,7 @@ func (s *Server) handleRestorePreview(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "bad_backup", errText(err))
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"manifest": m, "files": names})
+	writeJSON(w, http.StatusOK, map[string]any{"manifest": m, "files": names, "currentVersion": buildinfo.Version})
 }
 
 // handleRestore replaces the configuration with an archive. A safety backup
@@ -204,13 +204,21 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	exact := r.URL.Query().Get("exact") == "1"
+	if exact && !m.Complete || certs && !m.Certs {
+		writeErr(w, http.StatusBadRequest, "bad_backup", "Archiv enthält die angeforderten Daten nicht")
+		return
+	}
 	safety, _, err := s.createBackup("pre-restore", backup.Options{Certs: certs && m.Certs, Reason: "vor Wiederherstellung"})
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "safety_backup", "Sicherung des aktuellen Stands fehlgeschlagen, nichts geändert: "+errText(err))
 		return
 	}
-	if _, err := backup.Restore(s.Paths, data, pass, backup.RestoreOptions{Certs: certs}); err != nil {
-		s.rollbackRestore(safety.Name, certs)
+	if _, err := backup.Restore(s.Paths, data, pass, backup.RestoreOptions{Certs: certs, Exact: exact}); err != nil {
+		if rollbackErr := s.rollbackRestore(safety.Name, certs); rollbackErr != nil {
+			writeErr(w, http.StatusInternalServerError, "rollback_failed", safety.Name+": "+errText(errors.Join(err, rollbackErr)))
+			return
+		}
 		writeErr(w, http.StatusInternalServerError, "restore_failed", errText(err))
 		return
 	}
@@ -219,8 +227,14 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	out, reloaded, err := s.commitConfig(ctx)
 	if err != nil {
-		s.rollbackRestore(safety.Name, certs)
-		_, _, _ = s.commitConfig(ctx)
+		rollbackErr := s.rollbackRestore(safety.Name, certs)
+		if rollbackErr == nil {
+			_, _, rollbackErr = s.commitConfig(ctx)
+		}
+		if rollbackErr != nil {
+			writeErr(w, http.StatusInternalServerError, "rollback_failed", safety.Name+": "+errText(errors.Join(err, rollbackErr)))
+			return
+		}
 		writeErr(w, http.StatusUnprocessableEntity, "caddy_rejected", "Caddy lehnt die wiederhergestellte Konfiguration ab – alter Stand ist zurück: "+errText(err), outputLines(out, err)...)
 		return
 	}
@@ -245,12 +259,13 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (s *Server) rollbackRestore(safety string, certs bool) {
+func (s *Server) rollbackRestore(safety string, certs bool) error {
 	data, err := s.backupStore().Read(safety)
 	if err == nil {
-		_, err = backup.Restore(s.Paths, data, "", backup.RestoreOptions{Certs: certs})
+		_, err = backup.Rollback(s.Paths, data, certs)
 	}
-	s.Events.Record(events.Event{Kind: events.KindConfig, Step: "restore", OK: false, Summary: "Wiederherstellung zurückgerollt auf " + safety, Error: errText(err)})
+	s.Events.Record(events.Event{Kind: events.KindConfig, Step: "restore", OK: false, Summary: "Rücksicherung aus " + safety, Error: errText(err)})
+	return err
 }
 
 // autoBackupLoop takes the daily automatic backup when enabled.
