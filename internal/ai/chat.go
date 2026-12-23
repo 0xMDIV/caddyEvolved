@@ -33,7 +33,10 @@ const ToolWriteLog = "write_ai_log"
 const (
 	maxRounds   = 12        // model turns per user message
 	proposalTTL = time.Hour // undecided proposals expire
-	maxShown    = 2000      // characters of a tool result kept for display
+	// AgentProposalTTL is for proposals of the agent, made while nobody
+	// watches: a weekend.
+	AgentProposalTTL = 72 * time.Hour
+	maxShown         = 2000 // characters of a tool result kept for display
 )
 
 var (
@@ -88,6 +91,10 @@ type Chat struct {
 	// seeing it after an approval.
 	Page string `json:"page,omitempty"`
 
+	// Agent marks a run of the Maintenance Agent: nobody watches, so its
+	// proposals wait longer and survive a restart.
+	Agent bool `json:"agent,omitempty"`
+
 	// Tokens is what the conversation cost so far.
 	Tokens Usage `json:"tokens"`
 
@@ -106,7 +113,7 @@ type ChatSummary struct {
 func (c *Chat) Pending() int {
 	n := 0
 	for _, p := range c.Proposals {
-		if p.State == StatePending {
+		if p.State == StatePending && !c.expired(p) {
 			n++
 		}
 	}
@@ -114,6 +121,9 @@ func (c *Chat) Pending() int {
 }
 
 func (c *Chat) expired(p Proposal) bool {
+	if c.Agent {
+		return p.State == StatePending && time.Since(p.Created) > AgentProposalTTL
+	}
 	return p.State == StatePending && (p.Created.Before(c.boot) || time.Since(p.Created) > proposalTTL)
 }
 

@@ -1,6 +1,6 @@
 // Thin client for the caddyEvolved API (docs/API.md).
 // Every mutation carries X-CaddyEvolved: 1 — the server's CSRF gate.
-import { currentLanguage, hasKey, tr } from "./i18n";
+import { currentLanguage, hasKey, tr, lazy } from "./i18n";
 
 export class ApiError extends Error {
   status: number;
@@ -19,6 +19,18 @@ export class ApiError extends Error {
 /** Window event fired after a build activation or rollback. */
 export const BINARY_CHANGED = "cf:binary-changed";
 
+/** The caddyEvolved instance the pages show; "" is this one (J4). */
+let instance = "";
+export const setInstance = (id: string) => {
+  instance = id;
+};
+
+/** apiPath sends a call to the chosen instance. Login and language stay here. */
+export function apiPath(p: string): string {
+  if (!instance || /^\/api\/(login|logout|session|instances|push|ui\/prefs)\b/.test(p)) return p;
+  return `/api/instances/${encodeURIComponent(instance)}${p}`;
+}
+
 type Listener = () => void;
 const unauthListeners = new Set<Listener>();
 
@@ -35,14 +47,14 @@ async function request<T>(method: string, path: string, body?: unknown, raw?: { 
   if (raw) headers["Content-Type"] = "application/octet-stream";
   let resp: Response;
   try {
-    resp = await fetch(path, {
+    resp = await fetch(apiPath(path), {
       method,
       headers,
       credentials: "same-origin",
       body: raw ? raw.data : body === undefined ? undefined : JSON.stringify(body),
     });
   } catch (e) {
-    throw new ApiError(0, "Server nicht erreichbar: " + (e as Error).message, "network");
+    throw new ApiError(0, tr("api.serverNotReachable") + (e as Error).message, "network");
   }
   const text = await resp.text();
   let data: any = null;
@@ -97,6 +109,8 @@ export interface VersionInfo {
   setup: boolean;
   /** Two-factor login is on: the login asks for a code. */
   totp?: boolean;
+  /** A passkey exists for the address the browser is on. */
+  passkeys?: boolean;
   serverTime: string;
   languages?: string[];
   defaultLanguage?: string;
@@ -429,21 +443,21 @@ export const DEFENDER_RANGES = [
 ];
 
 /** CRS v4 request rule groups (sites/security.go WAFGroups). */
-export const WAF_GROUPS: { key: string; label: string; block: number }[] = [
-  { key: "scanner", label: "Scanner-Erkennung (Nikto, sqlmap, …)", block: 913 },
-  { key: "protocol", label: "Protokoll-Prüfung (Header, Kodierung)", block: 920 },
-  { key: "protocol-attack", label: "Protokoll-Angriffe (Request Smuggling, Header-Injection)", block: 921 },
-  { key: "multipart", label: "Multipart-Angriffe (Uploads)", block: 922 },
-  { key: "lfi", label: "Local File Inclusion (../, Systemdateien)", block: 930 },
-  { key: "rfi", label: "Remote File Inclusion", block: 931 },
-  { key: "rce", label: "Befehlsausführung (Shell, RCE)", block: 932 },
-  { key: "php", label: "PHP-Angriffe", block: 933 },
-  { key: "generic", label: "Generische Angriffe (Node.js, SSRF, Prototype Pollution)", block: 934 },
-  { key: "xss", label: "Cross-Site-Scripting (XSS)", block: 941 },
-  { key: "sqli", label: "SQL-Injection", block: 942 },
-  { key: "session", label: "Session-Fixation", block: 943 },
-  { key: "java", label: "Java-Angriffe (Log4Shell, Deserialisierung)", block: 944 },
-];
+export const WAF_GROUPS: { key: string; label: string; block: number }[] = lazy(() => ([
+  { key: "scanner", label: tr("api.scannerDetectionNiktoSqlmap"), block: 913 },
+  { key: "protocol", label: tr("api.protocolEnforcementHeadersEncoding"), block: 920 },
+  { key: "protocol-attack", label: tr("api.protocolAttacksRequestSmugglingHeader"), block: 921 },
+  { key: "multipart", label: tr("api.multipartAttacksUploads"), block: 922 },
+  { key: "lfi", label: tr("api.localFileInclusionSystemFiles"), block: 930 },
+  { key: "rfi", label: tr("api.remoteFileInclusion"), block: 931 },
+  { key: "rce", label: tr("api.commandExecutionShellRce"), block: 932 },
+  { key: "php", label: tr("api.phpAttacks"), block: 933 },
+  { key: "generic", label: tr("api.genericAttacksNodeJsSsrf"), block: 934 },
+  { key: "xss", label: tr("api.crossSiteScriptingXss"), block: 941 },
+  { key: "sqli", label: tr("api.sqlInjection"), block: 942 },
+  { key: "session", label: tr("api.sessionFixation"), block: 943 },
+  { key: "java", label: tr("api.javaAttacksLog4shellDeserialization"), block: 944 },
+]));
 
 // ---- firewall -------------------------------------------------------------------
 
@@ -581,7 +595,9 @@ export interface AccessList {
   allowCountries: string[] | null;
   denyCountries: string[] | null;
   geoDb: string;
-  users: { username: string; hasPassword: boolean }[] | null;
+  users: { username: string; hasPassword: boolean; enrolled: boolean }[] | null;
+  /** The users log in on a page with password and authenticator code. */
+  twoFactor?: boolean;
   usedBy: string[] | null;
   needsGeo: boolean;
   updatedAt?: string;
@@ -635,8 +651,8 @@ export interface NavItem {
 
 export function fmtExpiry(c: { daysLeft: number; hoursLeft: number }): string {
   if (c.hoursLeft < 0) return "abgelaufen";
-  if (c.daysLeft < 2) return `noch ${c.hoursLeft} h`;
-  return `noch ${c.daysLeft} Tage`;
+  if (c.daysLeft < 2) return tr("api.hLeft", { hoursLeft: c.hoursLeft });
+  return tr("api.daysLeft", { daysLeft: c.daysLeft });
 }
 
 /** Badge colour for a certificate's remaining lifetime. Internal certs live 12 h by design. */
@@ -691,7 +707,7 @@ export function emptySite(): Site {
 
 /** Download a binary response (with the session cookie) as a file. */
 export async function downloadFile(path: string, filename: string): Promise<void> {
-  const resp = await fetch(path, { credentials: "same-origin" });
+  const resp = await fetch(apiPath(path), { credentials: "same-origin" });
   if (!resp.ok) {
     let msg = resp.statusText;
     try {
@@ -730,7 +746,7 @@ export function fmtTime(s?: string): string {
   if (!s) return "–";
   const d = new Date(s);
   if (isNaN(d.getTime()) || d.getFullYear() < 2000) return "–";
-  return d.toLocaleString("de-DE", { dateStyle: "short", timeStyle: "medium" });
+  return d.toLocaleString(currentLanguage(), { dateStyle: "short", timeStyle: "medium" });
 }
 
 export function fmtDuration(sec?: number): string {
@@ -807,7 +823,7 @@ export interface AuditEntry extends CfEvent {
 
 export function fmtNum(n?: number): string {
   if (n === undefined || n === null) return "–";
-  return n.toLocaleString("de-DE");
+  return n.toLocaleString(currentLanguage());
 }
 
 export function fmtMs(ms?: number): string {
@@ -906,6 +922,8 @@ export interface BackupSettings {
   certs: boolean;
 }
 export interface BackupManifest {
+  complete?: boolean;
+  digest?: string;
   format: number;
   version: string;
   createdAt: string;

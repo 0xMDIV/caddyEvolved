@@ -24,7 +24,7 @@ func (s *Server) scheduleLoop(ctx context.Context) {
 	for {
 		if now := time.Now(); now.After(retry) {
 			if state := s.scheduleState(now); state != last {
-				s.resyncSites(ctx, "Zeitfenster: Sites geöffnet oder geschlossen")
+				_ = s.resyncSites(ctx, "Zeitfenster: Sites geöffnet oder geschlossen")
 				if s.Sites.NeedsSync() {
 					retry = now.Add(time.Minute) // refused, see the event
 				} else {
@@ -71,7 +71,7 @@ func (s *Server) recordUptime(list []sites.Site, now time.Time) {
 	}
 	for _, x := range list {
 		b, ok := states[x.ID]
-		if !ok || b.State == "unknown" || x.Maintenance != nil && x.Maintenance.Enabled {
+		if !ok || x.Staging != nil || b.State == "unknown" || x.Maintenance != nil && x.Maintenance.Enabled {
 			s.uptime.Pause(x.ID, now)
 			continue
 		}
@@ -93,7 +93,7 @@ func (s *Server) handleUptime(w http.ResponseWriter, r *http.Request) {
 	}
 	out, now := map[string]uptime.Report{}, time.Now()
 	for _, x := range list {
-		if x.Mode == sites.ModeProxy {
+		if x.Mode == sites.ModeProxy && x.Staging == nil {
 			out[x.ID] = s.uptime.Get(x.ID, now)
 		}
 	}
@@ -145,7 +145,7 @@ func (s *Server) handleStatusPage(w http.ResponseWriter, r *http.Request) {
 	}
 	var incidents []incident
 	var rows strings.Builder
-	down := 0
+	down, up := 0, 0
 	for _, e := range site.Status.Entries {
 		rep := s.uptime.Get(e.Site, now)
 		state, class := "unknown", "u"
@@ -159,6 +159,7 @@ func (s *Server) handleStatusPage(w http.ResponseWriter, r *http.Request) {
 			down++
 		default:
 			state, class = "up", "o"
+			up++
 		}
 		fmt.Fprintf(&rows, "<section><h2>%s <b class=%s>%s</b></h2><div class=bar>", html.EscapeString(e.Name), class, t(state, nil))
 		for d, p := range rep.Days {
@@ -197,8 +198,11 @@ func (s *Server) handleStatusPage(w http.ResponseWriter, r *http.Request) {
 	}
 	title = html.EscapeString(title)
 	summary, class := t("allUp", nil), "o"
-	if down > 0 {
+	switch {
+	case down > 0:
 		summary, class = t("someDown", map[string]any{"count": down}), "d"
+	case up < len(site.Status.Entries):
+		summary, class = t("partly", nil), "u"
 	}
 	h := w.Header()
 	h.Del("Strict-Transport-Security") // the site decides that

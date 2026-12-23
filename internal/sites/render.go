@@ -193,6 +193,8 @@ type Options struct {
 	// CFAccessVerify is caddyEvolved's own base URL caddy asks about
 	// Cloudflare Access tokens (forward_auth), e.g. https://127.0.0.1:8484.
 	CFAccessVerify string
+	// LoginKey goes along with the questions about logins (sitelogin.go).
+	LoginKey string
 	// Global are the host-wide options (global.go); Caps says which optional
 	// modules the running caddy has, so nothing unknown gets rendered.
 	Global Global
@@ -353,7 +355,8 @@ func RenderWith(s Site, acl *AccessList, opt Options) string {
 	b.WriteString(renderAdminPaths(s, opt))
 	b.WriteString(renderMaintenance(s, opt))
 	b.WriteString(renderSchedule(s, opt))
-	if s.Cache && opt.cacheOn() && (s.Mode == ModeProxy || s.Mode == ModeStatic) {
+	// Answers behind a cookie login must not reach the shared cache.
+	if s.Cache && opt.cacheOn() && (acl == nil || !acl.TwoFactor) && (s.Mode == ModeProxy || s.Mode == ModeStatic) {
 		b.WriteString("\tcache\n")
 	}
 
@@ -373,10 +376,10 @@ func RenderWith(s Site, acl *AccessList, opt Options) string {
 			if guests != "" {
 				// Guests skip the blocks, not the password.
 				blocks.Users = nil
-				b.WriteString("\t\t@cev_no_guest not vars cev_guest 1\n\t\troute @cev_no_guest {\n" + indent(strings.TrimRight(renderACL(blocks, opt, s.errorPagesOn(opt)), "\n")) + "\t\t}\n")
-				blocks = AccessList{Name: acl.Name, Users: acl.Users}
+				b.WriteString("\t\t@cev_no_guest not vars cev_guest 1\n\t\troute @cev_no_guest {\n" + indent(strings.TrimRight(renderACL(blocks, s.ID, opt, s.errorPagesOn(opt)), "\n")) + "\t\t}\n")
+				blocks = AccessList{Name: acl.Name, ID: acl.ID, Users: acl.Users, TwoFactor: acl.TwoFactor}
 			}
-			b.WriteString(renderACL(blocks, opt, s.errorPagesOn(opt)))
+			b.WriteString(renderACL(blocks, s.ID, opt, s.errorPagesOn(opt)))
 		}
 		if sec := renderSecurity(s, opt); sec != "" && s.trusted(opt) {
 			// Trusted addresses skip the filters, not the site's access list.

@@ -94,7 +94,7 @@ func (a AlarmSettings) validate() error {
 	for _, t := range a.Targets {
 		u, err := url.Parse(t.URL)
 		switch {
-		case !reAlarmID.MatchString(t.ID) || seen[t.ID]:
+		case !reAlarmID.MatchString(t.ID) || seen[t.ID] || t.ID == pushTarget:
 			problems = append(problems, fmt.Sprintf("Ziel %q braucht eine eindeutige ID (a–z, 0–9, -)", t.ID))
 		case t.Kind != "ntfy" && t.Kind != "webhook":
 			problems = append(problems, fmt.Sprintf("Ziel %s: Art ntfy oder webhook", t.ID))
@@ -195,8 +195,10 @@ func (a *alarmState) due(key string, ok bool, cooldown time.Duration, now time.T
 // raiseAlarm reports a state of an occasion; it decides itself whether
 // that is news. It never blocks the caller.
 func (s *Server) raiseAlarm(kind, subject string, ok bool, summary, detail string) {
+	s.publishAlarm(kind, subject, ok, summary, detail)
 	cfg := s.loadAlarms()
-	if !cfg.Occasions[kind] || len(cfg.Targets) == 0 {
+	targets := s.alarmTargets(cfg)
+	if !cfg.Occasions[kind] || len(targets) == 0 {
 		return
 	}
 	if !s.alarms.due(kind+"|"+subject, ok, time.Duration(cfg.CooldownMin)*time.Minute, time.Now()) {
@@ -213,7 +215,7 @@ func (s *Server) raiseAlarm(kind, subject string, ok bool, summary, detail strin
 		}()
 	})
 	select {
-	case s.alarms.queue <- alarmJob{cfg.Targets, m}:
+	case s.alarms.queue <- alarmJob{targets, m}:
 	default: // a flood: drop rather than block the caller
 	}
 }
@@ -222,7 +224,15 @@ func (s *Server) deliverAlarm(ctx context.Context, targets []AlarmTarget, m alar
 	var errs []error
 	for _, t := range targets {
 		ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
-		err := s.alarms.send(ctx, t, m)
+		send := s.alarms.send
+		if t.Kind == pushTarget {
+			send = func(ctx context.Context, _ AlarmTarget, m alarmMessage) error { return s.pushAlarm(ctx, m) }
+		}
+		out := m
+		if t.Kind != pushTarget { // a device has a language of its own
+			out.Summary, out.Detail = s.outgoing(m.Summary), s.outgoing(m.Detail)
+		}
+		err := send(ctx, t, out)
 		cancel()
 		if err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", t.ID, err))
@@ -295,7 +305,7 @@ func (s *Server) alarmLoop(ctx context.Context) {
 			return
 		case <-tick.C:
 		}
-		if cfg := s.loadAlarms(); len(cfg.Targets) > 0 {
+		if cfg := s.loadAlarms(); len(s.alarmTargets(cfg)) > 0 {
 			s.checkAlarms(ctx, cfg)
 		}
 	}
@@ -431,14 +441,19 @@ func (s *Server) handleAlarmsSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	in.normalize()
-	old := map[string]string{}
+	old := map[string]AlarmTarget{}
 	for _, t := range s.loadAlarms().Targets {
-		old[t.ID] = t.Token
+		old[t.ID] = t
 	}
 	for i := range in.Targets {
 		t := &in.Targets[i]
 		if t.Token == "" && t.TokenSet {
-			t.Token = old[t.ID]
+			prev := old[t.ID]
+			if prev.Token != "" && (prev.URL != t.URL || prev.Kind != t.Kind || prev.Topic != t.Topic) {
+				writeErr(w, http.StatusBadRequest, "token_target", "Token nach Zielwechsel neu eingeben")
+				return
+			}
+			t.Token = prev.Token
 		}
 		t.TokenSet = false
 	}

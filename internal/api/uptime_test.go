@@ -41,6 +41,16 @@ func TestStatusPage(t *testing.T) {
 			s.recordUptime(list, now)
 		}
 	}
+	if _, b := func() (int, string) {
+		req := httptest.NewRequest("GET", "/api/status-page?site=status", nil)
+		req.RemoteAddr = "127.0.0.1:1"
+		req.Header.Set("Accept-Language", "de")
+		rec := httptest.NewRecorder()
+		s.Handler().ServeHTTP(rec, req)
+		return rec.Code, rec.Body.String()
+	}(); strings.Contains(b, "Alle Dienste laufen") {
+		t.Error("ohne Prüfung schon alles gut gemeldet")
+	}
 	step(5)
 	fail = errors.New("connection refused")
 	step(5)

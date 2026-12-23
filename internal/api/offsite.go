@@ -250,11 +250,15 @@ func (s *Server) runOffsite(ctx context.Context, force bool) error {
 		return nil
 	}
 	if len(c.Passphrase) < 12 {
-		return errors.New("Passwort der Kopien fehlt")
+		err := errors.New("Passwort der Kopien fehlt")
+		s.Events.Record(events.Event{Kind: events.KindConfig, Step: "backup", OK: false, Summary: "Externes Backup", Error: errText(err)})
+		s.raiseAlarm(AlarmBackup, "archive", false, "Externes Backup fehlgeschlagen", errText(err))
+		return err
 	}
 	var buf bytes.Buffer
 	m, err := backup.Create(s.Paths, &buf, backup.Options{Certs: c.Certs, Passphrase: c.Passphrase, Version: buildinfo.Version, Reason: "extern"})
 	if err != nil {
+		s.raiseAlarm(AlarmBackup, "archive", false, "Externes Backup fehlgeschlagen", errText(err))
 		s.Events.Record(events.Event{Kind: events.KindConfig, Step: "backup", OK: false, Summary: "Externes Backup", Error: errText(err)})
 		return err
 	}

@@ -36,6 +36,9 @@ func (s *Server) commitConfig(ctx context.Context) (out string, reloaded bool, e
 	if !s.Caddy.Exists() {
 		return "", false, errors.New("keine caddy-Binary installiert")
 	}
+	if _, err := s.globalState(); err != nil {
+		return "", false, err // rendered without the firewall
+	}
 	s.ensureAccessLog()
 	defer func() {
 		if err != nil {

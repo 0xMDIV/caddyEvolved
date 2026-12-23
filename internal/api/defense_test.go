@@ -89,3 +89,29 @@ func TestAttackDetectorOff(t *testing.T) {
 		t.Error("ohne Schalter gesperrt")
 	}
 }
+
+func TestTrafficSignals(t *testing.T) {
+	var s trafficSignals
+	cfg := defenseConfig{SpikeFactor: 3, PatternIPs: 3, PerNetPerMin: 100}
+	e := accesslog.Entry{Host: "vault.example", URI: "/login?private", IP: "192.0.2.1", TS: time.Unix(600, 0), Block: accesslog.BlockWAF}
+	for range 10 {
+		s.observe(e, cfg)
+	}
+	if len(s.take()) > 0 {
+		t.Fatal("cold start")
+	}
+	e.TS = e.TS.Add(time.Minute)
+	for i := range 100 {
+		e.IP = fmt.Sprintf("192.0.2.%d", i+1)
+		s.observe(e, cfg)
+	}
+	got := strings.Join(s.take(), " ")
+	for _, key := range []string{"site:vault.example", "total:", "waf:", "IPs / path", "net:"} {
+		if !strings.Contains(got, key) {
+			t.Errorf("missing %s: %s", key, got)
+		}
+	}
+	if strings.Contains(got, "private") || len(s.take()) != 0 {
+		t.Fatal("unexpected signal data")
+	}
+}

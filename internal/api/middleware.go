@@ -63,7 +63,7 @@ func (s *Server) middleware(next http.Handler) http.Handler {
 		if routable(s.Bind) && !s.Insecure {
 			h.Set("Strict-Transport-Security", "max-age=31536000")
 		}
-		next.ServeHTTP(w, r)
+		next.ServeHTTP(s.withLanguage(w, r), r)
 	})
 }
 

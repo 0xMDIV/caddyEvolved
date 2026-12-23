@@ -14,6 +14,7 @@ import { ErrorBox, PageHead, Spinner, useLoad } from "../components/ui";
 import { IPCell, IPGeoMap } from "../components/ip";
 import { navigate } from "../router";
 import { IconRefresh } from "@tabler/icons-react";
+import { currentLanguage, tr, Rich, lazy } from "../i18n";
 
 const RANGES: AnalyticsRange[] = ["15m", "1h", "6h", "24h", "7d", "30d", "90d", "180d", "360d"];
 
@@ -27,11 +28,11 @@ const LAT_SERIES: Series[] = [
   { key: "avgMs", label: "Ø ms", color: "var(--c-avg)" },
   { key: "p95Ms", label: "p95 ms", color: "var(--c-p95)" },
 ];
-const BLOCK_SERIES: Series[] = [{ key: "blocked", label: "Geblockt", color: "var(--c-blocked)" }];
-const TRAFFIC_SERIES: Series[] = [
-  { key: "bytesOut", label: "Raus (an Besucher)", color: "var(--c-3xx)" },
-  { key: "bytesIn", label: "Rein (Uploads)", color: "var(--c-2xx)" },
-];
+const BLOCK_SERIES: Series[] = lazy(() => ([{ key: "blocked", label: tr("ui.blocked"), color: "var(--c-blocked)" }]));
+const TRAFFIC_SERIES: Series[] = lazy(() => ([
+  { key: "bytesOut", label: tr("analyticsPage.outToVisitors"), color: "var(--c-3xx)" },
+  { key: "bytesIn", label: tr("analyticsPage.inUploads"), color: "var(--c-2xx)" },
+]));
 
 export function statusKind(s: number): "ok" | "info" | "warn" | "err" {
   if (s >= 500) return "err";
@@ -84,10 +85,10 @@ export default function Analytics() {
   const daily = rep?.step === "24h";
   const fmtTime = (t: number) => {
     const d = new Date(t);
-    if (daily) return d.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" }) + ".";
+    if (daily) return d.toLocaleDateString(currentLanguage(), { day: "2-digit", month: "2-digit" }) + ".";
     if (hourly && (range === "7d" || range === "30d"))
-      return d.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" }) + (range === "7d" ? ` ${d.getHours()}h` : "");
-    return d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+      return d.toLocaleDateString(currentLanguage(), { day: "2-digit", month: "2-digit" }) + (range === "7d" ? ` ${d.getHours()}h` : "");
+    return d.toLocaleTimeString(currentLanguage(), { hour: "2-digit", minute: "2-digit" });
   };
 
   // 180d: one label per week (Mondays), 360d: one per month (the 1st).
@@ -98,7 +99,7 @@ export default function Analytics() {
       : range === "360d"
         ? (t: number) => new Date(t).getDate() === 1
         : undefined;
-  const per = rep?.step === "1m" ? "pro Minute" : daily ? "pro Tag" : "pro Stunde";
+  const per = rep?.step === "1m" ? tr("analyticsPage.perMinute") : daily ? tr("analyticsPage.perDay") : tr("analyticsPage.perHour");
 
   const tot = rep?.totals;
   const errRate = tot && tot.requests > 0 ? ((tot.s4xx + tot.s5xx) / tot.requests) * 100 : 0;
@@ -107,9 +108,9 @@ export default function Analytics() {
 
   return (
     <>
-      <PageHead title="Analytics" sub="Traffic aller Sites aus Caddys Access-Log">
+      <PageHead title="Analytics" sub={tr("analyticsPage.trafficOfAllSitesFrom")}>
         <select value={site} onChange={(e) => setSite(e.target.value)} style={{ width: "auto" }}>
-          <option value="">Alle Sites</option>
+          <option value="">{tr("analyticsPage.allSites")}</option>
           {(sites.data?.sites ?? []).map((s) => (
             <option key={s.id} value={s.id}>
               {s.id} ({s.domains.join(", ")})
@@ -136,19 +137,19 @@ export default function Analytics() {
       {rep && (
         <div className="stack">
           <div className="grid kpi-grid">
-            <Kpi label="Anfragen" value={fmtNum(tot?.requests)} />
-            <Kpi label="Fehlerquote" value={tot && tot.requests > 0 ? `${errRate.toFixed(1)} %` : "–"} tone={errRate > 5 ? "err" : undefined} />
-            <Kpi label="Geblockt" value={fmtNum(tot?.blocked)} tone={(tot?.blocked ?? 0) > 0 ? "warn" : undefined} />
-            <Kpi label="Traffic raus" value={fmtBytes(tot?.bytes)} />
-            <Kpi label="Traffic rein" value={fmtBytes(tot?.bytesIn)} />
-            <Kpi label="Ø Antwortzeit" value={fmtMs(tot?.avgMs)} />
+            <Kpi label={tr("ui.requests")} value={fmtNum(tot?.requests)} />
+            <Kpi label={tr("analyticsPage.errorRate")} value={tot && tot.requests > 0 ? `${errRate.toFixed(1)} %` : "–"} tone={errRate > 5 ? "err" : undefined} />
+            <Kpi label={tr("ui.blocked")} value={fmtNum(tot?.blocked)} tone={(tot?.blocked ?? 0) > 0 ? "warn" : undefined} />
+            <Kpi label={tr("analyticsPage.trafficOut")} value={fmtBytes(tot?.bytes)} />
+            <Kpi label={tr("analyticsPage.trafficIn")} value={fmtBytes(tot?.bytesIn)} />
+            <Kpi label={tr("analyticsPage.responseTime")} value={fmtMs(tot?.avgMs)} />
             <Kpi label="p95" value={fmtMs(tot?.p95Ms)} />
           </div>
           {(tot?.blocked ?? 0) > 0 && (
             <div className="small muted">
-              Warum geblockt wurde und von wem:{" "}
+              {tr("analyticsPage.whyRequestsWereBlockedAnd")}{" "}
               <button className="link-btn" onClick={() => navigate("/firewall")}>
-                Firewall → Blockiert / WAF-Treffer
+                {tr("analyticsPage.firewallBlockedWafHits")}
               </button>
             </div>
           )}
@@ -156,88 +157,87 @@ export default function Analytics() {
           {empty ? (
             <div className="card empty">
               <p style={{ marginTop: 0 }}>
-                <b>Noch kein Traffic im gewählten Zeitraum.</b>
+                <b>{tr("analyticsPage.noTrafficInTheChosen")}</b>
               </p>
               <p className="small muted" style={{ marginBottom: 0 }}>
-                Jede Site schreibt automatisch ein JSON-Access-Log nach <code>{data.data?.accessLog}</code>. caddyEvolved liest es mit –
-                sobald Anfragen eingehen, erscheinen sie hier.
+                <Rich k="analyticsPage.everySiteWritesAJson" tags={[<code>{data.data?.accessLog}</code>]} />
               </p>
             </div>
           ) : (
             <>
               <div className="card">
-                <h2>Anfragen nach Status ({per})</h2>
+                <h2>{tr("analyticsPage.requestsByStatus", { per })}</h2>
                 <Chart rows={rows} series={STATUS_SERIES} stacked fmtTime={fmtTime} labelAt={labelAt} height={220} />
                 {daily && (
                   <div className="small muted">
-                    Aus der Tages-Statistik ({rows.length} Tage, Zeitzone {data.data?.timezone || "Server"}). Grau: Tage vor Beginn der Aufzeichnung.
+                    {tr("analyticsPage.fromTheDailyStatisticsDays", { count: rows.length, timezone: data.data?.timezone || "Server" })}
                   </div>
                 )}
               </div>
               <div className="grid grid-2">
                 <div className="card">
-                  <h2>Antwortzeit</h2>
+                  <h2>{tr("ui.responseTime")}</h2>
                   <Chart rows={rows} series={LAT_SERIES} kind="line" fmtTime={fmtTime} labelAt={labelAt} fmt={(v) => `${Math.round(v)}`} height={170} />
                 </div>
                 <div className="card">
-                  <h2>Geblockt (403/429)</h2>
+                  <h2>{tr("analyticsPage.blocked403429")}</h2>
                   <Chart rows={rows} series={BLOCK_SERIES} fmtTime={fmtTime} labelAt={labelAt} height={170} />
                 </div>
               </div>
               <div className="grid grid-2">
                 <div className="card">
-                  <h2>Traffic über Caddy</h2>
+                  <h2>{tr("analyticsPage.trafficThroughCaddy")}</h2>
                   <Chart rows={rows} series={TRAFFIC_SERIES} stacked fmtTime={fmtTime} labelAt={labelAt} fmt={(v) => fmtBytes(v)} height={170} />
                 </div>
                 <div className="card">
-                  <h2>Traffic pro Site</h2>
+                  <h2>{tr("analyticsPage.trafficPerSite")}</h2>
                   <TrafficTable rows={rep.traffic ?? []} />
                 </div>
               </div>
               <div className="grid grid-3">
-                <TopList title="Pfade" entries={top.paths ?? []} mono />
+                <TopList title={tr("analyticsPage.paths")} entries={top.paths ?? []} mono />
                 <TopList title="IPs" entries={top.ips ?? []} mono />
-                <TopList title="Status-Codes" entries={top.status ?? []} />
+                <TopList title={tr("analyticsPage.statusCodes")} entries={top.status ?? []} />
                 <TopList title="User-Agents" entries={top.agents ?? []} />
                 <TopList title="Referer" entries={top.referers ?? []} />
                 <TopList title="Hosts" entries={rep.hosts ?? []} />
-                <TopList title="Markierungen" entries={top.tags ?? []} />
-                {top.countries && <TopList title="Länder" entries={top.countries ?? []} />}
-                {top.blockedNets && <TopList title="Geblockte Netze" entries={top.blockedNets ?? []} mono />}
+                <TopList title={tr("analyticsPage.tags")} entries={top.tags ?? []} />
+                {top.countries && <TopList title={tr("ui.countries")} entries={top.countries ?? []} />}
+                {top.blockedNets && <TopList title={tr("analyticsPage.blockedNetworks")} entries={top.blockedNets ?? []} mono />}
               </div>
             </>
           )}
 
           <div className="card">
             <div className="row">
-              <h2 style={{ margin: 0 }}>Live – letzte Anfragen</h2>
+              <h2 style={{ margin: 0 }}>{tr("analyticsPage.liveLatestRequests")}</h2>
               <span className="spacer" />
               {recent.loading && <Spinner />}
             </div>
             <ErrorBox error={recent.error} />
             {(recent.data?.requests ?? []).length === 0 ? (
               <div className="small muted" style={{ marginTop: 8 }}>
-                Noch keine Anfragen.
+                {tr("analyticsPage.noRequestsYet")}
               </div>
             ) : (
               <div className="table-wrap" style={{ marginTop: 8 }}>
                 <table className="compact">
                   <thead>
                     <tr>
-                      <th>Zeit</th>
+                      <th>{tr("ui.time")}</th>
                       <th>Status</th>
                       <th>Host</th>
-                      <th>Anfrage</th>
+                      <th>{tr("ui.request")}</th>
                       <th>IP</th>
-                      <th>Dauer</th>
-                      <th>Größe</th>
+                      <th>{tr("ui.duration")}</th>
+                      <th>{tr("ui.size")}</th>
                     </tr>
                   </thead>
                   <tbody>
                     {(recent.data?.requests ?? []).map((r, i) => (
                       <tr key={r.ts + i}>
                         <td className="small muted" style={{ whiteSpace: "nowrap" }}>
-                          {new Date(r.ts).toLocaleTimeString("de-DE")}
+                          {new Date(r.ts).toLocaleTimeString(currentLanguage())}
                         </td>
                         <td>
                           <span className={`badge ${statusKind(r.status)}`}>{r.status}</span>
@@ -280,7 +280,7 @@ function Kpi({ label, value, tone }: { label: string; value: string; tone?: "war
 }
 
 function TrafficTable({ rows }: { rows: { host: string; requests: number; bytesOut: number; bytesIn: number }[] }) {
-  if (rows.length === 0) return <div className="small muted">Kein Traffic.</div>;
+  if (rows.length === 0) return <div className="small muted">{tr("analyticsPage.noTraffic")}</div>;
   const max = Math.max(...rows.map((r) => r.bytesOut + r.bytesIn), 1);
   return (
     <ul className="list-plain traffic-list">
@@ -292,7 +292,7 @@ function TrafficTable({ rows }: { rows: { host: string; requests: number; bytesO
             </span>
             <span className="spacer" />
             <span className="small muted nowrap">
-              ↓ {fmtBytes(r.bytesOut)} · ↑ {fmtBytes(r.bytesIn)} · {fmtNum(r.requests)} Anfr.
+              {tr("analyticsPage.req", { bytesOut: fmtBytes(r.bytesOut), bytesIn: fmtBytes(r.bytesIn), requests: fmtNum(r.requests) })}
             </span>
           </div>
           <div className="traffic-bar">

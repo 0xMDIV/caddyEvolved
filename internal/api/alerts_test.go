@@ -57,6 +57,12 @@ func TestAlarmNtfyAndBackend(t *testing.T) {
 	if rec.Code != 200 || strings.Contains(rec.Body.String(), "tk_geheim") {
 		t.Fatalf("speichern: %d %s", rec.Code, rec.Body)
 	}
+	changed := strings.Replace(strings.Replace(body, ntfy.URL, "https://example.org", 1), `"token":"tk_geheim"`, `"tokenSet":true`, 1)
+	rec = httptest.NewRecorder()
+	s.handleAlarmsSave(rec, httptest.NewRequest(http.MethodPut, "/api/alerts", strings.NewReader(changed)))
+	if rec.Code != 400 || s.loadAlarms().Targets[0].URL != ntfy.URL {
+		t.Fatal("token moved to another target")
+	}
 	if fi, _ := os.Stat(s.alarmFile()); fi.Mode().Perm() != 0o600 {
 		t.Errorf("Rechte %v", fi.Mode())
 	}
