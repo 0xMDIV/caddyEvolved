@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, errMsg } from "../api";
 import { Badge, Spinner } from "./ui";
+import { currentLanguage, tr } from "../i18n";
 
 interface CrowdSecStatus {
   plugin: boolean;
@@ -24,7 +25,7 @@ interface SetupStep {
 
 const ago = (s: string) => {
   const sec = Math.max(0, Math.round((Date.now() - new Date(s).getTime()) / 1000));
-  return sec < 120 ? `vor ${sec} s` : sec < 7200 ? `vor ${Math.round(sec / 60)} min` : `vor ${Math.round(sec / 3600)} h`;
+  return sec < 120 ? tr("crowdsec.sAgo", { sec }) : sec < 7200 ? tr("crowdsec.minAgo", { sec: Math.round(sec / 60) }) : tr("crowdsec.hAgo", { sec: Math.round(sec / 3600) });
 };
 
 /** CrowdSecPanel shows engine and bouncer state and offers the setup. */
@@ -38,14 +39,14 @@ export function CrowdSecPanel({ onChanged }: { onChanged: () => void }) {
     load();
   }, []);
   const setup = async () => {
-    if (!confirm("CrowdSec aus dem offiziellen Paket-Repository installieren und einrichten? Das dauert einige Minuten.")) return;
+    if (!confirm(tr("crowdsec.installCrowdsecFromTheOfficial"))) return;
     setBusy(true);
     setErr("");
     try {
       const r = await api.post<{ steps: SetupStep[]; ok: boolean; error?: string; status: CrowdSecStatus }>("/api/crowdsec/setup");
       setSteps(r.steps);
       setSt(r.status);
-      if (!r.ok) setErr(r.error ?? "Einrichtung fehlgeschlagen");
+      if (!r.ok) setErr(r.error ?? tr("crowdsec.setupFailed"));
       onChanged();
     } catch (e) {
       setErr(errMsg(e));
@@ -57,19 +58,19 @@ export function CrowdSecPanel({ onChanged }: { onChanged: () => void }) {
   return (
     <div className="stack" style={{ gap: 8 }}>
       <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
-        <Badge kind={st.plugin ? "ok" : "warn"}>Plugin {st.plugin ? "gebaut" : "fehlt"}</Badge>
-        {st.engine && <Badge kind={st.engine === "ok" ? "ok" : "err"}>Engine {st.engine === "ok" ? "erreichbar" : "nicht erreichbar"}</Badge>}
-        <Badge kind={st.keySet ? "ok" : undefined}>Bouncer-Key {st.keySet ? "gespeichert" : "fehlt"}</Badge>
-        {st.lastPull && <Badge>letzter Abruf {ago(st.lastPull)}</Badge>}
-        {st.decisions >= 0 && <Badge>{st.decisions.toLocaleString("de-DE")} aktive Entscheidungen</Badge>}
+        <Badge kind={st.plugin ? "ok" : "warn"}>Plugin {st.plugin ? tr("crowdsec.built") : tr("crowdsec.missing")}</Badge>
+        {st.engine && <Badge kind={st.engine === "ok" ? "ok" : "err"}>Engine {st.engine === "ok" ? tr("ui.reachable2") : tr("ui.notReachable")}</Badge>}
+        <Badge kind={st.keySet ? "ok" : undefined}>{tr("crowdsec.bouncerKey")}{" "}{st.keySet ? tr("crowdsec.saved") : tr("crowdsec.missing")}</Badge>
+        {st.lastPull && <Badge>{tr("crowdsec.lastFetch", { lastPull: ago(st.lastPull) })}</Badge>}
+        {st.decisions >= 0 && <Badge>{tr("crowdsec.activeDecisions", { value: st.decisions.toLocaleString(currentLanguage()) })}</Badge>}
       </div>
       {st.engineError && <span className="err-text small">{st.engineError}</span>}
       {st.canSetup ? (
         <div className="row" style={{ gap: 8 }}>
           <button type="button" className="btn" disabled={busy} onClick={setup}>
-            {busy ? <Spinner /> : null} CrowdSec einrichten
+            {busy ? <Spinner /> : null}{" "}{tr("crowdsec.setUpCrowdsec")}
           </button>
-          <span className="hint">Installiert die CrowdSec-Engine (Drittanbieter, MIT-Lizenz) aus packagecloud.io/crowdsec, wertet das Access-Log aus, legt den Bouncer-Key an. Erneut ausführen repariert.</span>
+          <span className="hint">{tr("crowdsec.installsTheCrowdsecEngineThird")}</span>
         </div>
       ) : (
         st.setupHint && <span className="hint">{st.setupHint}</span>

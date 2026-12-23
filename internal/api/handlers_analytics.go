@@ -156,6 +156,8 @@ type statusRecorder struct {
 	status int
 }
 
+func (r *statusRecorder) Unwrap() http.ResponseWriter { return r.ResponseWriter }
+
 func (r *statusRecorder) WriteHeader(code int) {
 	r.status = code
 	r.ResponseWriter.WriteHeader(code)
@@ -218,21 +220,18 @@ func (s *Server) StartBackground(ctx context.Context) {
 		s.ensureAccessLog()
 	}
 	s.startNeverBan(ctx)
-	s.Sites.SetOptions(s.siteOptions())
-	if s.Sites.NeedsSync() {
-		var reloaded bool
-		err := s.Sites.Sync(ctx, s.siteCommit(&reloaded))
-		s.Events.Record(events.Event{
-			Kind: events.KindConfig, Step: "sites-sync", OK: err == nil,
-			Summary: "Sites neu geschrieben (Log, Schutzregeln)", Error: errText(err),
-		})
-	}
+	_ = s.resyncSites(ctx, "Sites neu geschrieben (Log, Schutzregeln)")
+	go s.resyncLoop(ctx)
 	s.syncWebUISite(ctx)
 	go s.autoBackupLoop(ctx)
+	go s.offsiteLoop(ctx)
+	go s.blockLoop(ctx)
+	go s.instanceLoop(ctx)
 	s.startStats(ctx)
-	onEntry := []func(accesslog.Entry){s.metrics.observe, s.lokiObserve, s.defenseObserve, s.hass.rate.observe}
+	onEntry := []func(accesslog.Entry){s.metrics.observe, s.lokiObserve, s.defenseObserve, s.hass.rate.observe, s.streamObserve}
 	if s.Bans != nil {
 		onEntry = append(onEntry, s.Bans.Observe)
+		s.Bans.OnBan(s.publishBan)
 		go s.autobanLoop(ctx)
 	}
 	if s.Stats != nil {
@@ -249,6 +248,7 @@ func (s *Server) StartBackground(ctx context.Context) {
 	go s.backendLoop(ctx)
 	go s.maintenanceLoop(ctx)
 	go s.guestLoop(ctx)
+	go s.scheduleLoop(ctx)
 	go s.ctLoop(ctx)
 	go s.alarmLoop(ctx)
 	go s.lokiLoop(ctx)

@@ -7,12 +7,34 @@ Alle Routen unter `/api`. Antworten sind JSON. Fehler haben immer die Form
 `Authorization: Bearer <id>`. **Jede nicht-GET-Anfrage braucht den Header
 `X-CaddyEvolved: 1`** (CSRF-Schutz), sonst 403 `csrf`. 401 `unauthenticated` → Login-Seite.
 
+## Agent und Alarmziele
+
+`PUT /api/agent`, `POST /api/agent/run` und `POST /api/agent/stop` verlangen eine
+Browser-Sitzung. Auch Schreib-Tokens mit dem Bereich System erhalten hier 403.
+
+Bei aktiver Abwehr steuern drei Felder unter `defense` zusätzliche Warnungen.
+`spikeFactor` (10) vergleicht Anfragen und WAF-/Rate-Limit-Treffer mit dem
+geglätteten Minutenmittel, insgesamt und je Host. Die Mindestschwelle liegt
+bei 30 Ereignissen. `patternIps` (25) zählt verschiedene IPs pro abgewiesenem
+Pfad und Methode, `perNetPerMin` (6000) Anfragen je IPv4-/24 oder IPv6-/64.
+Die Zähler laufen in Kalenderminuten. Diese Signale allein lösen keine Sperre
+aus. Die Besucherstatistik für die Sperrgrenze umfasst bis zu 50.000 Adressen
+der letzten sieben Tage seit Prozessstart. Die Grenze greift ab 50 Adressen.
+
+Bei `PUT /api/alerts` und `PUT /api/observability` behält `tokenSet: true`
+ein hinterlegtes Token nur für dasselbe Ziel. Beim Wechsel von URL, Alarmtyp
+oder Topic beziehungsweise Loki-Benutzer oder Mandant das Token erneut
+angeben oder mit `tokenSet: false` entfernen.
+
 ## Bestehend (M1)
 
 | Route | Zweck |
 |---|---|
-| `GET /api/version` | öffentlich: `{name, version, commit, api, setup, serverTime}` |
-| `POST /api/login` `{password, keepMeLoggedIn}` | `{expires, sessionId}` + Cookie |
+| `GET /api/version` | öffentlich: `{name, version, commit, api, setup, totp, passkeys, serverTime}` (`passkeys`: für den aufgerufenen Hostnamen gibt es einen) |
+| `POST /api/login` `{password, code?, keepMeLoggedIn}` | `{expires, sessionId}` + Cookie; `code` bei eingeschaltetem zweitem Faktor (App oder Wiederherstellungs-Code) |
+| `POST /api/login/passkey/begin` → `{id, options}`, `POST …/finish` `{id, answer, keepMeLoggedIn}` | Anmelden mit Passkey (WebAuthn) |
+| `GET /api/auth/totp`, `POST …/setup` `{password, code?}` → `{secret, uri, qr}`, `POST …/confirm` `{code}`, `POST …/disable` `{code}` | Zweiter Faktor; ist er an, braucht auch `setup` einen gültigen Code |
+| `GET /api/auth/passkeys`, `POST …/begin` `{password, code?}`, `POST …/finish` `{id, name, answer}`, `POST …/{id}/remove` `{password, code?}` | Passkeys verwalten; nur im Browser |
 | `POST /api/logout` | |
 | `GET /api/session` | `{sessionId, remote, sessions[]}` |
 | `POST /api/password` `{current, new}` | |
@@ -132,6 +154,17 @@ Login-Portal: `login: {provider: authelia|authentik|tinyauth|custom, url, uri?, 
 Anfrage das Portal (`forward_auth`). `uri` und `headers` gelten nur bei `custom`. Die Benutzer-Header werden vom Besucher nie
 übernommen, auch nicht auf `skipPaths`. Blöcke aus `extra` (`handle`, `route`) laufen am Portal vorbei.
 
+Zeitfenster: `schedule: {windows: [{days: 1–7 (Montag–Sonntag), from: "18:00", to: "23:00"}], zone?, block?, noBypass?}`; `to` vor `from`
+endet am nächsten Tag. Umgeschaltet wird innerhalb von 15 Sekunden; `GET /api/sites` nennt unter `closed` geschlossene Sites mit nächster
+Öffnung. Läuft caddyEvolved nicht, bleibt der letzte Zustand.
+
+Erst testen: `PUT /api/sites/{id}/staging` mit `{site, host, public?}` startet die neue Version als `<id>-staging` unter `host` (Name oder
+`:Port`), ohne `public` nur aus dem eigenen Netz (sonst 404). `POST …/staging/apply` übernimmt sie; wurde die Site inzwischen geändert,
+antwortet es mit 409 `staging_outdated`, `{force: true}` übernimmt trotzdem. `DELETE …/staging` verwirft sie.
+
+Statusseite: `mode: "status"` mit `status: {title?, entries: [{site, name}]}` zeigt die Verfügbarkeit öffentlich, nur mit diesen Namen.
+`GET /api/uptime` → `{sites: {<id>: {known, down, day, week, quarter, days[90], incidents[]}}}` in Prozent, `null` ohne Daten.
+
 ## Access Lists
 
 Wirkt pro Site über `Site.accessList` (ID). Reihenfolge im gerenderten Block:
@@ -163,7 +196,12 @@ Ausgabe (Hashes werden nie zurückgegeben):
 | `GET /api/access-lists` | `{accessLists:[…], geoAvailable}` (`geoAvailable` = maxmind-Plugin in der Binary) |
 | `POST /api/access-lists` | 201 `{accessList, reloaded}` |
 | `PUT /api/access-lists/{id}` | `{accessList, reloaded}` |
+| `POST /api/access-lists/{id}/users/{user}/reset-2fa` | Authenticator-App des Benutzers vergessen, die nächste Anmeldung richtet eine neue ein; nur im Browser |
 | `DELETE /api/access-lists/{id}` | `{ok, reloaded}`; 422 `invalid_site` wenn noch von Sites benutzt |
+
+`twoFactor: true` an einer Access List ersetzt Basic Auth durch eine Login-Seite (`/caddyevolved-login` auf der Site) mit Passwort und
+Code; fehlt das Feld beim `PUT`, bleibt die Einstellung. Bei der ersten Anmeldung richtet der Benutzer dort seine App ein, `users[].enrolled`
+zeigt das an. Eine Anmeldung gilt 7 Tage und nur für diese Site. Läuft caddyEvolved nicht, bleibt die Site geschlossen (502).
 
 Fehler wie bei Sites: 422 `invalid_site` (Feldfehler in `details`) oder 422 `invalid_config`.
 
@@ -474,3 +512,39 @@ Jede gespeicherte Version einer Site und der globalen Optionen (je 100) liegt un
 | `GET /api/history/deleted` | gelöschte Sites, die sich über `restore` zurückholen lassen |
 
 MCP: `get_history`, `restore_version`.
+
+## Externe Kopien der Backups
+
+Nur für angemeldete Admins, nicht für API-Tokens. `GET/PUT /api/backups/offsite` → `{name, hours, certs, passphrase, targets: [{id, kind, keep, url,
+path, bucket, region, branch, user, secret, hostKey}]}`; `kind` ist `s3`, `sftp`, `folder` oder `git`. Geheimnisse kommen nie zurück
+(`hasPassphrase`, `hasSecret`), leer gelassen bleiben sie erhalten, solange die Adresse gleich bleibt.
+
+- `POST …/offsite/test` mit `{target}` prüft das Ziel; bei SFTP kommt der unbekannte Schlüssel als `{hostKey, fingerprint}` zurück.
+- `POST …/offsite/run` kopiert sofort an alle Ziele.
+- `GET …/offsite/{id}/files`, `POST …/offsite/{id}/fetch` mit `{name}` holt eine Kopie zu den gespeicherten Backups.
+
+`POST /api/restore/preview` nennt unter `changes` jede Datei, die sich ändern würde, bei Caddy-Dateien mit Diff.
+
+## Ereignisse: Webhooks und Live-Strom
+
+Jedes Ereignis ist JSON: `{id, type, timestamp, instance, summary, data}`. Arten: `site.changed`, `block` (abgewehrte Anfragen aus 10 Sekunden:
+`{count, reasons, ips, sites}`), `ban` (`{ip, reason, detail, site, until?}`), `attack.start`, `attack.end`, `backend.down`, `backend.up`,
+`build.done`, `agent.run`, `alarm` (`{kind, subject, ok, detail}`).
+
+- `GET/PUT /api/webhooks` → `{hooks: [{id, url, types, enabled, secret}]}`, nur in der WebUI. Signatur nach
+  [Standard Webhooks](https://www.standardwebhooks.com): Header `webhook-id`, `webhook-timestamp`, `webhook-signature: v1,<Base64>` mit
+  HMAC-SHA256 über `id.timestamp.body`. Wiederholte Zustellungen haben dieselbe `id`.
+- `GET /api/stream?types=ban,block` ist derselbe Strom als Server-Sent Events, zusätzlich mit `request` je Anfrage (`{ts, ip, country,
+  network, site, method, status, block}`). Er endet nach einer Stunde, dann neu verbinden. Bereich für Tokens: `analytics`.
+- `GET /api/analytics/map` liefert die letzten Anfragen in derselben Form, dazu `geo` (Länder-Datenbank vorhanden).
+
+## Mehrere Instanzen
+
+Nur in der WebUI. `GET /api/instances` → `{instances: [{id, name, url, shareBans, shareLists, hasToken, online, version, sites, down, error}]}`,
+`PUT`/`DELETE /api/instances/{id}`. Ein unbekanntes selbst ausgestelltes TLS-Zertifikat beantwortet `PUT` mit `{fingerprint}`; mit diesem Wert in
+`fingerprint` erneut senden heißt vertrauen. `/api/instances/{id}/api/…` reicht einen Aufruf mit dem hinterlegten Token weiter.
+
+## Push
+
+Nur in der WebUI. `GET /api/push` → `{publicKey, devices}`, `POST /api/push` `{name, subscription}` meldet einen Browser an,
+`DELETE /api/push/{id}` meldet ihn ab, `POST /api/push/test` schickt allen eine Testnachricht.

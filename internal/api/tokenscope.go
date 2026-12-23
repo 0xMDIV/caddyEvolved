@@ -35,6 +35,7 @@ var areaPaths = []struct{ prefix, area string }{
 	{"/api/docker", auth.AreaSites},
 	{"/api/apps", auth.AreaSites},
 	{"/api/guests", auth.AreaSites},
+	{"/api/uptime", auth.AreaSites},
 	{"/api/domains", auth.AreaSites},
 
 	{"/api/firewall", auth.AreaFirewall},
@@ -43,6 +44,7 @@ var areaPaths = []struct{ prefix, area string }{
 	{"/api/ipspec", auth.AreaFirewall},
 
 	{"/api/analytics", auth.AreaAnalytics},
+	{"/api/stream", auth.AreaAnalytics},
 	{"/api/stats", auth.AreaAnalytics},
 	{"/api/logs", auth.AreaAnalytics},
 	{"/api/events", auth.AreaAnalytics},
@@ -67,6 +69,9 @@ var areaPaths = []struct{ prefix, area string }{
 	{"/api/observability", auth.AreaSystem},
 	{"/api/homeassistant", auth.AreaSystem},
 	{"/api/backups", auth.AreaSystem},
+	{"/api/webhooks", auth.AreaSystem},
+	{"/api/instances", auth.AreaSystem},
+	{"/api/push", auth.AreaSystem},
 	{"/api/restore", auth.AreaSystem},
 	{"/api/agent", auth.AreaSystem},
 	{"/api/mcp", auth.AreaSystem},

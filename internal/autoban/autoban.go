@@ -70,6 +70,24 @@ type Store struct {
 	dirty   bool
 	now     func() time.Time
 	guard   Guard
+	notify  func(Ban)
+}
+
+// OnBan calls f for every new ban. f must not block nor use the store.
+func (s *Store) OnBan(f func(Ban)) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.notify = f
+}
+
+// added passes a new ban on; the caller holds the lock.
+func (s *Store) added(b *Ban) {
+	if s.notify != nil {
+		s.notify(*b)
+	}
 }
 
 // Guard is the never-ban list (internal/neverban): Refuse reports whether
@@ -165,6 +183,14 @@ func (s *Store) isExempt(key string) bool {
 		}
 	}
 	return false
+}
+
+// BanKey returns the canonical key used for escalation.
+func (s *Store) BanKey(ip string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	key, _ := s.keyFor(ip)
+	return key
 }
 
 // keyFor is the address to ban: the IP, or its /64 for IPv6 if wanted.
@@ -277,6 +303,7 @@ func (s *Store) ban(key, reason, detail, host string) {
 		}
 	}
 	s.bans[key] = b
+	s.added(b)
 	delete(s.windows, key)
 	s.changes = append(s.changes, key+" ("+reason+")")
 	s.dirty = true
@@ -483,6 +510,7 @@ func (s *Store) BanFor(ip, reason, detail string, d time.Duration) (string, erro
 		return key, nil // already banned at least as long
 	}
 	s.bans[key] = &Ban{IP: key, Reason: reason, Detail: cut(detail, 300), Since: now, Until: now.Add(d), Times: s.history[key].Times + 1}
+	s.added(s.bans[key])
 	s.changes = append(s.changes, key+" ("+reason+")")
 	s.dirty = true
 	if len(s.bans) > MaxBans {

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
-import { useT } from "../i18n";
+import { currentLanguage, useT, tr } from "../i18n";
 import { ErrorBox, Spinner, useAction, useLoad } from "./ui";
 
 interface StatsSettings {
@@ -27,15 +27,14 @@ export function StatsCard() {
   if (!s.data.enabled) return null;
   return (
     <div className="card">
-      <h2>Tages-Statistik</h2>
+      <h2>{tr("statssettings.dailyStatistics")}</h2>
       <p className="small muted">
-        Analytics für 90, 180 und 360 Tage kommt aus einer eigenen Tages-Statistik, die die Rotation des Access-Logs überlebt. Tagesgrenzen in der
-        Zeitzone des Servers: <b>{s.data.timezone}</b>
-        {s.data.firstDay && <> · Daten seit {new Date(s.data.firstDay).toLocaleDateString("de-DE")}</>}. Ältere Tage werden automatisch gelöscht.
+        {tr("statssettings.analyticsFor90180And")}{" "}<b>{s.data.timezone}</b>
+        {s.data.firstDay && <>{" "}{tr("statssettings.dataSince", { value: new Date(s.data.firstDay).toLocaleDateString(currentLanguage()) })}</>}{tr("statssettings.olderDaysAreDeletedAutomatically")}
       </p>
       <div className="row" style={{ gap: 8 }}>
         <label>
-          Aufbewahren (Tage){" "}
+          {tr("statssettings.keepDays")}{" "}
           <input type="number" min={1} max={3650} value={days} onChange={(e) => setDays(e.target.value)} style={{ width: 100 }} />
         </label>
         <label>
@@ -45,9 +44,9 @@ export function StatsCard() {
         <button
           className="btn primary sm"
           disabled={busy === "save" || (Number(days) === s.data.retentionDays && Number(anon) === (s.data.anonDays ?? 0))}
-          onClick={() => run("save", () => api.put("/api/stats/settings", { retentionDays: Number(days), anonDays: Number(anon) }), "Gespeichert").then(() => s.reload())}
+          onClick={() => run("save", () => api.put("/api/stats/settings", { retentionDays: Number(days), anonDays: Number(anon) }), tr("ui.saved")).then(() => s.reload())}
         >
-          {busy === "save" && <Spinner />} Speichern
+          {busy === "save" && <Spinner />}{" "}{tr("ui.save")}
         </button>
       </div>
       <p className="small muted">{t("privacy.anonHelp")}</p>

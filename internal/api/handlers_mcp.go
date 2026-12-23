@@ -251,7 +251,10 @@ func (s *Server) internalCall(ctx context.Context, r *http.Request, method, path
 		req.Header.Set("X-CaddyEvolved-Chat", chat)
 	}
 	rec := httptest.NewRecorder()
-	s.mux.ServeHTTP(rec, req)
+	if l := r.Header.Get("X-CaddyEvolved-Lang"); l != "" {
+		req.Header.Set("X-CaddyEvolved-Lang", l)
+	}
+	s.mux.ServeHTTP(s.withLanguage(rec, req), req)
 	return rec.Code, rec.Body.Bytes()
 }
 
@@ -281,6 +284,7 @@ const (
 
 // riskOf is the tool's class for these arguments: explicit, else read for
 // read-only tools, never-autonomous for destructive ones, write otherwise.
+// For the agent agentRisk looks at the arguments as well.
 func riskOf(t mcpTool, args map[string]any) string {
 	if t.RiskFor != nil {
 		if r := t.RiskFor(args); r != "" {
@@ -440,7 +444,7 @@ var mcpTools = []mcpTool{
 		Request: func(a map[string]any) (string, string, any, error) {
 			return http.MethodPost, "/api/sites/preview", a, nil
 		}},
-	{Name: "create_site", Description: "Create a site. caddy validates and reloads; on rejection nothing changes and the error is returned.",
+	{Name: "create_site", Risk: RiskNever, Description: "Create a site. caddy validates and reloads; on rejection nothing changes and the error is returned.",
 		Schema: siteSchema,
 		Request: func(a map[string]any) (string, string, any, error) {
 			if _, ok := a["enabled"]; !ok {
@@ -454,7 +458,25 @@ var mcpTools = []mcpTool{
 			id, err := needID(a)
 			return http.MethodPut, "/api/sites/" + id, a, err
 		}},
-	{Name: "set_site_enabled", Description: "Switch a site on or off.",
+	{Name: "try_site_change", Description: "Run a changed site beside the live one under a test address, by default only reachable from the own network. The live site stays as it is until apply_site_change.",
+		Schema: obj(map[string]any{"id": str("site id"), "site": siteSchema, "host": str("test address: a free host name or :port, e.g. :8443"), "public": boolean("reachable from everywhere")}, "id", "site", "host"),
+		Request: func(a map[string]any) (string, string, any, error) {
+			id, err := needID(a)
+			return http.MethodPut, "/api/sites/" + id + "/staging", map[string]any{"site": a["site"], "host": a["host"], "public": a["public"] == true}, err
+		}},
+	{Name: "apply_site_change", Description: "Take the tested version of a site live and remove the test address.",
+		Schema: obj(map[string]any{"id": str("site id")}, "id"),
+		Request: func(a map[string]any) (string, string, any, error) {
+			id, err := needID(a)
+			return http.MethodPost, "/api/sites/" + id + "/staging/apply", nil, err
+		}},
+	{Name: "discard_site_change", Description: "Remove the test version of a site; the live site stays as it is.",
+		Schema: obj(map[string]any{"id": str("site id")}, "id"),
+		Request: func(a map[string]any) (string, string, any, error) {
+			id, err := needID(a)
+			return http.MethodDelete, "/api/sites/" + id + "/staging", nil, err
+		}},
+	{Name: "set_site_enabled", Risk: RiskNever, Description: "Switch a site on or off.",
 		Schema: obj(map[string]any{"id": str("site id"), "enabled": boolean("")}, "id", "enabled"),
 		Request: func(a map[string]any) (string, string, any, error) {
 			id, err := needID(a)
@@ -464,6 +486,8 @@ var mcpTools = []mcpTool{
 		Request: get("/api/domains/check")},
 	{Name: "list_foreign_certificates", ReadOnly: true, Description: "Certificates from the public CT logs for the own domains with their state (own, trusted, known, before, foreign). Empty while the watch is off.",
 		Request: get("/api/certificates/watch")},
+	{Name: "get_uptime", ReadOnly: true, Description: "Availability of each proxy site's backend over 24 hours, 7 and 90 days, with incidents.",
+		Request: get("/api/uptime")},
 	{Name: "list_guests", ReadOnly: true, Description: "Guest links and the addresses they admitted, with their end. Creating a link needs the WebUI.",
 		Request: get("/api/guests")},
 	{Name: "revoke_guest", Description: "End a guest link together with everyone it admitted, or a single admitted address.",
@@ -521,12 +545,7 @@ var mcpTools = []mcpTool{
 		}},
 	{Name: "restore_version", Description: "Put a site (id) or, without id, the global options back to a saved version from get_history. Ask the user first.",
 		Schema: obj(map[string]any{"id": str("site id; empty = global options"), "version": str("version id")}, "version"),
-		RiskFor: func(a map[string]any) string {
-			if argString(a, "id") == "" {
-				return RiskNever // includes the firewall and trusted proxies
-			}
-			return RiskWrite
-		},
+		Risk:   RiskNever, // an old version may have less protection
 		Request: func(a map[string]any) (string, string, any, error) {
 			return http.MethodPost, historyPath(a) + "/" + url.PathEscape(argString(a, "version")) + "/restore", nil, nil
 		}},
@@ -537,7 +556,7 @@ var mcpTools = []mcpTool{
 		Request: func(a map[string]any) (string, string, any, error) {
 			return http.MethodPost, "/api/access-lists", a, nil
 		}},
-	{Name: "update_access_list", Description: "Replace an access list (users without password keep theirs).",
+	{Name: "update_access_list", Risk: RiskNever, Description: "Replace an access list (users without password keep theirs).",
 		Schema: func() map[string]any {
 			s := obj(nil, "id", "name")
 			props := map[string]any{"id": str("access list id")}
@@ -726,7 +745,7 @@ var mcpTools = []mcpTool{
 			id, err := needID(a)
 			return http.MethodPost, "/api/presets/" + id + "/apply", map[string]any{"sites": a["sites"]}, err
 		}},
-	{Name: "undo_preset", Description: "Undo a preset application (id from apply_preset or GET /api/presets/applied). Refuses when the settings were edited since, unless force is true.",
+	{Name: "undo_preset", Risk: RiskNever, Description: "Undo a preset application (id from apply_preset or GET /api/presets/applied). Refuses when the settings were edited since, unless force is true.",
 		Schema: obj(map[string]any{"id": str("application id"), "force": boolean("restore even if edited since")}, "id"),
 		Request: func(a map[string]any) (string, string, any, error) {
 			id, err := needID(a)
@@ -743,7 +762,7 @@ var mcpTools = []mcpTool{
 		}},
 	{Name: "firewall_ip", Description: "Block or allow one IP or CIDR on every site, or lift a block or auto-ban.",
 		RiskFor: func(a map[string]any) string {
-			if argString(a, "action") == "allow" {
+			if x := argString(a, "action"); x == "allow" || x == "unblock" {
 				return RiskNever // a permanent release
 			}
 			return RiskWrite

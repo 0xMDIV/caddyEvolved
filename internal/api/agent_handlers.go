@@ -180,7 +180,7 @@ func (s *Server) agentEvent(kind, subject string, ok bool, summary, detail strin
 	if detail != "" {
 		task += "\n" + detail
 	}
-	_, _ = s.startAgentRun("event:"+kind, clipRunes(task, 2000))
+	s.queueAgentRun("event:"+kind, clipRunes(task, 2000))
 }
 
 // agentLoop starts the scheduled rounds.
@@ -209,5 +209,5 @@ func (s *Server) agentSchedule(now time.Time) {
 	if cfg.WeeklyReport && now.Weekday() == time.Monday {
 		trigger = "weekly"
 	}
-	_, _ = s.startAgentRun(trigger, "")
+	s.queueAgentRun(trigger, "")
 }

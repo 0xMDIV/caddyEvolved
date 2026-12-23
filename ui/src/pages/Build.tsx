@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   api,
+  apiPath,
   ApiError,
   Build as BuildT,
   BuildsResponse,
@@ -19,17 +20,18 @@ import { IconArrowBackUp, IconX } from "@tabler/icons-react";
 import PluginSettings from "./PluginSettings";
 import { VulnBadge, VulnList } from "../components/vulns";
 import { PluginLink } from "../components/plugins";
+import { tr, Rich, lazy } from "../i18n";
 
-const CATEGORY_LABEL: Record<string, string> = {
-  dns: "DNS-Anbieter (DNS-01-Zertifikate)",
-  security: "Sicherheit – WAF, Bots, CrowdSec, Geo, Rate Limit",
-  auth: "Login & SSO",
-  storage: "Zertifikatsspeicher",
-  infra: "Netzwerk, Kompression, Cache & mehr",
-  cert: "Zertifikate",
+const CATEGORY_LABEL: Record<string, string> = lazy(() => ({
+  dns: tr("buildPage.dnsProvidersDns01Certificates"),
+  security: tr("buildPage.securityWafBotsCrowdsecGeo"),
+  auth: tr("buildPage.loginSso"),
+  storage: tr("buildPage.certificateStorage"),
+  infra: tr("buildPage.networkCompressionCacheMore"),
+  cert: tr("ui.certificates"),
   observability: "Monitoring",
-  unclassified: "Sonstiges",
-};
+  unclassified: tr("buildPage.other"),
+}));
 
 const RUNNING: BuildT["status"][] = ["queued", "preparing", "building", "verifying"];
 
@@ -63,19 +65,19 @@ export default function Build() {
     <>
       <PageHead
         title="Plugins & Build"
-        sub="Caddy-Plugins werden in die Binary kompiliert. Der Build läuft direkt auf diesem Server (Go + xcaddy)."
+        sub={tr("buildPage.caddyPluginsAreCompiledInto")}
       >
         <ToolchainBadge tc={toolchain.data} />
       </PageHead>
       <div className="tabs" role="tablist">
         <button className={`tab ${tab === "plugins" ? "active" : ""}`} onClick={() => setTab("plugins")}>
-          Plugins & Einstellungen
+          {tr("buildPage.pluginsSettings")}
         </button>
         <button className={`tab ${tab === "build" ? "active" : ""}`} onClick={() => setTab("build")}>
-          Neuer Build
+          {tr("buildPage.newBuild")}
         </button>
         <button className={`tab ${tab === "history" ? "active" : ""}`} onClick={() => setTab("history")}>
-          Verlauf {builds.data?.builds?.length ? `(${builds.data.builds.length})` : ""}
+          {tr("buildPage.history")}{" "}{builds.data?.builds?.length ? `(${builds.data.builds.length})` : ""}
         </button>
       </div>
       <ErrorBox error={plugins.error || builds.error} />
@@ -112,8 +114,8 @@ function ToolchainBadge({ tc }: { tc: Toolchain | null }) {
   if (!tc) return null;
   return (
     <span className="row small">
-      <Badge kind={tc.go.installed ? "ok" : undefined}>Go {tc.go.installed ? tc.go.version : "wird beim 1. Build geladen"}</Badge>
-      <Badge kind={tc.xcaddy.installed ? "ok" : undefined}>xcaddy {tc.xcaddy.installed ? (tc.xcaddy.version || "").split(" ")[0] : "fehlt noch"}</Badge>
+      <Badge kind={tc.go.installed ? "ok" : undefined}>Go {tc.go.installed ? tc.go.version : tr("buildPage.downloadedWithTheFirstBuild")}</Badge>
+      <Badge kind={tc.xcaddy.installed ? "ok" : undefined}>xcaddy {tc.xcaddy.installed ? (tc.xcaddy.version || "").split(" ")[0] : tr("buildPage.stillMissing")}</Badge>
       {tc.cacheBytes ? <Badge>Cache {fmtBytes(tc.cacheBytes)}</Badge> : null}
     </span>
   );
@@ -179,17 +181,17 @@ function NewBuild({ plugins, busy, onStarted }: { plugins: PluginsResponse; busy
     try {
       const r = await api.post<ModuleCheck>("/api/plugins/check", { module: raw });
       if (!r.exists) {
-        setCheckMsg({ kind: "err", text: r.hint || "Modul nicht im Go-Proxy gefunden." });
+        setCheckMsg({ kind: "err", text: r.hint || tr("buildPage.moduleNotFoundInThe") });
         return;
       }
       const known = plugins.plugins.find((p) => p.module === r.cleanPath);
       if (known) {
         setSelected((s) => new Set(s).add(known.id));
-        setCheckMsg({ kind: "ok", text: `${known.name} ist im Katalog – dort ausgewählt.` });
+        setCheckMsg({ kind: "ok", text: tr("buildPage.isInTheCatalogSelected", { name: known.name }) });
       } else {
         const entry = r.cleanPath + (r.version ? "@" + r.version : "");
         setCustom((c) => (c.includes(entry) ? c : [...c, entry]));
-        setCheckMsg({ kind: r.warning ? "warn" : "ok", text: r.warning || `${entry} hinzugefügt.` });
+        setCheckMsg({ kind: r.warning ? "warn" : "ok", text: r.warning || tr("buildPage.added", { entry }) });
       }
       setCustomInput("");
     } catch (e) {
@@ -210,7 +212,7 @@ function NewBuild({ plugins, busy, onStarted }: { plugins: PluginsResponse; busy
         activate,
         updatePlugins,
       });
-      toast("info", "Build gestartet");
+      toast("info", tr("buildPage.buildStarted"));
       onStarted(r.build);
     } catch (e) {
       setStartErr(e);
@@ -227,9 +229,9 @@ function NewBuild({ plugins, busy, onStarted }: { plugins: PluginsResponse; busy
       <div className="stack">
         <div className="card">
           <div className="row" style={{ marginBottom: 12 }}>
-            <h2 style={{ margin: 0 }}>Plugin-Katalog</h2>
+            <h2 style={{ margin: 0 }}>{tr("buildPage.pluginCatalog")}</h2>
             <span className="spacer" />
-            <input placeholder="Suchen…" value={filter} onChange={(e) => setFilter(e.target.value)} style={{ maxWidth: 220 }} />
+            <input placeholder={tr("buildPage.search")} value={filter} onChange={(e) => setFilter(e.target.value)} style={{ maxWidth: 220 }} />
           </div>
           {groups.map(([cat, items]) => (
             <div key={cat}>
@@ -244,12 +246,12 @@ function NewBuild({ plugins, busy, onStarted }: { plugins: PluginsResponse; busy
                       <div style={{ minWidth: 0, flex: 1 }}>
                         <div className="row" style={{ gap: 6 }}>
                           <span className="name">{p.name}</span>
-                          {p.detected && <Badge kind="ok">eingebaut</Badge>}
-                          {p.recommended && <Badge kind="ok">empfohlen</Badge>}
-                          {p.deprecated && <Badge kind="warn">veraltet</Badge>}
+                          {p.detected && <Badge kind="ok">{tr("ui.installed")}</Badge>}
+                          {p.recommended && <Badge kind="ok">{tr("buildPage.recommended")}</Badge>}
+                          {p.deprecated && <Badge kind="warn">{tr("buildPage.outdated")}</Badge>}
                         </div>
                         <div className="mod">{p.module}</div>
-                        {conflict && <div className="small" style={{ color: "var(--warn)" }}>Konflikt mit {conflict}</div>}
+                        {conflict && <div className="small" style={{ color: "var(--warn)" }}>{tr("buildPage.conflictWith", { conflict })}</div>}
                         {p.licenseRisk && on && <div className="small" style={{ color: "var(--warn)" }}>{p.licenseRisk}</div>}
                       </div>
                       <PluginLink plugin={p} size={15} />
@@ -262,10 +264,9 @@ function NewBuild({ plugins, busy, onStarted }: { plugins: PluginsResponse; busy
         </div>
 
         <div className="card">
-          <h2>Eigenes Modul</h2>
+          <h2>{tr("buildPage.yourOwnModule")}</h2>
           <p className="small muted" style={{ marginTop: 0 }}>
-            Beliebiger Go-Modulpfad, optional mit Version, z. B. <code>github.com/mholt/caddy-ratelimit</code> oder{" "}
-            <code>github.com/foo/bar@v1.2.3</code>. Wird gegen proxy.golang.org geprüft.
+            <Rich k="buildPage.anyGoModulePathOptionally" tags={[<code>github.com/mholt/caddy-ratelimit</code>, <code>github.com/foo/bar@v1.2.3</code>]} />
           </p>
           <div className="row">
             <input
@@ -276,7 +277,7 @@ function NewBuild({ plugins, busy, onStarted }: { plugins: PluginsResponse; busy
               style={{ flex: 1, minWidth: 200 }}
             />
             <button className="btn" onClick={addCustom} disabled={checking || !customInput.trim()}>
-              {checking && <Spinner />} Prüfen & hinzufügen
+              {checking && <Spinner />}{" "}{tr("buildPage.checkAdd")}
             </button>
           </div>
           {checkMsg && (
@@ -289,7 +290,7 @@ function NewBuild({ plugins, busy, onStarted }: { plugins: PluginsResponse; busy
               {custom.map((c) => (
                 <span key={c} className="badge info">
                   <span className="mono">{c}</span>
-                  <button className="btn ghost sm" style={{ padding: "0 2px" }} onClick={() => setCustom((x) => x.filter((y) => y !== c))} aria-label="entfernen">
+                  <button className="btn ghost sm" style={{ padding: "0 2px" }} onClick={() => setCustom((x) => x.filter((y) => y !== c))} aria-label={tr("buildPage.remove")}>
                     <IconX size={14} />
                   </button>
                 </span>
@@ -300,11 +301,11 @@ function NewBuild({ plugins, busy, onStarted }: { plugins: PluginsResponse; busy
       </div>
 
       <div className="card stack" style={{ position: "sticky", top: 16 }}>
-        <h2 style={{ margin: 0 }}>Build starten</h2>
+        <h2 style={{ margin: 0 }}>{tr("buildPage.startBuild")}</h2>
         <label className="field">
-          Caddy-Version
+          {tr("ui.caddyVersion")}
           <select value={version} onChange={(e) => setVersion(e.target.value)}>
-            <option value="latest">Neueste{v?.latest ? ` (${v.latest})` : ""}</option>
+            <option value="latest">{tr("ui.latest")}{v?.latest ? ` (${v.latest})` : ""}</option>
             {(v?.recent ?? [])
               .filter((r) => r !== v?.latest)
               .map((r) => (
@@ -313,16 +314,15 @@ function NewBuild({ plugins, busy, onStarted }: { plugins: PluginsResponse; busy
                 </option>
               ))}
           </select>
-          {v?.installed && <span className="hint">Installiert: v{v.installed.replace(/^v/, "")}</span>}
+          {v?.installed && <span className="hint">{tr("buildPage.installedV", { value: v.installed.replace(/^v/, "") })}</span>}
         </label>
         <label className="check">
-          <input type="checkbox" checked={updatePlugins} onChange={(e) => setUpdatePlugins(e.target.checked)} /> Plugins auf die neueste Version
-          aktualisieren
+          <input type="checkbox" checked={updatePlugins} onChange={(e) => setUpdatePlugins(e.target.checked)} />{" "}{tr("buildPage.updatePluginsToTheLatest")}
         </label>
-        <span className="hint">Aus: Plugins behalten die Version der laufenden Binary (gepinnt), neue Plugins kommen in der neuesten Version.</span>
+        <span className="hint">{tr("buildPage.offPluginsKeepTheVersion")}</span>
         <div>
           <div className="small muted" style={{ marginBottom: 6 }}>
-            {count} Plugin{count === 1 ? "" : "s"} ausgewählt
+            {tr("buildPage.selected", { count, value: count === 1 ? "" : "s" })}
           </div>
           <div className="chips">
             {Array.from(selected).map((id) => (
@@ -335,21 +335,21 @@ function NewBuild({ plugins, busy, onStarted }: { plugins: PluginsResponse; busy
                 {c.split("/").slice(-1)[0]}
               </Badge>
             ))}
-            {count === 0 && <span className="small muted">Keine – ergibt Standard-Caddy.</span>}
+            {count === 0 && <span className="small muted">{tr("buildPage.noneGivesStandardCaddy")}</span>}
           </div>
         </div>
         <ErrorBox error={startErr} />
         <button className="btn primary" onClick={start} disabled={starting || busy}>
-          {starting && <Spinner />} {busy ? "Build läuft bereits" : "Build starten"}
+          {starting && <Spinner />} {busy ? tr("buildPage.aBuildIsAlreadyRunning") : tr("buildPage.startBuild")}
         </button>
         <label className="check small">
-          <input type="checkbox" checked={activate} onChange={(e) => setActivate(e.target.checked)} /> Nach erfolgreichem Build sofort aktivieren
+          <input type="checkbox" checked={activate} onChange={(e) => setActivate(e.target.checked)} />{" "}{tr("buildPage.activateRightAfterASuccessful")}
         </label>
         <p className="small muted" style={{ margin: 0 }}>
-          Der erste Build lädt Go und xcaddy und dauert einige Minuten.{" "}
+          {tr("buildPage.theFirstBuildDownloadsGo")}{" "}
           {activate
-            ? "Danach tauscht caddyEvolved die Binary und startet Caddy neu – schlägt das fehl, bleibt die alte."
-            : "Die neue Binary wird erst nach „Aktivieren“ verwendet."}
+            ? tr("buildPage.caddyevolvedThenSwapsTheBinary")
+            : tr("buildPage.theNewBinaryIsUsed")}
         </p>
       </div>
     </div>
@@ -361,11 +361,11 @@ function NewBuild({ plugins, busy, onStarted }: { plugins: PluginsResponse; busy
 function statusBadge(b: BuildT) {
   switch (b.status) {
     case "succeeded":
-      return <Badge kind="ok">erfolgreich</Badge>;
+      return <Badge kind="ok">{tr("buildPage.successful")}</Badge>;
     case "failed":
-      return <Badge kind="err">fehlgeschlagen</Badge>;
+      return <Badge kind="err">{tr("ui.failed")}</Badge>;
     case "cancelled":
-      return <Badge kind="warn">abgebrochen</Badge>;
+      return <Badge kind="warn">{tr("buildPage.canceled")}</Badge>;
     default:
       return (
         <Badge kind="info">
@@ -402,7 +402,7 @@ function BuildMonitor({ id, onClose, onFinished }: { id: string; onClose: () => 
       // The snapshot already holds the log so far; the stream may replay it,
       // so replace the buffer on the first streamed line.
       let fresh = true;
-      es = new EventSource(`/api/builds/${encodeURIComponent(id)}/stream`);
+      es = new EventSource(apiPath(`/api/builds/${encodeURIComponent(id)}/stream`));
       es.addEventListener("line", (ev) => {
         const line = (ev as MessageEvent).data as string;
         setLog((l) => {
@@ -460,7 +460,7 @@ function BuildMonitor({ id, onClose, onFinished }: { id: string; onClose: () => 
   const running = build ? RUNNING.includes(build.status) : true;
 
   async function activate() {
-    const r = await run("activate", () => api.post<{ build: BuildT; caddyVersion: string }>(`/api/builds/${encodeURIComponent(id)}/activate`), "Neue Caddy-Binary ist aktiv");
+    const r = await run("activate", () => api.post<{ build: BuildT; caddyVersion: string }>(`/api/builds/${encodeURIComponent(id)}/activate`), tr("ui.theNewCaddyBinaryIs"));
     if (r) {
       setBuild(r.build);
       onFinished();
@@ -470,27 +470,27 @@ function BuildMonitor({ id, onClose, onFinished }: { id: string; onClose: () => 
   return (
     <div className="card stack" style={{ marginBottom: 16 }}>
       <div className="row">
-        <h2 style={{ margin: 0 }}>Build {id}</h2>
+        <h2 style={{ margin: 0 }}>{tr("buildPage.build", { id })}</h2>
         {build && statusBadge(build)}
         {build?.caddyVersion && <Badge>{build.caddyVersion}</Badge>}
         <span className="spacer" />
         <label className="check small">
-          <input type="checkbox" checked={follow} onChange={(e) => setFollow(e.target.checked)} /> mitscrollen
+          <input type="checkbox" checked={follow} onChange={(e) => setFollow(e.target.checked)} />{" "}{tr("buildPage.follow")}
         </label>
         {running && (
-          <button className="btn danger sm" disabled={busy === "cancel"} onClick={() => run("cancel", () => api.post(`/api/builds/${encodeURIComponent(id)}/cancel`), "Abbruch angefordert")}>
-            Abbrechen
+          <button className="btn danger sm" disabled={busy === "cancel"} onClick={() => run("cancel", () => api.post(`/api/builds/${encodeURIComponent(id)}/cancel`), tr("buildPage.cancelRequested"))}>
+            {tr("ui.cancel")}
           </button>
         )}
         {build?.status === "succeeded" && !build.active && build.validateOk !== false && build.wafTest !== "failed" && (
           <button className="btn primary sm" disabled={busy === "activate"} onClick={activate}>
-            {busy === "activate" && <Spinner />} Aktivieren
+            {busy === "activate" && <Spinner />}{" "}{tr("buildPage.activate")}
           </button>
         )}
-        {build?.active && <Badge kind="ok">aktiv</Badge>}
+        {build?.active && <Badge kind="ok">{tr("ui.on")}</Badge>}
         {!running && (
           <button className="btn sm" onClick={onClose}>
-            Schließen
+            {tr("ui.close")}
           </button>
         )}
       </div>
@@ -499,29 +499,29 @@ function BuildMonitor({ id, onClose, onFinished }: { id: string; onClose: () => 
       {build?.status === "succeeded" && (
         <div className="small muted">
           {fmtBytes(build.size)} · {fmtDuration(build.durationSec)} · <span className="mono">sha256 {build.sha256?.slice(0, 16)}…</span>
-          {build.detectedModules && build.detectedModules.length > 0 && <> · Module: {build.detectedModules.join(", ")}</>}
+          {build.detectedModules && build.detectedModules.length > 0 && <>{" "}{tr("buildPage.modules", { detectedModules: build.detectedModules.join(", ") })}</>}
         </div>
       )}
       {build?.status === "succeeded" && (
         <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-          <span className="small muted">Build-Check:</span>
-          <Badge kind="ok">Module vollständig ({build.modules?.length ?? 0})</Badge>
-          <Badge kind={build.validateOk === false ? "err" : "ok"}>Caddyfile {build.validateOk === false ? "abgelehnt" : "ok"}</Badge>
-          {build.wafTest && <Badge kind={build.wafTest === "ok" ? "ok" : "err"}>WAF-Selbsttest {build.wafTest === "ok" ? "ok" : "fehlgeschlagen"}</Badge>}
+          <span className="small muted">{tr("buildPage.buildCheck")}</span>
+          <Badge kind="ok">{tr("buildPage.modulesComplete", { count: build.modules?.length ?? 0 })}</Badge>
+          <Badge kind={build.validateOk === false ? "err" : "ok"}>Caddyfile {build.validateOk === false ? tr("ui.rejected") : "ok"}</Badge>
+          {build.wafTest && <Badge kind={build.wafTest === "ok" ? "ok" : "err"}>{tr("buildPage.wafSelfTest")}{" "}{build.wafTest === "ok" ? "ok" : tr("ui.failed2")}</Badge>}
           <VulnBadge build={build} />
         </div>
       )}
       {build && <VulnList build={build} />}
       {build?.wafTest === "failed" && (
         <div className="alert err">
-          {build.wafTestError} – Aktivierung gesperrt.
+          {tr("buildPage.activationBlocked", { wafTestError: build.wafTestError })}
           {build.wafTestOutput && <pre className="code log">{build.wafTestOutput}</pre>}
         </div>
       )}
       <pre ref={logRef} className="code log">
-        {log.length ? log.join("\n") : running ? "Warte auf Ausgabe…" : "Kein Log."}
+        {log.length ? log.join("\n") : running ? tr("buildPage.waitingForOutput") : tr("buildPage.noLog")}
       </pre>
-      {busy === "activate" && <div className="alert info">Binary wird getauscht, Caddy neu gestartet und geprüft…</div>}
+      {busy === "activate" && <div className="alert info">{tr("buildPage.swappingTheBinaryRestartingAnd")}</div>}
     </div>
   );
 }
@@ -535,15 +535,15 @@ function History({ data, onChange, onWatch }: { data: BuildsResponse | null; onC
   return (
     <div className="card">
       <div className="row" style={{ marginBottom: 12 }}>
-        <h2 style={{ margin: 0 }}>Build-Verlauf</h2>
+        <h2 style={{ margin: 0 }}>{tr("buildPage.buildHistory")}</h2>
         <span className="spacer" />
         {data?.previousAvailable && (
           <ConfirmButton
             className="btn sm"
-            confirmText="Vorherige Binary wiederherstellen?"
+            confirmText={tr("buildPage.restoreThePreviousBinary")}
             disabled={busy === "rollback"}
             onConfirm={async () => {
-              await run("rollback", () => api.post("/api/builds/rollback"), "Vorherige Binary wiederhergestellt");
+              await run("rollback", () => api.post("/api/builds/rollback"), tr("buildPage.previousBinaryRestored"));
               onChange();
             }}
           >
@@ -552,7 +552,7 @@ function History({ data, onChange, onWatch }: { data: BuildsResponse | null; onC
         )}
       </div>
       {list.length === 0 ? (
-        <div className="empty">Noch keine Builds.</div>
+        <div className="empty">{tr("buildPage.noBuildsYet")}</div>
       ) : (
         <div className="table-wrap">
           <table>
@@ -561,7 +561,7 @@ function History({ data, onChange, onWatch }: { data: BuildsResponse | null; onC
                 <th>Build</th>
                 <th>Status</th>
                 <th>Plugins</th>
-                <th>Größe / Dauer</th>
+                <th>{tr("buildPage.sizeDuration")}</th>
                 <th></th>
               </tr>
             </thead>
@@ -577,7 +577,7 @@ function History({ data, onChange, onWatch }: { data: BuildsResponse | null; onC
                   <td>
                     <div className="row" style={{ gap: 4 }}>
                       {statusBadge(b)}
-                      {b.active && <Badge kind="ok">aktiv</Badge>}
+                      {b.active && <Badge kind="ok">{tr("ui.on")}</Badge>}
                     </div>
                     {b.error && (
                       <div className="small" style={{ color: "var(--danger)", maxWidth: 280 }}>
@@ -590,7 +590,7 @@ function History({ data, onChange, onWatch }: { data: BuildsResponse | null; onC
                       {(b.plugins ?? []).map((p) => (
                         <Badge key={p}>{p.split("/").slice(-1)[0]}</Badge>
                       ))}
-                      {(b.plugins ?? []).length === 0 && <span className="small muted">keine</span>}
+                      {(b.plugins ?? []).length === 0 && <span className="small muted">{tr("buildPage.none")}</span>}
                     </div>
                   </td>
                   <td className="small">
@@ -607,23 +607,23 @@ function History({ data, onChange, onWatch }: { data: BuildsResponse | null; onC
                           className="btn primary sm"
                           disabled={!!busy}
                           onClick={async () => {
-                            await run("act-" + b.id, () => api.post(`/api/builds/${encodeURIComponent(b.id)}/activate`), "Neue Caddy-Binary ist aktiv");
+                            await run("act-" + b.id, () => api.post(`/api/builds/${encodeURIComponent(b.id)}/activate`), tr("ui.theNewCaddyBinaryIs"));
                             onChange();
                           }}
                         >
-                          {busy === "act-" + b.id && <Spinner />} Aktivieren
+                          {busy === "act-" + b.id && <Spinner />}{" "}{tr("buildPage.activate")}
                         </button>
                       )}
                       {!b.active && !RUNNING.includes(b.status) && (
                         <ConfirmButton
                           disabled={!!busy}
-                          confirmText="Löschen?"
+                          confirmText={tr("ui.delete")}
                           onConfirm={async () => {
-                            await run("del-" + b.id, () => api.del(`/api/builds/${encodeURIComponent(b.id)}`), "Build gelöscht");
+                            await run("del-" + b.id, () => api.del(`/api/builds/${encodeURIComponent(b.id)}`), tr("buildPage.buildDeleted"));
                             onChange();
                           }}
                         >
-                          Löschen
+                          {tr("ui.delete2")}
                         </ConfirmButton>
                       )}
                     </span>
