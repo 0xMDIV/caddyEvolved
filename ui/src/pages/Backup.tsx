@@ -1,9 +1,8 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { IconDownload, IconLock, IconRestore, IconTrash, IconUpload } from "@tabler/icons-react";
-import { api, ApiError, BackupEntry, BackupManifest, BackupsResponse, fmtTime, VersionInfo } from "../api";
+import { api, ApiError, BackupEntry, BackupManifest, BackupsResponse, fmtTime } from "../api";
 import { OffsiteCard } from "../components/offsite";
-import { useT, tr, Rich, lazy } from "../i18n";
-import { Diff } from "./Presets";
+import { tr, Rich, lazy } from "../i18n";
 import { ToggleRow } from "../components/siteform";
 import { Badge, ConfirmButton, ErrorBox, PageHead, Spinner, useAction, useLoad, useToast } from "../components/ui";
 
@@ -19,22 +18,71 @@ function fmtSize(n: number) {
   return `${(n / 1024 / 1024).toFixed(1)} MB`;
 }
 
-/** After a restore the daemon restarts; wait for it, then reload the app. */
+const resultKey = "backup.restore.result";
+type RestoreResult = { safety: string; restarting: boolean; reloaded: boolean; restartFailed: boolean };
+type Change = { name: string; kind: "added" | "changed" | "removed"; certs?: boolean; exactOnly?: boolean };
+const groups = [
+  ["removed", "err"],
+  ["changed", "warn"],
+  ["added", "ok"],
+] as const;
+
+function Changes({ changes }: { changes: Change[] }) {
+  return (
+    <div className="stack" aria-live="polite">
+      <b>{tr("recovery.changes")}</b>
+      {!changes.length && <span className="small">{tr("recovery.same")}</span>}
+      {groups.map(([kind, tone]) => {
+        const files = changes.filter((c) => c.kind === kind);
+        return files.length > 0 && (
+          <details key={kind} open={kind === "removed" || files.length <= 5}>
+            <summary style={{ cursor: "pointer" }}><Badge kind={tone}>{tr(`restore.${kind}`)} ({files.length})</Badge></summary>
+            <ul className="small mono" style={{ maxHeight: 200, overflow: "auto", overflowWrap: "anywhere", paddingLeft: 22 }}>
+              {files.map((f) => <li key={f.name}>{f.name}</li>)}
+            </ul>
+          </details>
+        );
+      })}
+      <span className="small">{tr("recovery.private")}</span>
+    </div>
+  );
+}
+
+function RestoreNotice({ result }: { result: RestoreResult }) {
+  const warning = !result.reloaded || !result.restarting || result.restartFailed;
+  return (
+    <div className={warning ? "alert warn" : "alert ok"} role="status" style={{ overflowWrap: "anywhere" }}>
+      <div>
+        <b>{tr("recovery.success")}</b>
+        {result.restartFailed ? tr("recovery.restartFailed") :
+          !result.reloaded ? tr("recovery.notLoaded") : tr("recovery.loaded")}
+        {!result.restarting && tr("recovery.manual")}
+        <div className="small">{tr("recovery.safety")} {result.safety}</div>
+      </div>
+    </div>
+  );
+}
+
+/** Poll without triggering a login redirect when the old session expires. */
 async function waitForRestart() {
   await new Promise((r) => setTimeout(r, 2500));
   for (let i = 0; i < 40; i++) {
     try {
-      await api.get<VersionInfo>("/api/version");
-      window.location.reload();
-      return;
-    } catch {
-      await new Promise((r) => setTimeout(r, 1500));
-    }
+      const response = await fetch("/api/version", { cache: "no-store", signal: AbortSignal.timeout(2500) });
+      if (response.ok || response.status === 401) return true;
+    } catch { /* The daemon may still be starting. */ }
+    await new Promise((r) => setTimeout(r, 1500));
   }
-  window.location.reload();
+  return false;
 }
 
 export default function Backup() {
+  const [lastResult] = useState<RestoreResult | null>(() => {
+    try { return JSON.parse(sessionStorage.getItem(resultKey) || "null"); } catch { return null; }
+  });
+  useEffect(() => {
+    if (lastResult) sessionStorage.removeItem(resultKey);
+  }, [lastResult]);
   const list = useLoad(() => api.get<BackupsResponse>("/api/backups"));
   const toast = useToast();
   const { busy, run } = useAction();
@@ -67,6 +115,7 @@ export default function Backup() {
   return (
     <>
       <PageHead title="Backup" sub={tr("backupPage.savesSitesAccessListsSettings")} />
+      {lastResult && <RestoreNotice result={lastResult} />}
       <ErrorBox error={list.error} />
       <div className="grid grid-2" style={{ alignItems: "start" }}>
         <div className="card stack">
@@ -227,6 +276,7 @@ function AutoBackupCard({ settings, lastAuto, onSaved }: { settings?: { daily: b
 function RestoreCard() {
   const fileRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
+  const [selection, setSelection] = useState(0);
   return (
     <div className="card stack" style={{ marginTop: 16 }}>
       <h2 style={{ margin: 0 }}>{tr("backupPage.restoreFromAFile")}</h2>
@@ -236,7 +286,11 @@ function RestoreCard() {
           type="file"
           accept=".gz,.cevbak,application/gzip,application/octet-stream"
           style={{ display: "none" }}
-          onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+          onChange={(e) => {
+            setFile(e.target.files?.[0] ?? null);
+            setSelection((n) => n + 1);
+            e.target.value = "";
+          }}
         />
         <button className="btn" onClick={() => fileRef.current?.click()}>
           <IconUpload size={16} />{" "}{tr("backupPage.chooseBackupFile")}
@@ -247,23 +301,21 @@ function RestoreCard() {
           </span>
         )}
       </div>
-      {file && <RestoreFlow key={file.name + file.size} source={{ file }} encrypted={file.name.endsWith(".cevbak")} />}
+      {file && <RestoreFlow key={selection} source={{ file }} encrypted={file.name.endsWith(".cevbak")} />}
     </div>
   );
 }
 
-interface Preview {
-  manifest: BackupManifest;
-  files: string[];
-  changes: { name: string; kind: "added" | "changed" | "removed"; diff?: string }[];
-}
 
 /** Preview → confirm → restore → wait for the restart. */
 function RestoreFlow({ source, encrypted }: { source: { name?: string; file?: File }; encrypted: boolean }) {
-  const { t } = useT();
   const [pass, setPass] = useState("");
   const [needPass, setNeedPass] = useState(encrypted);
+  type Preview = { manifest: BackupManifest; files: string[]; currentVersion: string; changes?: Change[] };
+  const [result, setResult] = useState<RestoreResult | null>(null);
+  const [timeout, setTimeoutReached] = useState(false);
   const [preview, setPreview] = useState<Preview | null>(null);
+  const [exact, setExact] = useState(false);
   const [certs, setCerts] = useState(false);
   const [phase, setPhase] = useState<"" | "preview" | "restore" | "restart">("");
   const [err, setErr] = useState<unknown>(null);
@@ -277,6 +329,7 @@ function RestoreFlow({ source, encrypted }: { source: { name?: string; file?: Fi
     setPhase("preview");
     try {
       const p = await send<Preview>(url("/api/restore/preview"));
+      setExact(false);
       setPreview(p);
       setCerts(p.manifest.certs);
     } catch (e) {
@@ -291,20 +344,35 @@ function RestoreFlow({ source, encrypted }: { source: { name?: string; file?: Fi
     setErr(null);
     setPhase("restore");
     try {
-      const r = await send<{ restarting: boolean; safety: string }>(url("/api/restore") + (source.name ? "&" : "?") + (certs ? "certs=1" : "certs=0"));
-      if (r.restarting) {
-        setPhase("restart");
-        await waitForRestart();
-      } else {
-        window.location.reload();
+      const r = await send<RestoreResult>(url("/api/restore") + (source.name ? "&" : "?") + (certs ? "certs=1" : "certs=0") + (exact ? "&exact=1" : ""));
+      const notice = { safety: r.safety, restarting: r.restarting, reloaded: r.reloaded, restartFailed: r.restartFailed };
+      setResult(notice);
+      setPhase("restart");
+      try { sessionStorage.setItem(resultKey, JSON.stringify(notice)); } catch { /* Storage is optional. */ }
+      if (r.restarting && !(await waitForRestart())) {
+        setTimeoutReached(true);
+        return;
       }
+      if (!r.restarting) await new Promise((resolve) => setTimeout(resolve, 2500));
+      window.location.reload();
     } catch (e) {
-      setErr(e);
+      if (e instanceof ApiError) {
+        const status = e.code === "network" ? tr("recovery.network") :
+          e.code === "rollback_failed" ? tr("recovery.rollback") :
+          e.code === "restore_failed" ? tr("recovery.reverted") :
+          tr("recovery.failed");
+        setErr(new ApiError(e.status, status + " " + e.message, e.code, e.details));
+      } else setErr(e);
       setPhase("");
     }
   }
 
   const m = preview?.manifest;
+  if (result) return <div className="stack">
+    <RestoreNotice result={result} />
+    {timeout ? <div className="alert warn" role="alert">{tr("recovery.timeout")}</div> :
+      <span><Spinner /> {tr("recovery.loading")}</span>}
+  </div>;
   return (
     <div className="stack" style={{ gap: 10 }}>
       {needPass && !preview && (
@@ -326,18 +394,13 @@ function RestoreFlow({ source, encrypted }: { source: { name?: string; file?: Fi
           <div className="small">
             {tr("backupPage.sitesFiles", { sites: m.sites, files: m.files })}{" "}{m.secrets && tr("backupPage.withCredentials")} {m.certs && tr("backupPage.withTlsCertificates")} {m.encrypted && tr("backupPage.encrypted2")}
           </div>
-          <details>
-            <summary>{t("restore.changes", { count: preview.changes.length })}</summary>
-            {preview.changes.map((c) => (
-              <div key={c.name}>
-                <span className="mono small wrap-any">{c.name}</span> <Badge kind={c.kind === "removed" ? "err" : c.kind === "added" ? "ok" : "info"}>{t(`restore.${c.kind}`)}</Badge>
-                {c.diff && <Diff text={c.diff} />}
-              </div>
-            ))}
-          </details>
+          {m.version !== preview?.currentVersion && <div className="alert warn">{tr("recovery.version", { version: preview?.currentVersion })}</div>}
+          <div className="small">{m.digest ? tr("recovery.verified") : tr("recovery.legacy")}</div>
           {m.certs && <ToggleRow checked={certs} onChange={setCerts} label={tr("backupPage.alsoRestoreCertificates")} />}
+          {m.complete && <ToggleRow checked={exact} onChange={setExact} label={tr("recovery.exact")} hint={tr("recovery.scope")} />}
+          {preview?.changes && <Changes changes={preview.changes.filter((c) => (!c.certs || certs) && (!c.exactOnly || exact))} />}
           <div className="alert warn" style={{ margin: 0 }}>
-            {tr("backupPage.replacesTheCurrentConfigurationSites")}
+            {tr("recovery.warning")}
           </div>
           <ConfirmButton className="btn primary" confirmText={tr("backupPage.restoreNow")} disabled={phase !== ""} onConfirm={restore}>
             {phase === "restore" || phase === "restart" ? <Spinner /> : <IconRestore size={16} />}{" "}

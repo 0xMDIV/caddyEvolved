@@ -127,6 +127,8 @@ const maxPending = 500
 
 // Hub distributes events. Publish never blocks.
 type Hub struct {
+	// Text translates the summary of an event before it leaves; optional.
+	Text     func(string) string
 	Instance string
 	// Hooks returns the current receivers.
 	Hooks func() []Hook
@@ -185,6 +187,9 @@ func (h *Hub) Publish(typ, summary string, data any) {
 func (h *Hub) event(typ, summary string, data any) Event {
 	b := make([]byte, 12)
 	rand.Read(b)
+	if h.Text != nil {
+		summary = h.Text(summary)
+	}
 	return Event{ID: "evt_" + hex.EncodeToString(b), Type: typ, Time: time.Now().UTC(), Instance: h.Instance, Summary: summary, Data: data}
 }
 
@@ -249,11 +254,12 @@ func (h *Hub) queue(x Hook, e Event) {
 			}
 			time.Sleep(h.Retry[try])
 			// The hook may have been changed or removed meanwhile.
-			i := slices.IndexFunc(h.Hooks(), func(n Hook) bool { return n.ID == x.ID && n.Enabled })
+			current := h.Hooks()
+			i := slices.IndexFunc(current, func(n Hook) bool { return n.ID == x.ID && n.Enabled })
 			if i < 0 {
 				return
 			}
-			x = h.Hooks()[i]
+			x = current[i]
 		}
 	}()
 }

@@ -105,6 +105,7 @@ func cmdPasswd(ctx context.Context, args []string, stdout, stderr io.Writer) err
 	root := fs.String("root", envDefault("CADDYEVOLVED_ROOT", ""), "Installation in diesem Baum")
 	fromFile := fs.String("password-file", "", "neues Passwort aus dieser Datei (0600 empfohlen)")
 	generate := fs.Bool("generate", false, "sicheres Passwort erzeugen und ausgeben")
+	reset := fs.Bool("reset-2fa", false, "zweiten Faktor ausschalten und alle Passkeys entfernen (Handy verloren)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -113,6 +114,17 @@ func cmdPasswd(ctx context.Context, args []string, stdout, stderr io.Writer) err
 	store, err := auth.LoadStore(l.paths.AuthFile)
 	if err != nil {
 		return fmt.Errorf("Auth-Store %s: %w", l.paths.AuthFile, err)
+	}
+
+	if *reset {
+		if err := store.ResetSecondFactor(); err != nil {
+			return err
+		}
+		fmt.Fprintln(stdout, "Zwei-Faktor-Anmeldung ausgeschaltet, alle Passkeys entfernt.")
+		if !*generate && *fromFile == "" { // the password stays
+			l.warnRunning(ctx, stderr)
+			return nil
+		}
 	}
 
 	var password string
@@ -147,6 +159,12 @@ func cmdPasswd(ctx context.Context, args []string, stdout, stderr io.Writer) err
 		fmt.Fprintln(stdout, "UI-Passwort gesetzt.")
 	}
 	fmt.Fprintln(stdout, "Alle Sitzungen sind abgemeldet – die WebUI braucht einen neuen Login.")
+	l.warnRunning(ctx, stderr)
+	return nil
+}
+
+// warnRunning says that the daemon has to be restarted.
+func (l *layout) warnRunning(ctx context.Context, stderr io.Writer) {
 	// A running daemon keeps its own copy of the store, so the file we just wrote
 	// does not reach it until restart. Saying so beats "the password is wrong".
 	if st, serr := l.state(); serr == nil {
@@ -158,10 +176,9 @@ func cmdPasswd(ctx context.Context, args []string, stdout, stderr io.Writer) err
 		defer cancel()
 		if _, _, err := callLocalAPI(probeCtx, net.JoinHostPort("127.0.0.1", fmt.Sprint(listenPort)),
 			http.MethodGet, "/api/version", nil, ""); err == nil {
-			fmt.Fprintln(stderr, "Der Dienst läuft noch: systemctl restart caddyevolved (ohne systemd: `caddyevolved serve` neu starten), sonst gilt das alte Passwort.")
+			fmt.Fprintln(stderr, "Der Dienst läuft noch: systemctl restart caddyevolved (ohne systemd: `caddyevolved serve` neu starten), sonst gilt die alte Anmeldung.")
 		}
 	}
-	return nil
 }
 
 // readPassword reads one line from the terminal. The standard library has no

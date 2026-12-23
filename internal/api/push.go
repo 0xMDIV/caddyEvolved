@@ -102,14 +102,19 @@ func (s *Server) pushAlarm(ctx context.Context, m alarmMessage) error {
 	if m.OK {
 		icon = "✅ "
 	}
-	msg := pushMessage{Title: icon + m.Summary, Body: clipRunes(strings.TrimSpace(m.Host+"\n"+m.Detail), 600), Tag: m.Kind + "|" + m.Subject, URL: "/"}
+	msg := pushMessage{Tag: m.Kind + "|" + m.Subject, URL: "/"}
 	switch m.Kind {
 	case AlarmAgent:
 		msg.URL = "/agent"
 	case AlarmAttack:
 		msg.URL = "/firewall"
 	}
-	return s.pushAll(ctx, func(string) pushMessage { return msg })
+	return s.pushAll(ctx, func(lang string) pushMessage {
+		msg := msg
+		msg.Title = icon + i18n.ServerText(lang, m.Summary)
+		msg.Body = clipRunes(strings.TrimSpace(m.Host+"\n"+i18n.ServerText(lang, m.Detail)), 600)
+		return msg
+	})
 }
 
 // pushAll sends to every device and forgets those that signed off.
@@ -133,7 +138,7 @@ func (s *Server) pushAll(ctx context.Context, build func(lang string) pushMessag
 				}
 			}
 			if err == nil {
-				err = webpush.Send(ctx, client, d.Sub, c.Key, "https://github.com/"+selfupdate.Repo, data, 24*time.Hour, true)
+				err = webpush.Send(ctx, client, d.Sub, c.Key, "https://github.com/"+selfupdate.Repo, data, ai.AgentProposalTTL, true)
 			}
 			if err != nil {
 				errs[n] = fmt.Errorf("%s: %w", d.Name, err)
@@ -182,7 +187,7 @@ func (s *Server) pushProposals(c *ai.Chat) {
 		for _, p := range open {
 			args := string(p.Args)
 			t, known := mcpToolByName(p.Tool)
-			buttons := known && len(args) <= 300 && riskOf(t, toolArgs(p.Args)) != RiskNever
+			buttons := known && len(args) <= 300 && s.agentRisk(t, toolArgs(p.Args)) != RiskNever
 			builds = append(builds, func(lang string) pushMessage {
 				tr := func(k string) string { return i18n.T(lang, "push."+k, nil) }
 				m := pushMessage{Title: i18n.T(lang, "push.proposal", map[string]any{"tool": p.Tool}), Tag: "proposal|" + p.ID, URL: link,

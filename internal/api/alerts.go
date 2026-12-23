@@ -228,7 +228,11 @@ func (s *Server) deliverAlarm(ctx context.Context, targets []AlarmTarget, m alar
 		if t.Kind == pushTarget {
 			send = func(ctx context.Context, _ AlarmTarget, m alarmMessage) error { return s.pushAlarm(ctx, m) }
 		}
-		err := send(ctx, t, m)
+		out := m
+		if t.Kind != pushTarget { // a device has a language of its own
+			out.Summary, out.Detail = s.outgoing(m.Summary), s.outgoing(m.Detail)
+		}
+		err := send(ctx, t, out)
 		cancel()
 		if err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", t.ID, err))
@@ -437,14 +441,19 @@ func (s *Server) handleAlarmsSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	in.normalize()
-	old := map[string]string{}
+	old := map[string]AlarmTarget{}
 	for _, t := range s.loadAlarms().Targets {
-		old[t.ID] = t.Token
+		old[t.ID] = t
 	}
 	for i := range in.Targets {
 		t := &in.Targets[i]
 		if t.Token == "" && t.TokenSet {
-			t.Token = old[t.ID]
+			prev := old[t.ID]
+			if prev.Token != "" && (prev.URL != t.URL || prev.Kind != t.Kind || prev.Topic != t.Topic) {
+				writeErr(w, http.StatusBadRequest, "token_target", "Token nach Zielwechsel neu eingeben")
+				return
+			}
+			t.Token = prev.Token
 		}
 		t.TokenSet = false
 	}

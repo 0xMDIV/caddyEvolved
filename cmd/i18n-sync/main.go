@@ -71,15 +71,7 @@ func run(dir, ui, only string, check, strict bool, translate, aiConfig string, a
 		if err != nil {
 			return err
 		}
-		if hashes[l] == nil {
-			// First run: everything there now counts as current.
-			hashes[l] = map[string]string{}
-			for k := range tr {
-				if src, ok := en[k]; ok {
-					hashes[l][k] = i18nsync.Hash(src)
-				}
-			}
-		}
+		hashes.Adopt(l, en, tr)
 		r := i18nsync.Compare(l, en, tr, hashes)
 		done := len(en) - len(r.Missing) - len(r.Stale)
 		fmt.Printf("%s: %d/%d Keys (%.0f %%), %d fehlen, %d veraltet, %d verwaist\n", l, done, len(en), 100*float64(done)/float64(max(len(en), 1)), len(r.Missing), len(r.Stale), len(r.Orphan))
@@ -140,6 +132,11 @@ func run(dir, ui, only string, check, strict bool, translate, aiConfig string, a
 		sort.Slice(files, func(i, j int) bool { return perFile[files[i]] > perFile[files[j]] })
 		for _, f := range files {
 			fmt.Printf("  %4d  %s\n", perFile[f], f)
+		}
+		if strict {
+			for _, h := range hits {
+				fmt.Printf("  %s:%d  %s\n", h.File, h.Line, h.Text)
+			}
 		}
 		failed = failed || (strict && len(hits) > 0)
 	}

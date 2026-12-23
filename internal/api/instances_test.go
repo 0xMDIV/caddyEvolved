@@ -119,11 +119,10 @@ func TestInstances(t *testing.T) {
 	if code, out = do("POST", "/api/firewall/bans", `{"ip":"203.0.113.7","hours":3}`); code != 200 {
 		t.Fatalf("Sperre: %d %v", code, out)
 	}
-	select {
-	case b := <-here.banQueue():
-		here.sendBan(context.Background(), b)
-	case <-time.After(2 * time.Second):
-		t.Fatal("Sperre nicht weitergegeben")
+	go here.forwardBans(t.Context())
+	deadline := time.Now().Add(2 * time.Second)
+	for len(there.Bans.List()) == 0 && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
 	}
 	bans := there.Bans.List()
 	if len(bans) != 1 || bans[0].IP != "203.0.113.7" || bans[0].Reason != reasonShared {
