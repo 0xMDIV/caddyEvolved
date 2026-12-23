@@ -30,7 +30,7 @@
     {"term": "Logs", "note": "Protokolle"},
     {"term": "Access Log", "note": "Anfrage-Protokoll von Caddy"},
     {"term": "Audit Log", "note": "Protokoll der Änderungen"},
-    {"term": "Certificate", "note": "TLS-Zertifikat"},
+    {"term": "Certificate", "translated": ["de"], "note": "TLS-Zertifikat"},
     {"term": "TLS", "note": "Transportverschlüsselung"},
     {"term": "ACME", "note": "Protokoll für automatische Zertifikate"},
     {"term": "DNS Challenge", "note": "ACME-Nachweis über einen DNS-Eintrag"},
@@ -44,8 +44,8 @@
     {"term": "Crawler", "note": "automatischer Abrufer"},
     {"term": "Scanner", "note": "Werkzeug, das nach Schwachstellen sucht"},
     {"term": "Backup", "note": "Sicherung"},
-    {"term": "Restore", "note": "Wiederherstellung"},
+    {"term": "Restore", "translated": ["de"], "note": "Wiederherstellung"},
     {"term": "Rollback", "note": "Zurück auf den vorigen Stand"},
-    {"term": "Metrics", "note": "Messwerte für Prometheus"}
+    {"term": "Metrics", "translated": ["de"], "note": "Messwerte für Prometheus"}
   ]
 }

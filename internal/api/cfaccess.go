@@ -3,22 +3,17 @@ package api
 import (
 	"net"
 	"net/http"
-	"strconv"
 
 	"caddyevolved/internal/cfaccess"
 )
 
 // cfAccessBase is where caddy reaches caddyEvolved on this host.
 func (s *Server) cfAccessBase() string {
-	host := s.Bind
-	if host == "" || host == "0.0.0.0" || host == "::" {
-		host = "127.0.0.1"
+	addr, withTLS := s.webUIUpstream()
+	if withTLS {
+		return "https://" + addr
 	}
-	scheme := "https"
-	if s.Insecure {
-		scheme = "http"
-	}
-	return scheme + "://" + net.JoinHostPort(host, strconv.Itoa(s.Port))
+	return "http://" + addr
 }
 
 // handleCFAccessVerify is caddy's forward_auth target: 200 lets the request

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -34,6 +35,9 @@ func (s *Server) caddyRunning(ctx context.Context) bool {
 func (s *Server) commitConfig(ctx context.Context) (out string, reloaded bool, err error) {
 	if !s.Caddy.Exists() {
 		return "", false, errors.New("keine caddy-Binary installiert")
+	}
+	if _, err := s.globalState(); err != nil {
+		return "", false, err // rendered without the firewall
 	}
 	s.ensureAccessLog()
 	defer func() {
@@ -148,7 +152,7 @@ func (s *Server) handleSitesList(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"sites": list, "importOk": s.Sites.ImportOK(), "sitesDir": s.Sites.Dir(), "dnsProviders": dns,
-		"scores": s.siteGrades(list),
+		"scores": s.siteGrades(list), "closed": closedSites(list, time.Now()),
 	})
 }
 
@@ -199,7 +203,12 @@ func (s *Server) upsertSite(w http.ResponseWriter, r *http.Request, create bool)
 	}
 	if !create {
 		site.ID = r.PathValue("id")
+		if old, err := s.Sites.Get(site.ID); err == nil && old.Staging != nil {
+			s.siteError(w, r, &sites.ValidationError{Problems: []string{"Testversion: Änderungen an der Site " + old.Staging.Of + " machen und erneut testen"}})
+			return
+		}
 	}
+	site.Staging = nil
 	var reloaded bool
 	saved, err := s.Sites.Upsert(r.Context(), site, create, s.siteCommit(&reloaded))
 	verb := "geändert"
@@ -221,7 +230,13 @@ func (s *Server) upsertSite(w http.ResponseWriter, r *http.Request, create bool)
 func (s *Server) handleSiteDelete(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	var reloaded bool
-	err := s.Sites.Delete(r.Context(), id, s.siteCommit(&reloaded))
+	// The test copy of a site goes with it, in one transaction.
+	_, err := s.Sites.Transform(r.Context(), func(list []sites.Site) ([]sites.Site, error) {
+		if !slices.ContainsFunc(list, func(x sites.Site) bool { return x.ID == id }) {
+			return nil, fmt.Errorf("Site %q: %w", id, os.ErrNotExist)
+		}
+		return slices.DeleteFunc(list, func(x sites.Site) bool { return x.ID == id || x.Staging != nil && x.Staging.Of == id }), nil
+	}, s.siteCommit(&reloaded))
 	s.recordSite(id, id, "gelöscht", err)
 	if err != nil {
 		s.siteError(w, r, err)

@@ -32,15 +32,15 @@ func TestGuardProtectsAndRecords(t *testing.T) {
 	g.SetManual([]string{"192.0.2.*"})
 	g.SeenWebUI("198.51.100.80")
 	for ip, want := range map[string]string{
-		"203.0.113.7":               WhyHome,
+		"203.0.113.7":              WhyHome,
 		"2001:db8:932e:f900::abcd": WhyHome,
 		"2001:db8:932e:f900::/64":  WhyHome,
-		"192.168.10.55":             WhyLAN,
-		"192.168.10.28":             WhyServer,
-		"198.51.100.22":             WhySSH,
-		"198.51.100.80":             WhyWebUI,
-		"192.0.2.9":                 WhyManual,
-		"8.8.8.8":                   "",
+		"192.168.10.55":            WhyLAN,
+		"192.168.10.28":            WhyServer,
+		"198.51.100.22":            WhySSH,
+		"198.51.100.80":            WhyWebUI,
+		"192.0.2.9":                WhyManual,
+		"8.8.8.8":                  "",
 	} {
 		why, hit := g.Check(ip)
 		if why != want || hit != (want != "") {
@@ -64,6 +64,12 @@ func TestGuardProtectsAndRecords(t *testing.T) {
 	g.Refresh(context.Background(), true)
 	if _, hit := g.Check("203.0.113.7"); !hit || changes != 1 {
 		t.Errorf("home nach fehlgeschlagener Abfrage vergessen (changes %d)", changes)
+	}
+	// Only the IPv4 lookup failed: the /64 comes from the interface.
+	g.det = fakeDet{home: p("2001:db8:932e:f900::/64")}
+	g.Refresh(context.Background(), true)
+	if _, hit := g.Check("203.0.113.7"); !hit || changes != 1 {
+		t.Errorf("IPv4 nach fehlgeschlagener Abfrage vergessen (changes %d)", changes)
 	}
 	st := g.StableRanges()
 	for _, x := range st {

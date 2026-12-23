@@ -3,6 +3,7 @@ import { api, VersionInfo } from "../api";
 import { ErrorBox, Spinner } from "../components/ui";
 import { useT } from "../i18n";
 import { LanguageSelect } from "../App";
+import { loginWithPasskey, passkeyCancelled, passkeySupported } from "../passkey";
 
 export default function Login({ version, onLogin }: { version: VersionInfo | null; onLogin: () => void }) {
   const [password, setPassword] = useState("");
@@ -21,6 +22,19 @@ export default function Login({ version, onLogin }: { version: VersionInfo | nul
       onLogin();
     } catch (err) {
       setError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function passkey() {
+    setBusy(true);
+    setError(null);
+    try {
+      await loginWithPasskey(keep);
+      onLogin();
+    } catch (err) {
+      if (!passkeyCancelled(err)) setError(err);
     } finally {
       setBusy(false);
     }
@@ -58,6 +72,11 @@ export default function Login({ version, onLogin }: { version: VersionInfo | nul
         <button className="btn primary" type="submit" disabled={busy || !password || (!!version?.totp && !code.trim())}>
           {busy && <Spinner />} {t("login.submit")}
         </button>
+        {version?.passkeys && passkeySupported() && (
+          <button className="btn" type="button" disabled={busy} onClick={passkey}>
+            {t("login.passkey")}
+          </button>
+        )}
         <div className="row">
           {version && <span className="small muted">{t("common.version", { version: version.version })}</span>}
           <span className="spacer" />

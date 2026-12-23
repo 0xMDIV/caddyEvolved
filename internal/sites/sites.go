@@ -27,6 +27,7 @@ const (
 	ModeStatic   = "static"
 	ModeRaw      = "raw"
 	ModeWebDAV   = "webdav"
+	ModeStatus   = "status" // public status page (statuspage.go)
 )
 
 // TLS settings.
@@ -92,6 +93,8 @@ type Site struct {
 	ClientAuth *ClientAuth `json:"clientAuth,omitempty"`
 	// CFAccess requires a valid Cloudflare Access JWT (D18); nil = off.
 	CFAccess *CFAccess `json:"cfAccess,omitempty"`
+	// Login puts a login portal in front (login.go); nil = off.
+	Login *Login `json:"login,omitempty"`
 	// App names the app behind the site (preset app-<id>); OwnLogin says the
 	// app asks for a login itself. Both only inform the security score.
 	App      string `json:"app,omitempty"`
@@ -101,6 +104,12 @@ type Site struct {
 	// Maintenance shows a page instead of the site or while the backend is
 	// down (pages.go); nil = off.
 	Maintenance *Maintenance `json:"maintenance,omitempty"`
+	// Schedule opens the site only at certain times (schedule.go).
+	Schedule *Schedule `json:"schedule,omitempty"`
+	// Staging marks the test copy of another site (staging.go).
+	Staging *Staging `json:"staging,omitempty"`
+	// Status is the page of a site with ModeStatus.
+	Status *StatusPage `json:"status,omitempty"`
 	// NoErrorPages leaves the site out of the global error pages.
 	NoErrorPages bool `json:"noErrorPages,omitempty"`
 	// Tailnet serves the site on the tailnet only, as this node name.

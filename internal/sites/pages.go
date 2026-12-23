@@ -117,7 +117,8 @@ func pageHandler(matcher, page string, code int, extra string) string {
 	return fmt.Sprintf("handle %s {\n\theader {\n\t\tContent-Type \"text/html; charset=utf-8\"\n\t\tCache-Control no-store\n\t\tContent-Security-Policy \"default-src 'none'; style-src 'unsafe-inline'\"\n%s\t}\n\trespond \"%s\" %d\n}\n", matcher, extra, page, code)
 }
 
-const pageCSS = "body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f6f7f9;color:#1b1f24;font:16px/1.5 system-ui,sans-serif}" +
+// PageCSS styles the small pages caddyEvolved shows to visitors.
+const PageCSS = "body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f6f7f9;color:#1b1f24;font:16px/1.5 system-ui,sans-serif}" +
 	"main{max-width:32rem;padding:2rem}p{color:#57606a;margin:.5rem 0}h1{font-size:1.5rem;margin:0}small{font:600 .875rem ui-monospace,monospace;color:#57606a}" +
 	"@media(prefers-color-scheme:dark){body{background:#0f1216;color:#e6e9ed}p,small{color:#9aa4af}}"
 
@@ -125,7 +126,7 @@ const pageCSS = "body{margin:0;min-height:100vh;display:grid;place-items:center;
 // ends up in a quoted Caddyfile string. text and note are HTML already.
 func pageHTML(lang, code, title, text, note string) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "<!doctype html><html lang=%s><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><meta name=robots content=noindex><title>%s</title><style>%s</style><main>", lang, html.EscapeString(title), pageCSS)
+	fmt.Fprintf(&b, "<!doctype html><html lang=%s><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><meta name=robots content=noindex><title>%s</title><style>%s</style><main>", lang, html.EscapeString(title), PageCSS)
 	if code != "" {
 		fmt.Fprintf(&b, "<small>%s</small>", code)
 	}
@@ -144,18 +145,29 @@ func pageText(s string) string {
 	return strings.NewReplacer("{", "&#123;", "}", "&#125;", "\\", "&#92;", "`", "&#96;", "\r", "", "\n", "<br>").Replace(s)
 }
 
-// maintenancePages are the two language variants as handlers under matcher
-// names starting with name; conditions are the lines both share.
+// maintenancePages are the pages of the maintenance mode.
 func maintenancePages(m Maintenance, name, conditions string) string {
+	var until time.Time
+	if m.Enabled && !m.Until.IsZero() {
+		until = m.Until.Local()
+	}
+	return visitorPages("maintenance", m.Text, until, name, conditions)
+}
+
+// visitorPages are the two language variants of a 503 page (texts in the
+// catalog under pages.<kind>) as handlers under matcher names starting with
+// name; conditions are the lines both share. until is shown in its own zone.
+func visitorPages(kind, own string, until time.Time, name, conditions string) string {
 	var b strings.Builder
 	retry := ""
-	if m.Enabled && !m.Until.IsZero() {
-		retry = fmt.Sprintf("\t\tRetry-After \"%s\"\n", m.Until.UTC().Format("Mon, 02 Jan 2006 15:04:05 GMT"))
+	if !until.IsZero() {
+		retry = fmt.Sprintf("\t\tRetry-After \"%s\"\n", until.UTC().Format("Mon, 02 Jan 2006 15:04:05 GMT"))
 	}
+	key := "pages." + kind + "."
 	for _, lang := range pageLanguages {
-		text := pageText(m.Text)
+		text := pageText(own)
 		if text == "" {
-			text = html.EscapeString(i18n.T(lang, "pages.maintenance.text", nil))
+			text = html.EscapeString(i18n.T(lang, key+"text", nil))
 		}
 		note := ""
 		if retry != "" {
@@ -163,10 +175,10 @@ func maintenancePages(m Maintenance, name, conditions string) string {
 			if lang == "de" {
 				format = "02.01.2006 15:04 MST"
 			}
-			note = html.EscapeString(i18n.T(lang, "pages.maintenance.until", map[string]any{"time": m.Until.Local().Format(format)}))
+			note = html.EscapeString(i18n.T(lang, key+"until", map[string]any{"time": until.Format(format)}))
 		}
 		fmt.Fprintf(&b, "%s_%s {\n%s\theader Accept *text/html*\n\t%s\n}\n", name, lang, conditions, langMatcher(lang))
-		b.WriteString(pageHandler(name+"_"+lang, pageHTML(lang, "", i18n.T(lang, "pages.maintenance.title", nil), text, note), 503, retry))
+		b.WriteString(pageHandler(name+"_"+lang, pageHTML(lang, "", i18n.T(lang, key+"title", nil), text, note), 503, retry))
 	}
 	fmt.Fprintf(&b, "%s {\n%s}\nhandle %s {\n", name, conditions, name)
 	if retry != "" {

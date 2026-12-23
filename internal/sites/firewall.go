@@ -304,6 +304,14 @@ func RenderFirewall(o Options) string {
 		}
 	}
 
+	// Country rules also spare guests; the site marked them (guests.go).
+	exemptGeo := func(withPrivate bool) {
+		exempt(withPrivate)
+		if len(o.Guests) > 0 {
+			b.WriteString("\t\t\tnot vars cev_guest 1\n")
+		}
+	}
+
 	if f.AutoBanOn() && len(o.AutoBanned) > 0 {
 		b.WriteString("\t\t@cev_fw_ban {\n")
 		writeIPLines(&b, "\t\t\tclient_ip", o.AutoBanned)
@@ -362,10 +370,10 @@ func RenderFirewall(o Options) string {
 		deny("@cev_fw_ip", "firewall-ip")
 	}
 	if f.UsesCountries() && f.CountrySource != CountryMaxMind {
-		renderCountryFromHeader(&b, o, f, exempt, deny)
+		renderCountryFromHeader(&b, o, f, exemptGeo, deny)
 	} else if f.UsesGeo() && o.Caps.Geo && o.GeoDB != "" {
 		b.WriteString("\t\t@cev_fw_geo {\n")
-		exempt(true)
+		exemptGeo(true)
 		renderMaxMindCountry(&b, o, f)
 		b.WriteString("\t\t}\n")
 		deny("@cev_fw_geo", "firewall-country")

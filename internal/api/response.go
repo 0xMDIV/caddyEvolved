@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -37,10 +38,15 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	if v == nil {
 		return
 	}
-	enc := json.NewEncoder(w)
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)
 	if err := enc.Encode(v); err != nil {
 		log.Printf("api: response encode: %v", err)
+		return
+	}
+	if _, err := w.Write(localize(w, buf.Bytes(), status >= 400)); err != nil {
+		log.Printf("api: response write: %v", err)
 	}
 }
 

@@ -24,6 +24,7 @@ func (s *Server) handleVersion(w http.ResponseWriter, r *http.Request) {
 		"api":        1,
 		"setup":      !s.Auth.HasPassword(),
 		"totp":       s.Auth.TOTPEnabled(),
+		"passkeys":   s.Auth.HasPasskey(r.Host),
 		"serverTime": time.Now().UTC(),
 		// The login screen shows these before anyone is signed in.
 		"languages":       i18n.Default.Languages(),
@@ -47,21 +48,37 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "bad_request", errText(err))
 		return
 	}
-	ttl := 12 * time.Hour
-	if req.KeepMeLoggedIn {
-		ttl = 30 * 24 * time.Hour
-	}
-	sess, err := s.Auth.LoginWithCode(req.Password, req.Code, r.UserAgent(), clientIP(r), ttl)
+	sess, err := s.Auth.LoginWithCode(req.Password, req.Code, r.UserAgent(), clientIP(r), loginTTL(req.KeepMeLoggedIn))
 	if err != nil {
-		s.Events.Record(events.Event{
-			Kind: events.KindAuth, Step: "login", OK: false,
-			Error:   errText(err),
-			Summary: "fehlgeschlagener Login-Versuch",
-			Meta:    map[string]any{"remote": clientIP(r)},
-		})
-		writeErr(w, http.StatusUnauthorized, "bad_credentials", errText(err))
+		s.loginFailed(w, r, err)
 		return
 	}
+	s.loggedIn(w, r, sess, nil)
+}
+
+func loginTTL(keep bool) time.Duration {
+	if keep {
+		return 30 * 24 * time.Hour
+	}
+	return 12 * time.Hour
+}
+
+func (s *Server) loginFailed(w http.ResponseWriter, r *http.Request, err error) {
+	s.Events.Record(events.Event{
+		Kind: events.KindAuth, Step: "login", OK: false,
+		Error:   errText(err),
+		Summary: "fehlgeschlagener Login-Versuch",
+		Meta:    map[string]any{"remote": clientIP(r)},
+	})
+	writeErr(w, http.StatusUnauthorized, "bad_credentials", errText(err))
+}
+
+// loggedIn sets the cookie and records the login.
+func (s *Server) loggedIn(w http.ResponseWriter, r *http.Request, sess auth.Session, meta map[string]any) {
+	if meta == nil {
+		meta = map[string]any{}
+	}
+	meta["remote"] = clientIP(r)
 	http.SetCookie(w, &http.Cookie{
 		Name:     sessionCookie,
 		Value:    sess.ID,
@@ -75,7 +92,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	s.Events.Record(events.Event{
 		Kind: events.KindAuth, Step: "login", OK: true,
 		Summary: "Angemeldet",
-		Meta:    map[string]any{"remote": clientIP(r)},
+		Meta:    meta,
 	})
 	writeJSON(w, http.StatusOK, map[string]any{"expires": sess.Expires, "sessionId": sess.ID})
 }
