@@ -12,18 +12,18 @@ import (
 // The checks use `client_ip`, which equals the peer address unless
 // trusted_proxies is configured, and stays right behind a proxy once it is.
 // Each refusal tags the access log (cev_block) for Analytics.
-func renderACL(a AccessList, opt Options) string {
+func renderACL(a AccessList, site string, opt Options, errorPages bool) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "\t\t# Access List: %s\n", a.Name)
 	if len(a.Deny) > 0 {
-		fmt.Fprintf(&b, "\t\t@cf_acl_deny client_ip %s\n", strings.Join(a.Deny, " "))
+		fmt.Fprintf(&b, "\t\t@cf_acl_deny client_ip %s\n", strings.Join(opt.caddyRanges(a.Deny), " "))
 		b.WriteString("\t\tlog_append @cf_acl_deny cev_block acl-ip\n")
-		b.WriteString("\t\trespond @cf_acl_deny \"Zugriff verweigert\" 403\n")
+		b.WriteString(refuse(errorPages, "@cf_acl_deny", "Zugriff verweigert"))
 	}
 	if len(a.Allow) > 0 {
-		fmt.Fprintf(&b, "\t\t@cf_acl_notallowed not client_ip %s\n", strings.Join(a.Allow, " "))
+		fmt.Fprintf(&b, "\t\t@cf_acl_notallowed not client_ip %s\n", strings.Join(opt.caddyRanges(a.Allow), " "))
 		b.WriteString("\t\tlog_append @cf_acl_notallowed cev_block acl-ip\n")
-		b.WriteString("\t\trespond @cf_acl_notallowed \"Zugriff verweigert\" 403\n")
+		b.WriteString(refuse(errorPages, "@cf_acl_notallowed", "Zugriff verweigert"))
 	}
 	if db := a.geoDB(opt); a.UsesGeo() && db != "" {
 		// The maxmind matcher matches *permitted* requests for both
@@ -39,10 +39,14 @@ func renderACL(a AccessList, opt Options) string {
 			fmt.Fprintf(&b, "\t\t\t\t\tdeny_countries %s\n", strings.Join(a.DenyCountries, " "))
 		}
 		b.WriteString("\t\t\t\t}\n\t\t\t}\n\t\t}\n")
-		b.WriteString("\t\tlog_append @cf_acl_geo cev_block acl-land\n")
-		b.WriteString("\t\trespond @cf_acl_geo \"Zugriff aus diesem Land nicht erlaubt\" 403\n")
+		b.WriteString("\t\tlog_append @cf_acl_geo cev_block acl-country\n")
+		b.WriteString(refuse(errorPages, "@cf_acl_geo", "Zugriff aus diesem Land nicht erlaubt"))
 	}
-	if len(a.Users) > 0 {
+	switch {
+	case len(a.Users) == 0:
+	case a.TwoFactor:
+		b.WriteString(renderTwoFactor(a, site, opt))
+	default:
 		b.WriteString("\t\tbasic_auth {\n")
 		for _, u := range a.Users {
 			fmt.Fprintf(&b, "\t\t\t%s %s\n", u.Username, u.Hash)

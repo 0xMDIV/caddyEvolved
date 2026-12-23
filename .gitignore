@@ -32,3 +32,4 @@ vendor/
 *.swp
 Thumbs.db
 .DS_Store
+.superpowers/

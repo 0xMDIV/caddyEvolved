@@ -31,7 +31,9 @@ type Store struct {
 // New points at an env file path; mode defaults to 0600.
 func New(path string) *Store { return &Store{path: path, mode: 0o600} }
 
-// Read parses KEY=VALUE lines, ignoring comments and blanks.
+// Read parses KEY=VALUE lines like systemd's EnvironmentFile: blank lines and
+// lines starting with # or ; are skipped, an optional "export " prefix is
+// dropped, single quotes are literal and double quotes take \" \\ \$ \`.
 func (s *Store) Read() (map[string]string, error) {
 	f, err := os.Open(s.path)
 	if os.IsNotExist(err) {
@@ -47,14 +49,16 @@ func (s *Store) Read() (map[string]string, error) {
 	sc.Buffer(make([]byte, 0, 64*1024), 1024*1024)
 	for sc.Scan() {
 		line := strings.TrimSpace(sc.Text())
-		if line == "" || strings.HasPrefix(line, "#") {
+		if line == "" || line[0] == '#' || line[0] == ';' {
 			continue
 		}
+		line = strings.TrimPrefix(line, "export ")
 		k, v, ok := strings.Cut(line, "=")
-		if !ok {
+		k = strings.TrimSpace(k)
+		if !ok || k == "" {
 			continue
 		}
-		out[strings.TrimSpace(k)] = unquote(strings.TrimSpace(v))
+		out[k] = unquote(strings.TrimSpace(v))
 	}
 	return out, sc.Err()
 }
@@ -141,15 +145,29 @@ func quote(v string) string {
 		return `""`
 	}
 	if strings.ContainsAny(v, " \t\"'#$`") {
-		return `"` + strings.ReplaceAll(v, `"`, `\"`) + `"`
+		r := strings.NewReplacer(`\`, `\\`, `"`, `\"`, "$", `\$`, "`", "\\`")
+		return `"` + r.Replace(v) + `"`
 	}
 	return v
 }
 
 func unquote(v string) string {
-	if len(v) >= 2 && (v[0] == '"' || v[0] == '\'') && v[len(v)-1] == v[0] {
-		inner := v[1 : len(v)-1]
-		return strings.ReplaceAll(inner, `\"`, `"`)
+	if len(v) < 2 || v[len(v)-1] != v[0] {
+		return v
+	}
+	inner := v[1 : len(v)-1]
+	switch v[0] {
+	case '\'':
+		return inner
+	case '"':
+		var b strings.Builder
+		for i := 0; i < len(inner); i++ {
+			if inner[i] == '\\' && i+1 < len(inner) && strings.IndexByte("\"\\$`", inner[i+1]) >= 0 {
+				i++
+			}
+			b.WriteByte(inner[i])
+		}
+		return b.String()
 	}
 	return v
 }

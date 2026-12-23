@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "id": "standard-security-headers",
+  "name": "Standard security headers",
+  "description": "Browser security headers in the standard level for the chosen sites: HSTS, nosniff, referrer and permissions policy, no indexing by search engines.",
+  "level": "safe",
+  "risks": "HSTS makes browsers insist on HTTPS for two years, including subdomains. Search engines stop listing the site.",
+  "site": {
+    "securityHeaders": "standard"
+  }
+}

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/netip"
 	"net/url"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -47,6 +48,15 @@ type WAF struct {
 	SkipPaths []string `json:"skipPaths,omitempty"`
 	// PathExcludes switch single rules off below a path prefix only.
 	PathExcludes []WAFPathExclude `json:"pathExcludes,omitempty"`
+	// NoBodyPaths stop body inspection below these path prefixes (large
+	// uploads such as photos or WebDAV files); headers and URL are still
+	// checked, and no body limit applies there.
+	NoBodyPaths []string `json:"noBodyPaths,omitempty"`
+	// TargetExcludes keep rules away from single fields, e.g. a header an
+	// app fills with data that looks like an attack.
+	TargetExcludes []WAFTargetExclude `json:"targetExcludes,omitempty"`
+	// Profile names the app profile the settings came from (label only).
+	Profile string `json:"profile,omitempty"`
 	// Custom are further SecLang directives, after the rule set.
 	Custom string `json:"custom,omitempty"`
 }
@@ -56,6 +66,18 @@ type WAFPathExclude struct {
 	Path string `json:"path"`
 	IDs  []int  `json:"ids"`
 }
+
+// WAFTargetExclude removes fields (ARGS:name, REQUEST_HEADERS:name …)
+// from the inspection of the given rules.
+type WAFTargetExclude struct {
+	IDs     []int    `json:"ids"`
+	Targets []string `json:"targets"`
+}
+
+var (
+	reWAFTarget  = regexp.MustCompile(`^(ARGS|ARGS_GET|ARGS_POST|ARGS_NAMES|REQUEST_HEADERS|REQUEST_COOKIES|REQUEST_COOKIES_NAMES):[A-Za-z0-9_.-]{1,64}$`)
+	reWAFProfile = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,39}$`)
+)
 
 // WAFGroup is one CRS rule file, identified by its ID block.
 type WAFGroup struct {
@@ -163,11 +185,12 @@ func (s *Site) normalizeSecurity() {
 			// Sorted and unique, so the rendered snippet stays stable.
 			slices.Sort(w.Exclude)
 			w.Exclude = slices.Compact(w.Exclude)
-			w.Methods = upper(cleanList(w.Methods))
+			w.Methods = uniq(upper(cleanList(w.Methods)))
 			w.ContentTypes = cleanList(w.ContentTypes)
 			for i := range w.ContentTypes {
 				w.ContentTypes[i] = strings.ToLower(w.ContentTypes[i])
 			}
+			w.ContentTypes = uniq(w.ContentTypes)
 			w.GroupsOff = cleanList(w.GroupsOff)
 			slices.Sort(w.GroupsOff)
 			w.GroupsOff = slices.Compact(w.GroupsOff)
@@ -182,6 +205,28 @@ func (s *Site) normalizeSecurity() {
 				}
 			}
 			w.PathExcludes = pe
+			w.NoBodyPaths = cleanList(w.NoBodyPaths)
+			var te []WAFTargetExclude
+			for _, x := range w.TargetExcludes {
+				slices.Sort(x.IDs)
+				x.IDs = slices.Compact(x.IDs)
+				x.Targets = cleanList(x.Targets)
+				for i, t := range x.Targets {
+					// Coraza keys header collections in lower case.
+					if k, v, ok := strings.Cut(t, ":"); ok {
+						k = strings.ToUpper(k)
+						if strings.HasPrefix(k, "REQUEST_HEADERS") {
+							v = strings.ToLower(v)
+						}
+						x.Targets[i] = k + ":" + v
+					}
+				}
+				if len(x.IDs)+len(x.Targets) > 0 {
+					te = append(te, x)
+				}
+			}
+			w.TargetExcludes = te
+			w.Profile = strings.TrimSpace(w.Profile)
 			w.Custom = strings.TrimSpace(strings.ReplaceAll(w.Custom, "\r", ""))
 		}
 	}
@@ -363,7 +408,30 @@ func (w WAF) validate() []string {
 			}
 		}
 	}
-	if len(w.SkipPaths)+len(w.PathExcludes) > 200 {
+	for _, p := range w.NoBodyPaths {
+		if !reWAFPath.MatchString(p) {
+			problems = append(problems, fmt.Sprintf("WAF: Pfad %q muss mit / beginnen, ohne Leer-, Anführungszeichen und *", p))
+		}
+	}
+	for _, x := range w.TargetExcludes {
+		if len(x.IDs) == 0 || len(x.Targets) == 0 {
+			problems = append(problems, "WAF: Feld-Ausnahme braucht Regel-IDs und Felder")
+		}
+		for _, id := range x.IDs {
+			if id < 1 || id > 9999999 {
+				problems = append(problems, fmt.Sprintf("WAF: Regel-ID %d ungültig", id))
+			}
+		}
+		for _, t := range x.Targets {
+			if !reWAFTarget.MatchString(t) {
+				problems = append(problems, fmt.Sprintf("WAF: Feld %q – z. B. ARGS:id oder REQUEST_HEADERS:x-plex-token", t))
+			}
+		}
+	}
+	if w.Profile != "" && !reWAFProfile.MatchString(w.Profile) {
+		problems = append(problems, "WAF: Profilname ungültig")
+	}
+	if len(w.SkipPaths)+len(w.PathExcludes)+len(w.NoBodyPaths)+len(w.TargetExcludes) > 200 {
 		problems = append(problems, "WAF: höchstens 200 Pfad-Ausnahmen")
 	}
 	// The directives sit in a backtick string in the Caddyfile.
@@ -375,7 +443,7 @@ func (w WAF) validate() []string {
 
 // needsRoute reports whether handlers must run in written order.
 func (s Site) needsRoute(acl *AccessList, opt Options) bool {
-	return acl != nil || s.WAF != nil || s.Defender != nil || s.RateLimit != nil || s.crowdsec(opt) || s.firewallOn(opt)
+	return acl != nil || s.Login != nil || s.WAF != nil || s.Defender != nil || s.RateLimit != nil || s.crowdsec(opt) || s.firewallOn(opt)
 }
 
 // crowdsec reports whether the bouncer runs on this site.
@@ -387,7 +455,16 @@ func (s Site) crowdsec(opt Options) bool { return opt.crowdsecOn() && !s.NoCrowd
 func renderSecurity(s Site, opt Options) string {
 	var b strings.Builder
 	if s.crowdsec(opt) {
-		b.WriteString("\t\tcrowdsec\n")
+		// The bouncer names its decision in request vars; logged after the
+		// handler ran, so a refusal gets the block reason "crowdsec".
+		b.WriteString("\t\tlog_append cev_crowdsec {http.vars.crowdsec.origin}\n")
+		if len(opt.NeverBan) > 0 {
+			// The own networks never meet a CrowdSec decision (a community
+			// list may contain a reused home address).
+			fmt.Fprintf(&b, "\t\t@cev_cs_scope not client_ip %s\n\t\tcrowdsec @cev_cs_scope\n", strings.Join(opt.NeverBan, " "))
+		} else {
+			b.WriteString("\t\tcrowdsec\n")
+		}
 		if opt.Global.CrowdSec.AppSecURL != "" && opt.Caps.AppSec {
 			b.WriteString("\t\tappsec\n")
 		}
@@ -399,7 +476,7 @@ func renderSecurity(s Site, opt Options) string {
 		renderDefender(&b, d)
 	}
 	if w := s.WAF; w != nil {
-		renderWAF(&b, w)
+		renderWAF(&b, w, opt)
 	}
 	return b.String()
 }
@@ -454,7 +531,30 @@ func renderDefender(b *strings.Builder, d *Defender) {
 	b.WriteString("\t\t}\n")
 }
 
-func renderWAF(b *strings.Builder, w *WAF) {
+// pipeList renders a CRS list variable as "|a| |b|", the format CRS 4.31
+// and later match against.
+func pipeList(v []string) string {
+	out := make([]string, len(v))
+	for i, x := range v {
+		out[i] = "|" + x + "|"
+	}
+	return strings.Join(out, " ")
+}
+
+// uniq drops repeated entries and keeps the first order.
+func uniq(v []string) []string {
+	seen := make(map[string]bool, len(v))
+	out := v[:0]
+	for _, x := range v {
+		if !seen[x] {
+			seen[x] = true
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
+func renderWAF(b *strings.Builder, w *WAF, opt Options) {
 	const in = "\t\t\t\t"
 	engine := "On"
 	if w.Mode == "detect" {
@@ -470,6 +570,15 @@ func renderWAF(b *strings.Builder, w *WAF) {
 	}
 	if w.NoResponse {
 		b.WriteString(in + "SecResponseBodyAccess Off\n")
+	}
+	if opt.Global.WAFAudit && opt.WAFAuditLog != "" {
+		// Full record of every refused or suspicious request: which rule,
+		// which part of the request, which value. caddyEvolved rotates it.
+		b.WriteString(in + "SecAuditEngine RelevantOnly\n")
+		b.WriteString(in + "SecAuditLogParts ABFHKZ\n")
+		b.WriteString(in + "SecAuditLogType Serial\n")
+		b.WriteString(in + "SecAuditLogFormat JSON\n")
+		fmt.Fprintf(b, in+"SecAuditLog %s\n", filepath.ToSlash(opt.WAFAuditLog))
 	}
 	b.WriteString(in + "Include @crs-setup.conf.example\n")
 	// The setup file only carries these as comments; set before the rules load.
@@ -500,14 +609,12 @@ func renderWAF(b *strings.Builder, w *WAF) {
 		action(900120, "tx.early_blocking=1")
 	}
 	if len(w.Methods) > 0 {
-		action(900200, "tx.allowed_methods="+strings.Join(w.Methods, " "))
+		// CRS 4.31 compares |METHOD| against the list (rule 911100); older
+		// versions use @within on the bare method, which |METHOD| still contains.
+		action(900200, "tx.allowed_methods="+pipeList(w.Methods))
 	}
 	if len(w.ContentTypes) > 0 {
-		ct := crsContentTypes
-		for _, c := range w.ContentTypes {
-			ct += " |" + c + "|"
-		}
-		action(900220, "tx.allowed_request_content_type="+ct)
+		action(900220, "tx.allowed_request_content_type="+crsContentTypes+" "+pipeList(w.ContentTypes))
 	}
 	if w.NoResponse {
 		action(900500, "tx.crs_skip_response_analysis=1")
@@ -523,7 +630,17 @@ func renderWAF(b *strings.Builder, w *WAF) {
 		}
 		fmt.Fprintf(b, in+"SecRule REQUEST_FILENAME \"@beginsWith %s\" \"id:%d,phase:1,pass,t:none,nolog,%s\"\n", p.Path, 10300+i, strings.Join(ctl, ","))
 	}
+	for i, p := range w.NoBodyPaths {
+		fmt.Fprintf(b, in+"SecRule REQUEST_FILENAME \"@beginsWith %s\" \"id:%d,phase:1,pass,t:none,nolog,ctl:requestBodyAccess=Off\"\n", p, 10600+i)
+	}
 	b.WriteString(in + "Include @owasp_crs/*.conf\n")
+	for _, x := range w.TargetExcludes {
+		for _, id := range x.IDs {
+			for _, t := range x.Targets {
+				fmt.Fprintf(b, in+"SecRuleUpdateTargetById %d \"!%s\"\n", id, t)
+			}
+		}
+	}
 	var removals []string
 	for _, key := range w.GroupsOff {
 		g, _ := wafGroup(key)

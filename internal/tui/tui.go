@@ -118,7 +118,7 @@ type Paint struct{ st style }
 
 // PaintFor decides once per writer.
 func PaintFor(w io.Writer) Paint {
-	f, ok := w.(*os.File)
+	f, ok := Unwrap(w).(*os.File)
 	return Paint{style{on: ok && term.IsTerminal(int(f.Fd())) && colorWanted() && os.Getenv("TERM") != "dumb"}}
 }
 

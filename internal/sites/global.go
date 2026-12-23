@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"caddyevolved/internal/blocklists"
@@ -23,6 +24,18 @@ type Global struct {
 	Tailscale Tailscale `json:"tailscale"`
 	Cache     Cache     `json:"cache"`
 	Firewall  Firewall  `json:"firewall"`
+	// Hardening tightens caddy's HTTP servers (opt-in, see hardening.go).
+	Hardening Hardening `json:"hardening"`
+	// WAFAudit writes Coraza's audit log (JSON, relevant requests only).
+	WAFAudit bool `json:"wafAudit,omitempty"`
+	// Metrics serves caddy's Prometheus metrics to the LAN (metrics.go).
+	Metrics Metrics `json:"metrics"`
+	// EdgeOnly is the default for every site without its own (D10).
+	EdgeOnly EdgeOnly `json:"edgeOnly"`
+	// ErrorPages shows caddyEvolved's pages for errors caddy raises (pages.go).
+	ErrorPages bool `json:"errorPages,omitempty"`
+	// Wildcards replace single certificates per domain (wildcard.go).
+	Wildcards []Wildcard `json:"wildcards,omitempty"`
 }
 
 // RealIP makes caddy trust proxies in front of it, so access lists, rate
@@ -87,9 +100,11 @@ type Caps struct {
 	Cache        bool            `json:"cache"`
 	Brotli       bool            `json:"brotli"`
 	WebDAV       bool            `json:"webdav"`
-	Geo          bool            `json:"geo"` // maxmind_geolocation matcher
-	WAF          bool            `json:"waf"` // coraza
-	DNS          map[string]bool `json:"dns"` // provider names, e.g. "cloudflare"
+	Geo          bool            `json:"geo"`       // maxmind_geolocation matcher
+	WAF          bool            `json:"waf"`       // coraza
+	DailyRoll    bool            `json:"dailyRoll"` // log roll_interval, caddy ≥ 2.11
+	Wildcard     bool            `json:"wildcard"`  // subdomains share a wildcard certificate, caddy ≥ 2.10
+	DNS          map[string]bool `json:"dns"`       // provider names, e.g. "cloudflare"
 }
 
 // CapsFromModules reads the module IDs `caddy list-modules` prints.
@@ -115,6 +130,26 @@ func CapsFromModules(mods map[string]bool) Caps {
 	return c
 }
 
+var reCaddyVersion = regexp.MustCompile(`^v?(\d+)\.(\d+)`)
+
+// HasDailyRoll reports whether this caddy version knows roll_interval.
+func HasDailyRoll(version string) bool { return atLeast(version, 11) }
+
+// ReusesWildcard reports whether this caddy version serves subdomains with
+// an existing wildcard certificate instead of getting their own.
+func ReusesWildcard(version string) bool { return atLeast(version, 10) }
+
+// atLeast: caddy version ≥ 2.min.
+func atLeast(version string, min int) bool {
+	m := reCaddyVersion.FindStringSubmatch(strings.TrimSpace(version))
+	if m == nil {
+		return false
+	}
+	major, _ := strconv.Atoi(m[1])
+	minor, _ := strconv.Atoi(m[2])
+	return major > 2 || major == 2 && minor >= min
+}
+
 // CloudflareRanges are Cloudflare's built-in proxy ranges.
 var CloudflareRanges = blocklists.CloudflareRanges
 
@@ -126,6 +161,7 @@ var (
 
 // Normalize trims input and fills defaults.
 func (g *Global) Normalize() {
+	g.Hardening.normalize()
 	g.RealIP.Proxies = cleanList(g.RealIP.Proxies)
 	if g.RealIP.Cloudflare {
 		g.RealIP.Providers = append(g.RealIP.Providers, "cloudflare")
@@ -167,11 +203,14 @@ func (g *Global) Normalize() {
 		g.Cache.TTL = "120s"
 	}
 	g.Firewall.Normalize()
+	g.Metrics.normalize()
+	g.EdgeOnly.normalize()
+	g.Wildcards = normalizeWildcards(g.Wildcards)
 }
 
 // Validate reports every problem, worded for the UI.
 func (g Global) Validate() error {
-	var problems []string
+	problems := g.Hardening.validate()
 	for _, id := range g.RealIP.Providers {
 		if _, ok := blocklists.ProxyByID(id); !ok {
 			problems = append(problems, fmt.Sprintf("Unbekannter Proxy-Anbieter %q", id))
@@ -227,6 +266,9 @@ func (g Global) Validate() error {
 		problems = append(problems, "Cache: Dauer wie 120s oder 10m")
 	}
 	problems = append(problems, g.Firewall.validate()...)
+	problems = append(problems, g.Metrics.validate()...)
+	problems = append(problems, g.EdgeOnly.validate()...)
+	problems = append(problems, validateWildcards(g.Wildcards)...)
 	if len(problems) > 0 {
 		return &ValidationError{Problems: problems}
 	}
@@ -249,6 +291,8 @@ func RenderGlobal(o Options) string {
 	b.WriteString("# Globale Optionen – verwaltet von caddyEvolved (WebUI → Plugins & Einstellungen).\n")
 	b.WriteString("# Wird überschrieben; eigene globale Optionen gehören direkt in die Caddyfile.\n")
 
+	// One servers block for trusted proxies and hardening.
+	var servers strings.Builder
 	if len(g.RealIP.Providers) > 0 || g.RealIP.Cloudflare || len(g.RealIP.Proxies) > 0 {
 		var ranges, headers []string
 		active := 0
@@ -270,22 +314,24 @@ func RenderGlobal(o Options) string {
 		// The plugin keeps Cloudflare's list fresh but cannot hold other ranges.
 		onlyCloudflare := g.RealIP.Has("cloudflare") && active == 1 && len(g.RealIP.Proxies) == 0
 		if len(ranges) > 0 {
-			b.WriteString("servers {\n")
 			if onlyCloudflare && c.CloudflareIP {
-				b.WriteString("\ttrusted_proxies cloudflare {\n\t\tinterval 12h\n\t\ttimeout 15s\n\t}\n")
+				servers.WriteString("\ttrusted_proxies cloudflare {\n\t\tinterval 12h\n\t\ttimeout 15s\n\t}\n")
 			} else {
-				fmt.Fprintf(&b, "\ttrusted_proxies static %s\n", strings.Join(ranges, " "))
+				fmt.Fprintf(&servers, "\ttrusted_proxies static %s\n", strings.Join(ranges, " "))
 			}
 			if len(headers) > 0 {
 				// The provider names the visitor in its own header;
 				// X-Forwarded-For stays as fallback for the other proxies.
-				fmt.Fprintf(&b, "\tclient_ip_headers %s X-Forwarded-For\n", strings.Join(headers, " "))
+				fmt.Fprintf(&servers, "\tclient_ip_headers %s X-Forwarded-For\n", strings.Join(headers, " "))
 			}
 			// Read X-Forwarded-For from the right and skip trusted hops: the
 			// leftmost entry is whatever the visitor sent.
-			b.WriteString("\ttrusted_proxies_strict\n")
-			b.WriteString("}\n")
+			servers.WriteString("\ttrusted_proxies_strict\n")
 		}
+	}
+	servers.WriteString(g.Hardening.render())
+	if servers.Len() > 0 {
+		b.WriteString("servers {\n" + servers.String() + "}\n")
 	}
 
 	if d := g.DynDNS; d.Enabled && c.DynDNS && len(d.Domains) > 0 {
@@ -307,6 +353,7 @@ func RenderGlobal(o Options) string {
 		}
 	}
 
+	b.WriteString(renderMetricsGlobal(o))
 	if o.crowdsecOn() {
 		b.WriteString("crowdsec {\n")
 		fmt.Fprintf(&b, "\tapi_url %s\n", g.CrowdSec.APIURL)

@@ -206,3 +206,14 @@ func TestUIURL(t *testing.T) {
 		t.Errorf("wildcard bind rendered as %q", got)
 	}
 }
+
+// No blank line directly before the global block: caddy fmt would remove it
+// and caddy warns "Caddyfile input is not formatted" on every start.
+func TestCaddyfileFormattedHead(t *testing.T) {
+	for _, a := range []Answers{{}, {SiteDomain: "app.example.com", Managed: true, Email: "a@example.com"}} {
+		got := render(t, a)
+		if strings.Contains(got, "\n\n{\n") || strings.HasPrefix(got, "\n") {
+			t.Errorf("Leerzeile vor dem globalen Block:\n%s", got)
+		}
+	}
+}

@@ -1,0 +1,21 @@
+# Firewall – verwaltet von caddyEvolved (WebUI → Firewall). Wird überschrieben.
+@cev_fw_ban {
+	client_ip 198.51.100.9
+	not client_ip 192.168.10.0/24 203.0.113.50
+}
+log_append @cev_fw_ban cev_block autoban
+respond @cev_fw_ban "Zugriff verweigert" 403
+@cev_fw_trap {
+	path /wp-login.php
+}
+log_append @cev_fw_trap cev_block trap
+respond @cev_fw_trap 404
+@cev_fw_geo {
+	not client_ip private_ranges 192.168.10.0/24 203.0.113.50
+	not maxmind_geolocation {
+		db_path /var/lib/caddy/geoip/country.mmdb
+		deny_countries CN RU
+	}
+}
+log_append @cev_fw_geo cev_block firewall-country
+respond @cev_fw_geo "Zugriff verweigert" 403

@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"caddyevolved/internal/ipspec"
 )
 
 // AccessList restricts who reaches a site: IP ranges, countries (with the
@@ -27,7 +29,10 @@ type AccessList struct {
 	DenyCountries  []string `json:"denyCountries,omitempty"`
 	GeoDB          string   `json:"geoDb,omitempty"`
 	// Users hold bcrypt hashes only; the plaintext never reaches disk.
-	Users     []ACLUser `json:"users,omitempty"`
+	Users []ACLUser `json:"users,omitempty"`
+	// TwoFactor asks the users for a code of their authenticator app, on a
+	// login page instead of the browser's basic auth prompt.
+	TwoFactor bool      `json:"twoFactor,omitempty"`
 	UpdatedAt time.Time `json:"updatedAt,omitzero"`
 }
 
@@ -47,8 +52,8 @@ var (
 func (a *AccessList) Normalize() {
 	a.ID = strings.TrimSpace(strings.ToLower(a.ID))
 	a.Name = strings.TrimSpace(a.Name)
-	a.Allow = cleanList(a.Allow)
-	a.Deny = cleanList(a.Deny)
+	a.Allow = ipList(a.Allow)
+	a.Deny = ipList(a.Deny)
 	a.AllowCountries = upper(cleanList(a.AllowCountries))
 	a.DenyCountries = upper(cleanList(a.DenyCountries))
 	a.GeoDB = strings.TrimSpace(a.GeoDB)
@@ -71,11 +76,8 @@ func (a AccessList) Validate() error {
 	if a.Name == "" || strings.ContainsAny(a.Name, "\n\r{}") {
 		problems = append(problems, "Name fehlt oder enthält Zeilenumbrüche/Klammern")
 	}
-	for _, r := range append(append([]string{}, a.Allow...), a.Deny...) {
-		if !validRange(r) {
-			problems = append(problems, fmt.Sprintf("%q ist keine IP, kein CIDR und nicht private_ranges", r))
-		}
-	}
+	problems = append(problems, ipProblems("Erlaubt", a.Allow, allowAliases...)...)
+	problems = append(problems, ipProblems("Gesperrt", a.Deny, ipspec.LAN, ipspec.Private, ipspec.Server)...)
 	for _, c := range append(append([]string{}, a.AllowCountries...), a.DenyCountries...) {
 		if !reCountry.MatchString(c) {
 			problems = append(problems, fmt.Sprintf("Ländercode %q ungültig (zwei Buchstaben, z. B. DE)", c))
@@ -97,6 +99,9 @@ func (a AccessList) Validate() error {
 			problems = append(problems, fmt.Sprintf("Benutzer %s doppelt", u.Username))
 		}
 		seen[u.Username] = true
+	}
+	if a.TwoFactor && len(a.Users) == 0 {
+		problems = append(problems, "Zweiter Faktor braucht mindestens einen Benutzer")
 	}
 	if len(a.Allow)+len(a.Deny)+len(a.AllowCountries)+len(a.DenyCountries)+len(a.Users) == 0 {
 		problems = append(problems, "leere Access List – mindestens eine Regel oder einen Benutzer angeben")

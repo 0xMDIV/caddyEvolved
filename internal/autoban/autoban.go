@@ -9,6 +9,7 @@ package autoban
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/netip"
 	"os"
@@ -27,10 +28,10 @@ const MaxBans = 20000
 
 // Reasons a ban names.
 const (
-	ReasonTrap     = "falle"
-	ReasonGuarded  = "geschuetzt"
-	ReasonStrikes  = "verstoesse"
-	ReasonNotFound = "404"
+	ReasonTrap     = accesslog.BlockTrap
+	ReasonGuarded  = accesslog.BlockProtectedPath
+	ReasonStrikes  = "repeated-violations"
+	ReasonNotFound = "too-many-not-found"
 )
 
 // Ban is one blocked address or IPv6 /64.
@@ -68,6 +69,42 @@ type Store struct {
 	changes []string // summaries since the last TakeChanges
 	dirty   bool
 	now     func() time.Time
+	guard   Guard
+	notify  func(Ban)
+}
+
+// OnBan calls f for every new ban. f must not block nor use the store.
+func (s *Store) OnBan(f func(Ban)) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.notify = f
+}
+
+// added passes a new ban on; the caller holds the lock.
+func (s *Store) added(b *Ban) {
+	if s.notify != nil {
+		s.notify(*b)
+	}
+}
+
+// Guard is the never-ban list (internal/neverban): Refuse reports whether
+// an address is protected and records the prevented ban.
+type Guard interface {
+	Check(ip string) (why string, protected bool)
+	Refuse(ip, source, reason string) (why string, refused bool)
+}
+
+// SetGuard connects the never-ban list; every ban asks it first.
+func (s *Store) SetGuard(g Guard) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	s.guard = g
+	s.mu.Unlock()
 }
 
 type file struct {
@@ -82,6 +119,7 @@ func Open(path string) *Store {
 		var f file
 		if json.Unmarshal(data, &f) == nil {
 			for _, b := range f.Bans {
+				b.Reason = accesslog.NormalizeID(b.Reason) // names before 0.23
 				s.bans[b.IP] = b
 			}
 			if f.History != nil {
@@ -109,13 +147,21 @@ func (s *Store) Configure(f sites.Firewall, exempt []string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.rules, s.on, s.exempt = f.AutoBan, f.AutoBanOn(), pre
-	// A newly trusted address loses its ban at once.
+	// A newly trusted or protected address loses its ban at once.
 	for k := range s.bans {
-		if s.isExempt(k) {
+		if s.isExempt(k) || s.guarded(k) {
 			delete(s.bans, k)
 			s.dirty = true
 		}
 	}
+}
+
+func (s *Store) guarded(key string) bool {
+	if s.guard == nil {
+		return false
+	}
+	_, ok := s.guard.Check(key)
+	return ok
 }
 
 func (s *Store) isExempt(key string) bool {
@@ -137,6 +183,14 @@ func (s *Store) isExempt(key string) bool {
 		}
 	}
 	return false
+}
+
+// BanKey returns the canonical key used for escalation.
+func (s *Store) BanKey(ip string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	key, _ := s.keyFor(ip)
+	return key
 }
 
 // keyFor is the address to ban: the IP, or its /64 for IPv6 if wanted.
@@ -165,6 +219,7 @@ func (s *Store) Observe(e accesslog.Entry) {
 		return
 	}
 	now := s.now()
+	e.Block = accesslog.NormalizeID(e.Block)
 	maxAge := time.Duration(max(s.rules.StrikeMinutes, s.rules.NotFoundMinutes, 10)) * time.Minute
 	if now.Sub(e.TS) > maxAge {
 		return
@@ -174,14 +229,14 @@ func (s *Store) Observe(e accesslog.Entry) {
 		return
 	}
 	if b, banned := s.bans[key]; banned {
-		if e.Block == "autoban" {
+		if e.Block == accesslog.BlockAutoBan {
 			b.Hits++
 		}
 		return
 	}
 	detail := e.Method + " " + e.Host + e.URI
 	switch {
-	case e.Block == "autoban" || strings.HasPrefix(e.Block, "firewall"):
+	case e.Block == accesslog.BlockAutoBan || strings.HasPrefix(e.Block, "firewall"):
 		return // refused by an existing rule already
 	case e.Block == ReasonTrap:
 		s.ban(key, ReasonTrap, detail, e.Host)
@@ -196,7 +251,7 @@ func (s *Store) Observe(e accesslog.Entry) {
 		s.windows[key] = w
 	}
 	w.last = e.TS
-	strike := e.Block == "ratelimit" || (e.Block == "" && (e.Status == 403 || e.Status == 429))
+	strike := e.Block == accesslog.BlockRateLimit || (e.Block == "" && (e.Status == 403 || e.Status == 429))
 	if strike && s.rules.Strikes > 0 {
 		w.strikes = within(append(w.strikes, e.TS), e.TS, s.rules.StrikeMinutes)
 		if len(w.strikes) >= s.rules.Strikes {
@@ -224,6 +279,12 @@ func within(ts []time.Time, now time.Time, minutes int) []time.Time {
 
 // ban adds key; the caller holds the lock.
 func (s *Store) ban(key, reason, detail, host string) {
+	if s.guard != nil {
+		if _, refused := s.guard.Refuse(key, "autoban", reason); refused {
+			delete(s.windows, key)
+			return
+		}
+	}
 	now := s.now().UTC()
 	h := s.history[key]
 	h.Times++
@@ -242,6 +303,7 @@ func (s *Store) ban(key, reason, detail, host string) {
 		}
 	}
 	s.bans[key] = b
+	s.added(b)
 	delete(s.windows, key)
 	s.changes = append(s.changes, key+" ("+reason+")")
 	s.dirty = true
@@ -398,4 +460,61 @@ func cut(s string, n int) string {
 		return s[:n] + "…"
 	}
 	return s
+}
+
+// Errors of BanFor.
+var (
+	ErrOff     = errors.New("der Auto-Bann ist aus – befristete Sperren brauchen ihn (Firewall → Auto-Bann)")
+	ErrBadIP   = errors.New("keine gültige IP-Adresse")
+	ErrExempt  = errors.New("Adresse ist ausgenommen (LAN, Allowlist, vertrauenswürdiger Proxy oder CDN)")
+	ErrRefused = errors.New("Adresse steht auf der Never-Ban-Liste")
+)
+
+// BanFor bans one address for d (an operator, the agent or the attack
+// detector), through the same never-ban check as every automatic ban.
+// It does not escalate and does not count towards the history.
+func (s *Store) BanFor(ip, reason, detail string, d time.Duration) (string, error) {
+	if s == nil {
+		return "", ErrOff
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.on {
+		return "", ErrOff
+	}
+	key, ok := s.keyFor(ip)
+	if !ok {
+		// A network (attack detector): IPv4 /16–/32, IPv6 /32–/128.
+		p, err := netip.ParsePrefix(strings.TrimSpace(ip))
+		if err != nil || (p.Addr().Is4() && p.Bits() < 16) || (p.Addr().Is6() && p.Bits() < 32) {
+			return "", ErrBadIP
+		}
+		p = p.Masked()
+		for _, ex := range s.exempt {
+			if ex.Overlaps(p) {
+				return "", ErrExempt
+			}
+		}
+		key = p.String()
+	}
+	if s.isExempt(key) {
+		return "", ErrExempt
+	}
+	if s.guard != nil {
+		if why, refused := s.guard.Refuse(key, "autoban", reason); refused {
+			return "", fmt.Errorf("%w: %s", ErrRefused, why)
+		}
+	}
+	now := s.now().UTC()
+	if b, banned := s.bans[key]; banned && (b.Until.IsZero() || b.Until.After(now.Add(d))) {
+		return key, nil // already banned at least as long
+	}
+	s.bans[key] = &Ban{IP: key, Reason: reason, Detail: cut(detail, 300), Since: now, Until: now.Add(d), Times: s.history[key].Times + 1}
+	s.added(s.bans[key])
+	s.changes = append(s.changes, key+" ("+reason+")")
+	s.dirty = true
+	if len(s.bans) > MaxBans {
+		s.evict()
+	}
+	return key, nil
 }

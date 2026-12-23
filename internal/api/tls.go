@@ -29,6 +29,10 @@ func (s *Server) ensureCert() (certPEM, keyPEM []byte, err error) {
 		if valid, _ := usable(certPEM, keyPEM); valid {
 			return certPEM, keyPEM, nil
 		}
+		// The operator's own certificate is never replaced, only reported.
+		if _, perr := tls.X509KeyPair(certPEM, keyPEM); perr == nil && s.hasCustomCert() {
+			return certPEM, keyPEM, nil
+		}
 	}
 	certPEM, keyPEM, err = s.generateCert()
 	if err != nil {

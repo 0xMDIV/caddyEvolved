@@ -17,7 +17,6 @@ import (
 	"caddyevolved/internal/backup"
 	"caddyevolved/internal/buildinfo"
 	"caddyevolved/internal/caddyctl"
-	"caddyevolved/internal/secrets"
 	"caddyevolved/internal/tui"
 )
 
@@ -176,12 +175,7 @@ func cmdRestore(ctx context.Context, args []string, stdout, stderr io.Writer) er
 		return rollback(err)
 	}
 
-	c := caddyctl.New(l.paths.CaddyBin, l.runner)
-	if vars, err := secrets.New(l.paths.EnvFile).Read(); err == nil {
-		for k, v := range vars {
-			c.Env = append(c.Env, k+"="+v)
-		}
-	}
+	c := caddyctl.NewWithEnv(l.paths.CaddyBin, l.runner, l.paths.EnvFile)
 	if c.Exists() {
 		if out, err := c.Validate(ctx, l.paths.Caddyfile, "caddyfile"); err != nil {
 			return rollback(fmt.Errorf("Caddy-Validierung: %w\n%s", err, out))

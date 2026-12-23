@@ -3,6 +3,7 @@ import { api, defaultMcpEndpoint, downloadFile, errMsg, McpInfo, TokenCreated } 
 import { navigate } from "../router";
 import { CreateTokenForm, NewTokenBox, ScopeBadge } from "../components/tokens";
 import { Badge, CopyBlock, ErrorBox, PageHead, Spinner, useLoad, useToast } from "../components/ui";
+import { tr, Rich } from "../i18n";
 
 const TOKEN_PLACEHOLDER = "<TOKEN>";
 
@@ -55,8 +56,8 @@ export default function Mcp() {
   return (
     <>
       <PageHead
-        title="KI / MCP"
-        sub="Model Context Protocol: KI-Assistenten wie Claude können caddyEvolved direkt bedienen – Sites anlegen, Logs lesen, Analytics auswerten."
+        title={tr("mcpPage.aiMcp")}
+        sub={tr("mcpPage.modelContextProtocolAiAssistants")}
       />
 
       <div className="grid grid-2" style={{ alignItems: "start" }}>
@@ -64,82 +65,79 @@ export default function Mcp() {
           <h2 style={{ margin: 0 }}>Endpoint</h2>
           <CopyBlock text={endpoint} />
           <p className="small muted" style={{ margin: 0 }}>
-            Streamable HTTP, nur POST. Authentifizierung ausschließlich per API-Token im Header <span className="mono">Authorization: Bearer cev_…</span>.
-            Unterstützt aktuelle (2026-07-28) und ältere MCP-Clients.
+            <Rich k="mcpPage.streamableHttpPostOnlyAuthentication" tags={[(c) => <span className="mono">{c}</span>]} />
           </p>
-          {info.error ? <div className="alert warn small">Server-Infos nicht abrufbar ({errMsg(info.error)}) – der Endpoint ist aus der aktuellen Adresse abgeleitet.</div> : null}
+          {info.error ? <div className="alert warn small">{tr("mcpPage.serverInformationNotAvailableThe", { error: errMsg(info.error) })}</div> : null}
         </div>
 
         <div className="card stack">
-          <h2 style={{ margin: 0 }}>Sicherheit</h2>
+          <h2 style={{ margin: 0 }}>{tr("mcpPage.security")}</h2>
           <ul className="small" style={{ margin: 0, paddingLeft: 18 }}>
             <li>
-              <ScopeBadge scope="read" /> Lese-Tokens bevorzugen: Die KI sieht dann nur lesende Werkzeuge.
+              <ScopeBadge scope="read" />{" "}{tr("mcpPage.preferReadTokensTheAi")}
             </li>
             <li>
-              <ScopeBadge scope="write" /> Ein Schreib-Token erlaubt der KI, Sites, Access Lists und die Caddy-Binary zu ändern.
+              <ScopeBadge scope="write" />{" "}{tr("mcpPage.aWriteTokenAllowsThe")}
             </li>
-            <li>Jeder Aufruf erscheint im {link("/audit", "Audit Log")} als „token &lt;name&gt; (mcp)“.</li>
-            <li>Tokens lassen sich jederzeit in den {link("/settings", "Einstellungen")} widerrufen.</li>
+            <li><Rich k="mcpPage.everyCallAppearsInThe" tags={[link("/audit", "Audit Log")]} /></li>
+            <li><Rich k="mcpPage.tokensCanBeRevokedAt" tags={[link("/settings", tr("ui.settings"))]} /></li>
           </ul>
         </div>
       </div>
 
       <div className="card stack" style={{ marginTop: 16 }}>
-        <h2 style={{ margin: 0 }}>Einrichtung</h2>
+        <h2 style={{ margin: 0 }}>{tr("ui.setup")}</h2>
 
-        <h3 style={{ margin: 0 }}>1. Token erstellen</h3>
+        <h3 style={{ margin: 0 }}>{tr("mcpPage.n1CreateAToken")}</h3>
         {created ? (
           <NewTokenBox created={created} />
         ) : (
           <>
-            <CreateTokenForm defaultName="KI-Client" compact onCreated={setCreated} />
+            <CreateTokenForm defaultName={tr("mcpPage.aiClient")} compact onCreated={setCreated} />
             <p className="small muted" style={{ margin: 0 }}>
-              Oder vorhandene Tokens in den {link("/settings", "Einstellungen")} verwalten. Die Konfiguration unten enthält dann den Platzhalter{" "}
-              <span className="mono">{TOKEN_PLACEHOLDER}</span>.
+              <Rich k="mcpPage.orManageExistingTokensIn" p={{ TOKEN_PLACEHOLDER }} tags={[(c) => <span className="mono">{c}</span>, link("/settings", tr("ui.settings"))]} />
             </p>
           </>
         )}
 
-        <h3 style={{ margin: 0 }}>2. Client verbinden</h3>
+        <h3 style={{ margin: 0 }}>{tr("mcpPage.n2ConnectTheClient")}</h3>
         <div className="stack" style={{ gap: 8 }}>
           <div className="small">
             <strong>Claude Code (CLI)</strong>
           </div>
           <CopyBlock text={cli} wrap />
           <div className="small">
-            <strong>JSON-Konfiguration</strong> <span className="muted">(Claude Desktop, Cursor & andere MCP-Clients mit HTTP-Transport)</span>
+            <strong>{tr("mcpPage.jsonConfiguration")}</strong> <span className="muted">{tr("mcpPage.claudeDesktopCursorOtherMcp")}</span>
           </div>
           <CopyBlock text={json} />
           <div className="small">
-            <strong>Test mit curl</strong>
+            <strong>{tr("mcpPage.testWithCurl")}</strong>
           </div>
           <CopyBlock text={curl} />
         </div>
 
-        <h3 style={{ margin: 0 }}>3. Zertifikat</h3>
+        <h3 style={{ margin: 0 }}>{tr("mcpPage.n3TlsCertificate")}</h3>
         <p className="small" style={{ margin: 0 }}>
-          Die WebUI nutzt ein selbstsigniertes Zertifikat. Clients müssen ihm vertrauen – sonst schlägt die Verbindung fehl:
+          {tr("mcpPage.theWebInterfaceUsesA")}
         </p>
         <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
           <button className="btn" type="button" onClick={downloadCert} disabled={certBusy}>
-            {certBusy && <Spinner />} UI-Zertifikat herunterladen
+            {certBusy && <Spinner />}{" "}{tr("mcpPage.downloadTheUiCertificate")}
           </button>
-          {info.data && !info.data.uiCertAvailable && <Badge kind="warn">kein Zertifikat vorhanden</Badge>}
+          {info.data && !info.data.uiCertAvailable && <Badge kind="warn">{tr("mcpPage.noCertificateAvailable")}</Badge>}
         </div>
         <ul className="small" style={{ margin: 0, paddingLeft: 18 }}>
           <li>
-            Node-basierte Clients (Claude Code, viele MCP-Clients): <span className="mono">NODE_EXTRA_CA_CERTS=/pfad/caddyevolved-ui.crt</span> setzen.
+            <Rich k="mcpPage.nodeBasedClientsClaudeCode" tags={[(c) => <span className="mono">{c}</span>]} />
           </li>
           <li>
-            Alternativ caddyEvolved als eigene Site hinter Caddy veröffentlichen (Ziel <span className="mono">https://127.0.0.1:8484</span>, „Upstream-Zertifikat
-            nicht prüfen“, mit Access List) – dann gilt ein echtes Zertifikat. → {link("/sites", "Sites")}
+            <Rich k="mcpPage.orPublishCaddyevolvedAsA" tags={[(c) => <span className="mono">{c}</span>, link("/sites", "Sites")]} />
           </li>
         </ul>
       </div>
 
       <div className="card stack" style={{ marginTop: 16 }}>
-        <h2 style={{ margin: 0 }}>Was die KI kann</h2>
+        <h2 style={{ margin: 0 }}>{tr("mcpPage.whatTheAiCanDo")}</h2>
         <ErrorBox error={info.error} />
         {info.loading && !info.data && <Spinner />}
         {tools.length > 0 && (
@@ -147,9 +145,9 @@ export default function Mcp() {
             <table className="compact">
               <thead>
                 <tr>
-                  <th>Werkzeug</th>
-                  <th>Beschreibung</th>
-                  <th>Art</th>
+                  <th>{tr("ui.tool")}</th>
+                  <th>{tr("mcpPage.description")}</th>
+                  <th>{tr("ui.type")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -157,7 +155,7 @@ export default function Mcp() {
                   <tr key={t.name}>
                     <td className="mono small">{t.name}</td>
                     <td className="small">{t.description}</td>
-                    <td>{t.readOnly ? <Badge kind="info">nur lesen</Badge> : <Badge kind="warn">ändert</Badge>}</td>
+                    <td>{t.readOnly ? <Badge kind="info">{tr("mcpPage.readOnly")}</Badge> : <Badge kind="warn">{tr("mcpPage.changesThings")}</Badge>}</td>
                   </tr>
                 ))}
               </tbody>

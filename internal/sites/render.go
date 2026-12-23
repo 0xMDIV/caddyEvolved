@@ -6,8 +6,10 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 
 	"caddyevolved/internal/accesslog"
+	"caddyevolved/internal/ipspec"
 	"caddyevolved/internal/plugins"
 )
 
@@ -24,11 +26,24 @@ func (s *Site) Normalize() {
 	}
 	s.LBPolicy = strings.TrimSpace(s.LBPolicy)
 	s.HealthURI = strings.TrimSpace(s.HealthURI)
+	s.GuardOpenPaths = cleanGuardOpen(s.GuardOpenPaths)
+	s.EdgeOnly.normalize()
+	s.CFAccess.normalize()
+	s.Login.normalize()
+	s.Schedule.normalize()
+	s.Status.normalize()
+	s.HealthInterval, s.HealthTimeout, s.FailDuration = strings.TrimSpace(s.HealthInterval), strings.TrimSpace(s.HealthTimeout), strings.TrimSpace(s.FailDuration)
 	s.RedirectTo = strings.TrimSpace(s.RedirectTo)
 	s.Root = strings.TrimSpace(s.Root)
 	s.DNSProvider = strings.TrimSpace(s.DNSProvider)
 	s.AccessList = strings.TrimSpace(s.AccessList)
 	s.Tailnet = strings.ToLower(strings.TrimSpace(s.Tailnet))
+	if s.SecurityHeaders = strings.ToLower(strings.TrimSpace(s.SecurityHeaders)); s.SecurityHeaders == "off" {
+		s.SecurityHeaders = HeadersOff
+	}
+	s.App = strings.ToLower(strings.TrimSpace(s.App))
+	s.normalizeAdminPaths()
+	s.normalizeMaintenance()
 	s.normalizeUpstreams()
 	s.normalizeSecurity()
 	s.Extra = normText(s.Extra)
@@ -65,6 +80,22 @@ func (s Site) Validate() error {
 			problems = append(problems, fmt.Sprintf("Domain %q ungültig (ohne http://, z. B. app.example.com oder :8080)", d))
 		}
 	}
+	if s.MaxBodyMB < 0 || s.MaxBodyMB > 102400 {
+		problems = append(problems, "Body-Limit: 0 (keins) bis 102400 MB")
+	}
+	problems = append(problems, validGuardOpen(s.GuardOpenPaths)...)
+	problems = append(problems, s.EdgeOnly.validate()...)
+	problems = append(problems, s.ClientAuth.validate(s.TLS)...)
+	problems = append(problems, s.CFAccess.validate()...)
+	problems = append(problems, s.validateLogin()...)
+	problems = append(problems, s.validateSchedule()...)
+	problems = append(problems, s.validateStaging()...)
+	problems = append(problems, s.validateStatus()...)
+	switch s.SecurityHeaders {
+	case HeadersOff, HeadersStandard, HeadersStrict:
+	default:
+		problems = append(problems, fmt.Sprintf("securityHeaders %q: off, standard oder strict", s.SecurityHeaders))
+	}
 	switch s.TLS {
 	case TLSAuto, TLSInternal, TLSOff:
 	case TLSDNS:
@@ -94,6 +125,17 @@ func (s Site) Validate() error {
 		if s.HealthURI != "" && !rePath.MatchString(s.HealthURI) {
 			problems = append(problems, "Health-Check-Pfad muss mit / beginnen")
 		}
+		for name, d := range map[string]string{"Prüf-Intervall": s.HealthInterval, "Prüf-Timeout": s.HealthTimeout, "Fehler-Zeitfenster": s.FailDuration} {
+			if d != "" && !reHealthDur.MatchString(d) {
+				problems = append(problems, name+": Dauer wie 30s, 2m oder 500ms")
+			}
+		}
+		if s.MaxFails < 0 || s.MaxFails > 100 {
+			problems = append(problems, "Fehlversuche bis down: 1 bis 100")
+		}
+		if s.MaxFails > 0 && s.FailDuration == "" {
+			problems = append(problems, "Fehlversuche bis down brauchen ein Fehler-Zeitfenster")
+		}
 	case ModeRedirect:
 		u, err := url.Parse(s.RedirectTo)
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || strings.ContainsAny(s.RedirectTo, " \t\n{}\"") {
@@ -103,12 +145,13 @@ func (s Site) Validate() error {
 		if !strings.HasPrefix(s.Root, "/") || strings.ContainsAny(s.Root, " \t\n{}\"") || strings.Contains(s.Root, "..") {
 			problems = append(problems, "Verzeichnis muss ein absoluter Pfad ohne Leerzeichen sein")
 		}
+	case ModeStatus:
 	case ModeRaw:
 		if strings.TrimSpace(s.Raw) == "" {
 			problems = append(problems, "Raw-Modus braucht Inhalt")
 		}
 	default:
-		problems = append(problems, "Modus: proxy, redirect, static, webdav oder raw")
+		problems = append(problems, "Modus: proxy, redirect, static, webdav, status oder raw")
 	}
 	if s.Tailnet != "" && !reNode.MatchString(s.Tailnet) {
 		problems = append(problems, "Tailnet-Name: nur a-z, 0-9 und Bindestrich, z. B. nas")
@@ -116,6 +159,11 @@ func (s Site) Validate() error {
 	problems = append(problems, s.validateSecurity()...)
 	if s.AccessList != "" && !reID.MatchString(s.AccessList) {
 		problems = append(problems, "Access-List-ID ungültig")
+	}
+	problems = append(problems, s.Maintenance.validate()...)
+	problems = append(problems, s.AdminPaths.validate()...)
+	if s.App != "" && !reID.MatchString(s.App) {
+		problems = append(problems, "app: id wie vaultwarden")
 	}
 	if !balanced(s.Extra) || !balanced(s.Raw) {
 		problems = append(problems, "geschweifte Klammern in Zusatz/Raw sind nicht ausgeglichen")
@@ -142,6 +190,11 @@ type Options struct {
 	// GuardExtra are the operator's own path patterns refused on every site,
 	// on top of the built-in rules (guard.go).
 	GuardExtra []string
+	// CFAccessVerify is caddyEvolved's own base URL caddy asks about
+	// Cloudflare Access tokens (forward_auth), e.g. https://127.0.0.1:8484.
+	CFAccessVerify string
+	// LoginKey goes along with the questions about logins (sitelogin.go).
+	LoginKey string
 	// Global are the host-wide options (global.go); Caps says which optional
 	// modules the running caddy has, so nothing unknown gets rendered.
 	Global Global
@@ -157,11 +210,25 @@ type Options struct {
 	ProxyRanges  map[string][]string
 	GeoDB, ASNDB string
 	FirewallPath string
+	// ErrorPagesPath is the shared error page file, set by the Manager.
+	ErrorPagesPath string
 	// WAFLog receives Coraza's rule matches, so the UI can name the rule
-	// behind a block; empty leaves them in caddy's own log.
-	WAFLog string
+	// behind a block; empty leaves them in caddy's own log. WAFAuditLog is
+	// Coraza's audit log, written when Global.WAFAudit is on.
+	WAFLog      string
+	WAFAuditLog string
 	// AutoBanned are the addresses and /64 networks the auto-ban holds.
 	AutoBanned []string
+	// NeverBan are the never-ban networks written into the firewall file
+	// (exempt from every block); IPEnv resolves aliases like lan and home.
+	NeverBan []string
+	IPEnv    ipspec.Env
+	// Guests are the networks with guest access by site, GuestLinks the
+	// sites that take a guest link right now (guests.go).
+	Guests     map[string][]string
+	GuestLinks map[string]bool
+	// Now is the time schedules are evaluated for; zero ignores them.
+	Now time.Time
 }
 
 // LogRoll configures caddy's file rotation. Field names follow the zero
@@ -173,6 +240,9 @@ type LogRoll struct {
 	KeepDays     int  `json:"keepDays"`
 	Uncompressed bool `json:"uncompressed"`
 	LocalTime    bool `json:"localTime"`
+	// Daily also starts a new file every day while KeepDays is set, so a
+	// quiet log cannot hold older entries (caddy ≥ 2.11, Caps.DailyRoll).
+	Daily bool `json:"-"`
 	// RedactParams are query parameters shortened in the log on top of
 	// accesslog.DefaultRedactParams.
 	RedactParams []string `json:"redactParams,omitempty"`
@@ -193,8 +263,14 @@ func renderLog(path string, r LogRoll) string {
 		if keep <= 0 {
 			keep = 5
 		}
+		if r.Daily && r.KeepDays > 0 {
+			keep += r.KeepDays // the daily files must not push out older days
+		}
 		fmt.Fprintf(&b, "\t\t\troll_size %dMiB\n\t\t\troll_keep %d\n", size, keep)
 		if r.KeepDays > 0 {
+			if r.Daily {
+				b.WriteString("\t\t\troll_interval 24h\n")
+			}
 			fmt.Fprintf(&b, "\t\t\troll_keep_for %dh\n", r.KeepDays*24)
 		}
 		if r.Uncompressed {
@@ -240,14 +316,19 @@ func RenderWith(s Site, acl *AccessList, opt Options) string {
 		fmt.Fprintf(&b, "\tbind tailscale/%s\n", s.Tailnet)
 	}
 
+	var tls string
 	switch s.TLS {
 	case TLSInternal:
-		b.WriteString("\ttls internal\n")
+		tls = "\ttls internal\n"
 	case TLSDNS:
 		if e, ok := plugins.ByID(s.DNSProvider); ok {
-			b.WriteString(plugins.DNSTLSBlock(e))
+			tls = plugins.DNSTLSBlock(e)
 		}
 	}
+	if s.ClientAuth != nil && s.TLS != TLSOff {
+		tls = withClientAuth(tls, s.ClientAuth)
+	}
+	b.WriteString(tls)
 	if s.Compress && s.Mode != ModeRedirect {
 		if opt.Caps.Brotli {
 			b.WriteString("\tencode zstd br gzip\n")
@@ -255,40 +336,67 @@ func RenderWith(s Site, acl *AccessList, opt Options) string {
 			b.WriteString("\tencode zstd gzip\n")
 		}
 	}
+	b.WriteString(renderSecurityHeaders(s))
+	if s.MaxBodyMB > 0 && s.Mode != ModeRedirect && s.Mode != ModeRaw {
+		// Larger bodies end with 413 before the backend sees them.
+		fmt.Fprintf(&b, "\trequest_body {\n\t\tmax_size %dMiB\n\t}\n", s.MaxBodyMB)
+	}
 	if opt.AccessLog != "" && !s.NoLog {
 		// One file for all sites: caddy pools writers by filename, and the
 		// analytics follower then reads a single log.
 		b.WriteString(renderLog(opt.AccessLog, opt.Roll))
 	}
 
-	b.WriteString(renderGuard(opt.GuardExtra))
-	if s.Cache && opt.cacheOn() && (s.Mode == ModeProxy || s.Mode == ModeStatic) {
+	b.WriteString(renderEdgeOnly(s, opt))
+	b.WriteString(renderStaging(s, opt))
+	b.WriteString(renderGuardOpen(opt.GuardExtra, s.GuardOpenPaths))
+	b.WriteString(renderGuestLink(s, opt))
+	b.WriteString(renderCFAccess(s, opt))
+	b.WriteString(renderAdminPaths(s, opt))
+	b.WriteString(renderMaintenance(s, opt))
+	b.WriteString(renderSchedule(s, opt))
+	// Answers behind a cookie login must not reach the shared cache.
+	if s.Cache && opt.cacheOn() && (acl == nil || !acl.TwoFactor) && (s.Mode == ModeProxy || s.Mode == ModeStatic) {
 		b.WriteString("\tcache\n")
 	}
 
 	body := renderBody(s)
+	if s.Mode == ModeStatus {
+		body = renderStatus(s, opt)
+	}
 	if s.needsRoute(acl, opt) {
 		b.WriteString("\troute {\n")
+		guests := renderGuests(s, opt)
+		b.WriteString(guests)
 		if s.firewallOn(opt) {
 			fmt.Fprintf(&b, "\t\timport %s\n", filepath.ToSlash(opt.FirewallPath))
 		}
 		if acl != nil {
-			b.WriteString(renderACL(*acl, opt))
+			blocks := *acl
+			if guests != "" {
+				// Guests skip the blocks, not the password.
+				blocks.Users = nil
+				b.WriteString("\t\t@cev_no_guest not vars cev_guest 1\n\t\troute @cev_no_guest {\n" + indent(strings.TrimRight(renderACL(blocks, s.ID, opt, s.errorPagesOn(opt)), "\n")) + "\t\t}\n")
+				blocks = AccessList{Name: acl.Name, ID: acl.ID, Users: acl.Users, TwoFactor: acl.TwoFactor}
+			}
+			b.WriteString(renderACL(blocks, s.ID, opt, s.errorPagesOn(opt)))
 		}
 		if sec := renderSecurity(s, opt); sec != "" && s.trusted(opt) {
 			// Trusted addresses skip the filters, not the site's access list.
-			fmt.Fprintf(&b, "\t\t@cev_fw_untrusted not client_ip %s\n", strings.Join(opt.Global.Firewall.Allow, " "))
+			fmt.Fprintf(&b, "\t\t@cev_fw_untrusted not client_ip %s\n", strings.Join(opt.caddyRanges(opt.Global.Firewall.Allow), " "))
 			b.WriteString("\t\troute @cev_fw_untrusted {\n")
 			b.WriteString(indent(strings.TrimRight(sec, "\n")))
 			b.WriteString("\t\t}\n")
 		} else {
 			b.WriteString(sec)
 		}
+		b.WriteString(renderLogin(s))
 		b.WriteString(indent(strings.TrimRight(body, "\n")))
 		b.WriteString("\t}\n")
 	} else {
 		b.WriteString(body)
 	}
+	b.WriteString(renderErrors(s, opt))
 	if s.Extra != "" {
 		b.WriteString("\n\t# Zusatz\n")
 		b.WriteString(indent(s.Extra))
@@ -309,6 +417,18 @@ func renderBody(s Site) string {
 		}
 		if s.HealthURI != "" {
 			opts = append(opts, "health_uri "+s.HealthURI)
+			if s.HealthInterval != "" {
+				opts = append(opts, "health_interval "+s.HealthInterval)
+			}
+			if s.HealthTimeout != "" {
+				opts = append(opts, "health_timeout "+s.HealthTimeout)
+			}
+		}
+		if s.FailDuration != "" {
+			opts = append(opts, "fail_duration "+s.FailDuration)
+			if s.MaxFails > 0 {
+				opts = append(opts, fmt.Sprintf("max_fails %d", s.MaxFails))
+			}
 		}
 		if s.UpstreamTLS || s.UpstreamInsecure {
 			t := "transport http {\n\t\t\ttls\n"
@@ -467,3 +587,5 @@ func (s *Site) normalizeUpstreams() {
 		s.UpstreamTLS = true
 	}
 }
+
+var reHealthDur = regexp.MustCompile(`^[0-9]{1,5}(ms|s|m|h)$`)

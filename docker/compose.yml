@@ -20,11 +20,46 @@ services:
     #   - "443:443"
     #   - "443:443/udp"
     #   - "8484:8484"
+    #   # Caddy-Metriken (nur wenn eingeschaltet): an die LAN-Adresse binden,
+    #   # nie an alle – hinter Docker-NAT kann caddy die Quelle nicht immer sehen.
+    #   - "192.168.1.10:9180:9180"
     volumes:
       - ./data:/data
+      # Optional: Container als Vorschläge für Sites anzeigen. Der Socket gibt
+      # volle Kontrolle über Docker, auch mit :ro – sicherer ist der
+      # Socket-Proxy unten (dann in caddyEvolved: TCP, http://127.0.0.1:2375).
+      # - /var/run/docker.sock:/var/run/docker.sock:ro
     environment:
       # Optional: E-Mail für Let's Encrypt (Ablaufwarnungen)
       CADDYEVOLVED_EMAIL: ""
       # Optional: festes WebUI-Passwort – leer = beim ersten Start erzeugt (steht im Log)
       CADDYEVOLVED_PASSWORD: ""
       TZ: Europe/Berlin
+
+  # Optional: Socket-Proxy (Drittanbieter), der nur das Auflisten erlaubt.
+  # docker-socket-proxy:
+  #   image: tecnativa/docker-socket-proxy:latest
+  #   restart: unless-stopped
+  #   environment:
+  #     CONTAINERS: 1
+  #   volumes:
+  #     - /var/run/docker.sock:/var/run/docker.sock:ro
+  #   ports:
+  #     - "127.0.0.1:2375:2375"
+
+  # Optional: CrowdSec (Drittanbieter, MIT) als eigener Container. Dazu in
+  # caddyEvolved das Plugin „CrowdSec-Bouncer“ bauen, unter Plugins → CrowdSec
+  # den gleichen Key als CROWDSEC_API_KEY speichern und CrowdSec einschalten.
+  # crowdsec:
+  #   image: crowdsecurity/crowdsec:latest
+  #   restart: unless-stopped
+  #   environment:
+  #     COLLECTIONS: crowdsecurity/caddy
+  #     BOUNCER_KEY_caddyevolved: "<langer Zufallswert>"
+  #   volumes:
+  #     - ./data/log:/var/log/caddyevolved:ro
+  #     - ./crowdsec/acquis.yaml:/etc/crowdsec/acquis.yaml:ro   # filenames: [/var/log/caddyevolved/access.log], labels: {type: caddy}
+  #     - ./crowdsec/db:/var/lib/crowdsec/data
+  #     - ./crowdsec/config:/etc/crowdsec
+  #   ports:
+  #     - "127.0.0.1:8080:8080"

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, BINARY_CHANGED, NavItem, onUnauthenticated, VersionInfo } from "./api";
+import { api, BINARY_CHANGED, NavItem, onUnauthenticated, setInstance, VersionInfo } from "./api";
 import { navigate, usePath } from "./router";
 import { Spinner } from "./components/ui";
+import { LANGUAGE_NAMES, LANGUAGES, useT } from "./i18n";
 import Login from "./pages/Login";
 import Dashboard from "./pages/Dashboard";
 import Sites from "./pages/Sites";
@@ -13,20 +14,26 @@ import Logs from "./pages/Logs";
 import Settings from "./pages/Settings";
 import PluginPage from "./pages/PluginPage";
 import Analytics from "./pages/Analytics";
+import Instances from "./pages/Instances";
+import LiveMap from "./pages/LiveMap";
 import Audit from "./pages/Audit";
 import Import from "./pages/Import";
+import Docker from "./pages/Docker";
 import Mcp from "./pages/Mcp";
 import Backup from "./pages/Backup";
 import System from "./pages/System";
 import Toolbox from "./pages/Toolbox";
 import FirewallPage from "./pages/Firewall";
+import Presets from "./pages/Presets";
 import Ai from "./pages/Ai";
-import { AIFab } from "./components/aichat";
+import Agent from "./pages/Agent";
+import { openChat, AIFab } from "./components/aichat";
 import { useCaddyUpdateCheck, useUpdateCheck } from "./components/update";
 import {
   Icon,
   IconArrowUpCircle,
   IconArrowsExchange,
+  IconBrandDocker,
   IconCertificate,
   IconCpu,
   IconDatabaseExport,
@@ -48,27 +55,41 @@ import {
   IconShieldLock,
   IconSparkles,
   IconTool,
+  IconWand,
+  IconWorld,
+  IconServer2,
+  IconMenu2,
+  IconX,
 } from "@tabler/icons-react";
 
+/** label is a catalog key. */
 const NAV: { path: string; label: string; icon: Icon }[] = [
-  { path: "/", label: "Dashboard", icon: IconLayoutDashboard },
-  { path: "/analytics", label: "Analytics", icon: IconChartLine },
-  { path: "/system", label: "System", icon: IconCpu },
-  { path: "/toolbox", label: "Toolbox", icon: IconTool },
-  { path: "/sites", label: "Sites", icon: IconArrowsExchange },
-  { path: "/import", label: "Import", icon: IconFileImport },
-  { path: "/firewall", label: "Firewall", icon: IconShieldCheck },
-  { path: "/access-lists", label: "Access Lists", icon: IconShieldLock },
-  { path: "/certificates", label: "Zertifikate", icon: IconCertificate },
-  { path: "/build", label: "Plugins & Build", icon: IconPuzzle },
-  { path: "/caddyfile", label: "Caddyfile", icon: IconFileText },
-  { path: "/logs", label: "Logs", icon: IconList },
-  { path: "/audit", label: "Audit Log", icon: IconHistory },
-  { path: "/ai", label: "KI-Chat", icon: IconMessageChatbot },
-  { path: "/mcp", label: "KI / MCP", icon: IconSparkles },
-  { path: "/backup", label: "Backup", icon: IconDatabaseExport },
-  { path: "/settings", label: "Einstellungen", icon: IconSettings },
+  { path: "/", label: "nav.dashboard", icon: IconLayoutDashboard },
+  { path: "/analytics", label: "nav.analytics", icon: IconChartLine },
+  { path: "/map", label: "nav.map", icon: IconWorld },
+  { path: "/system", label: "nav.system", icon: IconCpu },
+  { path: "/toolbox", label: "nav.toolbox", icon: IconTool },
+  { path: "/sites", label: "nav.sites", icon: IconArrowsExchange },
+  { path: "/import", label: "nav.import", icon: IconFileImport },
+  { path: "/docker", label: "nav.docker", icon: IconBrandDocker },
+  { path: "/firewall", label: "nav.firewall", icon: IconShieldCheck },
+  { path: "/presets", label: "nav.presets", icon: IconWand },
+  { path: "/access-lists", label: "nav.accessLists", icon: IconShieldLock },
+  { path: "/certificates", label: "nav.certificates", icon: IconCertificate },
+  { path: "/build", label: "nav.build", icon: IconPuzzle },
+  { path: "/caddyfile", label: "nav.caddyfile", icon: IconFileText },
+  { path: "/logs", label: "nav.logs", icon: IconList },
+  { path: "/audit", label: "nav.audit", icon: IconHistory },
+  { path: "/ai", label: "nav.aiChat", icon: IconMessageChatbot },
+  { path: "/agent", label: "nav.agent", icon: IconRobot },
+  { path: "/mcp", label: "nav.mcp", icon: IconSparkles },
+  { path: "/backup", label: "nav.backup", icon: IconDatabaseExport },
+  { path: "/instances", label: "nav.instances", icon: IconServer2 },
+  { path: "/settings", label: "nav.settings", icon: IconSettings },
 ];
+
+/** Pages that only work on the instance itself, not with its API token. */
+const LOCAL_ONLY = ["/ai", "/agent", "/mcp", "/backup", "/settings", "/docker"];
 
 /** Maps the catalog's "ui.icon" names to Tabler icons. */
 const PLUGIN_ICONS: Record<string, Icon> = {
@@ -123,11 +144,27 @@ function loadTheme(): Theme {
 }
 
 export default function App() {
+  const { t, lang, setLang } = useT();
   const path = usePath();
   const [authed, setAuthed] = useState<boolean | null>(null);
   const [version, setVersion] = useState<VersionInfo | null>(null);
   const [theme, setTheme] = useState<Theme>(loadTheme);
+  const [remote, setRemote] = useState<{ id: string; name: string } | null>(null);
   const pluginNav = usePluginNav(authed === true);
+  const openInstance = (i: { id: string; name: string } | null) => {
+    setInstance(i?.id ?? "");
+    setRemote(i);
+    navigate(i ? "/" : "/instances");
+  };
+  const [menu, setMenu] = useState(false);
+  useEffect(() => setMenu(false), [path]);
+  // A notification about a proposal opens its chat.
+  useEffect(() => {
+    const chat = new URLSearchParams(window.location.search).get("chat");
+    if (authed !== true || !chat) return;
+    window.history.replaceState(null, "", window.location.pathname);
+    openChat(chat).catch(() => {});
+  }, [authed]);
   const update = useUpdateCheck(authed === true);
   const caddyUpdate = useCaddyUpdateCheck(authed === true);
 
@@ -150,10 +187,17 @@ export default function App() {
     try {
       await api.get("/api/session");
       setAuthed(true);
+      // The language chosen in the settings wins over the browser's.
+      try {
+        const p = await api.get<{ language: string }>("/api/ui/prefs");
+        if (p.language) setLang(p.language);
+      } catch {
+        /* keep the browser language */
+      }
     } catch {
       setAuthed(false);
     }
-  }, []);
+  }, [setLang]);
 
   useEffect(() => {
     probe();
@@ -181,6 +225,9 @@ export default function App() {
     case "/firewall":
       page = <FirewallPage />;
       break;
+    case "/presets":
+      page = <Presets />;
+      break;
     case "/access-lists":
       page = <AccessLists />;
       break;
@@ -196,6 +243,9 @@ export default function App() {
     case "/import":
       page = <Import />;
       break;
+    case "/docker":
+      page = <Docker />;
+      break;
     case "/build":
       page = <Build />;
       break;
@@ -205,6 +255,12 @@ export default function App() {
     case "/logs":
       page = <Logs />;
       break;
+    case "/instances":
+      page = <Instances onOpen={openInstance} />;
+      break;
+    case "/map":
+      page = <LiveMap />;
+      break;
     case "/analytics":
       page = <Analytics />;
       break;
@@ -213,6 +269,9 @@ export default function App() {
       break;
     case "/ai":
       page = <Ai />;
+      break;
+    case "/agent":
+      page = <Agent />;
       break;
     case "/mcp":
       page = <Mcp />;
@@ -232,9 +291,9 @@ export default function App() {
     default:
       page = (
         <div className="empty">
-          Seite nicht gefunden.{" "}
+          {t("nav.notFound")}{" "}
           <a href="/" onClick={(e) => (e.preventDefault(), navigate("/"))}>
-            Zum Dashboard
+            {t("nav.toDashboard")}
           </a>
         </div>
       );
@@ -242,11 +301,22 @@ export default function App() {
 
   return (
     <div className="shell">
-      <nav className="sidebar" aria-label="Hauptnavigation">
+      <nav className={`sidebar ${menu ? "open" : ""}`} aria-label={t("nav.label")}>
         <div className="brand">
           <span className="brand-mark">cE</span> caddyEvolved
+          <button className="btn ghost nav-toggle" aria-expanded={menu} aria-label={t("nav.menu")} onClick={() => setMenu(!menu)}>
+            {menu ? <IconX size={22} /> : <IconMenu2 size={22} />}
+          </button>
         </div>
-        {NAV.map((n) => (
+        {remote && (
+          <div className="instance-bar">
+            <span>{t("instances.viewing", { name: remote.name })}</span>
+            <button className="btn sm" onClick={() => openInstance(null)}>
+              {t("instances.back")}
+            </button>
+          </div>
+        )}
+        {NAV.filter((n) => !remote || !LOCAL_ONLY.includes(n.path)).map((n) => (
           <a
             key={n.path}
             href={n.path}
@@ -257,12 +327,12 @@ export default function App() {
             }}
           >
             <n.icon size={18} stroke={1.75} aria-hidden="true" />
-            {n.label}
+            {t(n.label)}
           </a>
         ))}
         {pluginNav.length > 0 && (
           <>
-            <div className="nav-section">Plugins</div>
+            <div className="nav-section">{t("nav.plugins")}</div>
             {pluginNav.map((n) => {
               const href = "/plugin/" + encodeURIComponent(n.page);
               const PluginIcon = PLUGIN_ICONS[n.icon ?? ""] ?? IconPlug;
@@ -286,13 +356,17 @@ export default function App() {
         )}
         <div className="sidebar-foot">
           <label className="row small">
-            Theme
+            {t("theme.label")}
             <select value={theme} onChange={(e) => setTheme(e.target.value as Theme)} style={{ width: "auto", padding: "2px 6px" }}>
-              <option value="system">System</option>
-              <option value="light">Hell</option>
-              <option value="dark">Dunkel</option>
+              <option value="system">{t("theme.system")}</option>
+              <option value="light">{t("theme.light")}</option>
+              <option value="dark">{t("theme.dark")}</option>
             </select>
           </label>
+          <LanguageSelect lang={lang} onChange={(l) => {
+            setLang(l);
+            api.put("/api/ui/prefs", { language: l }).catch(() => {});
+          }} label={t("common.language")} />
           <span>{version ? `caddyEvolved ${version.version}` : ""}</span>
           {update?.update.available && (
             <a
@@ -303,7 +377,7 @@ export default function App() {
                 navigate("/settings");
               }}
             >
-              <IconArrowUpCircle size={14} /> Update auf {update.update.latest}
+              <IconArrowUpCircle size={14} /> {t("nav.updateTo", { version: update.update.latest })}
             </a>
           )}
           {(caddyUpdate?.available || !!caddyUpdate?.pluginUpdates) && (
@@ -316,7 +390,7 @@ export default function App() {
               }}
             >
               <IconArrowUpCircle size={14} />{" "}
-              {caddyUpdate.available ? `Caddy ${caddyUpdate.latest}` : `${caddyUpdate.pluginUpdates} Plugin-Update${caddyUpdate.pluginUpdates > 1 ? "s" : ""}`}
+              {caddyUpdate.available ? `Caddy ${caddyUpdate.latest}` : t("nav.pluginUpdates", { count: caddyUpdate.pluginUpdates })}
             </a>
           )}
         </div>
@@ -324,5 +398,22 @@ export default function App() {
       <main className="main">{page}</main>
       {path !== "/ai" && <AIFab />}
     </div>
+  );
+}
+
+/** LanguageSelect switches the UI language (each language in its own name). */
+export function LanguageSelect({ lang, onChange, label }: { lang: string; onChange: (l: string) => void; label: string }) {
+  if (LANGUAGES.length < 2) return null;
+  return (
+    <label className="row small">
+      {label}
+      <select value={lang} onChange={(e) => onChange(e.target.value)} style={{ width: "auto", padding: "2px 6px" }}>
+        {LANGUAGES.map((l) => (
+          <option key={l} value={l}>
+            {LANGUAGE_NAMES[l] ?? l}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }

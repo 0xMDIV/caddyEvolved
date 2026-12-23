@@ -43,7 +43,7 @@ func commandTable() map[string]command {
 		"logs":      {run: cmdLogs, usage: "caddyevolved logs [--lines N] [--follow] [--unit caddy|caddyevolved] [--root DIR]", summary: "Protokoll anzeigen"},
 		"proxy":     {run: cmdProxy, usage: "caddyevolved proxy add|list|remove [--root DIR] ...", summary: "Reverse-Proxy-Sites verwalten (geplant für M5)"},
 		"token":     {run: cmdToken, usage: "caddyevolved token [--ttl HOURS] [--json] [--root DIR]", summary: "Einmaliges Anmeldetoken für die WebUI erzeugen"},
-		"passwd":    {run: cmdPasswd, usage: "caddyevolved passwd [--generate] [--password-file F] [--root DIR]", summary: "UI-Passwort setzen und alle Sitzungen abmelden"},
+		"passwd":    {run: cmdPasswd, usage: "caddyevolved passwd [--generate] [--password-file F] [--reset-2fa] [--root DIR]", summary: "UI-Passwort setzen und alle Sitzungen abmelden"},
 		"do":        {run: cmdDo, usage: "caddyevolved do GET /api/status | POST /api/state '{}' [--token T] [--port N] [--root DIR]", summary: "HTTP-Aufruf gegen die eigene API (Token aus der Umgebung)"},
 		"uninstall": {run: cmdUninstall, usage: "caddyevolved uninstall --yes [--keep-config] [--root DIR]", summary: "Dienste entfernen, optionale Daten löschen (geplant für M7)"},
 		"version":   {run: cmdVersion, usage: "caddyevolved version [--json] [--root DIR]", summary: "Version von caddyEvolved und caddy anzeigen"},

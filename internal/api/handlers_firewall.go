@@ -3,6 +3,7 @@ package api
 import (
 	"bufio"
 	"bytes"
+	"caddyevolved/internal/accesslog"
 	"context"
 	"encoding/json"
 	"errors"
@@ -20,6 +21,8 @@ import (
 	"caddyevolved/internal/analytics"
 	"caddyevolved/internal/autoban"
 	"caddyevolved/internal/blocklists"
+	"caddyevolved/internal/ipspec"
+	"caddyevolved/internal/neverban"
 
 	"caddyevolved/internal/sites"
 )
@@ -33,7 +36,8 @@ func (s *Server) listDir() string { return filepath.Join(s.Paths.StateDir, "fire
 // geoDir must be readable by caddy, which opens the databases itself.
 func (s *Server) geoDir() string { return filepath.Join(s.Paths.CaddyData, "geoip") }
 
-func (s *Server) wafLog() string { return filepath.Join(s.Paths.LogDir, "waf.log") }
+func (s *Server) wafLog() string      { return filepath.Join(s.Paths.LogDir, "waf.log") }
+func (s *Server) wafAuditLog() string { return filepath.Join(s.Paths.LogDir, "waf-audit.log") }
 
 type geoInfo struct {
 	Path    string    `json:"path"`
@@ -53,6 +57,9 @@ type listOut struct {
 	blocklists.List
 	Entries int       `json:"entries"`
 	Updated time.Time `json:"updated,omitzero"`
+	// Error is the last failed download; the stored list stays in use.
+	Error   string `json:"error,omitempty"`
+	Dropped int    `json:"dropped,omitempty"`
 }
 
 func (s *Server) handleFirewallGet(w http.ResponseWriter, r *http.Request) {
@@ -70,7 +77,8 @@ func (s *Server) handleFirewallGet(w http.ResponseWriter, r *http.Request) {
 	stats := blocklists.Stat(s.listDir(), ids)
 	lists := make([]listOut, 0, len(all))
 	for _, l := range all {
-		lists = append(lists, listOut{List: l, Entries: stats[l.ID].Entries, Updated: stats[l.ID].Updated})
+		st := stats[l.ID]
+		lists = append(lists, listOut{List: l, Entries: st.Entries, Updated: st.Updated, Error: st.Error, Dropped: st.Dropped})
 	}
 	out := map[string]any{
 		"firewall": fw,
@@ -85,6 +93,9 @@ func (s *Server) handleFirewallGet(w http.ResponseWriter, r *http.Request) {
 		"file":           s.Sites.FirewallFile(),
 		"yourIp":         clientIP(r),
 		"bans":           s.Bans.List(),
+		"agentLists":     map[string][]string{"scanner": sites.ScannerAgents, "aiCrawler": sites.AICrawlerAgents},
+		"neverBan":       s.NeverBan.Entries(),
+		"prevented":      s.NeverBan.PreventedList(),
 	}
 	banIPs := []string{}
 	for _, b := range out["bans"].([]autoban.Ban) {
@@ -97,10 +108,19 @@ func (s *Server) handleFirewallGet(w http.ResponseWriter, r *http.Request) {
 // handleFirewallSave replaces the firewall rules. Lists and databases the
 // rules need are fetched first, so the rules work as soon as they are saved.
 func (s *Server) handleFirewallSave(w http.ResponseWriter, r *http.Request) {
-	var f sites.Firewall
-	if err := decode(r, &f); err != nil {
+	// GET answers {"firewall": …}; sent back like that it must not count as
+	// empty rules.
+	var in struct {
+		sites.Firewall
+		Wrapped *sites.Firewall `json:"firewall"`
+	}
+	if err := decode(r, &in); err != nil {
 		writeErr(w, http.StatusBadRequest, "bad_request", errText(err))
 		return
+	}
+	f := in.Firewall
+	if in.Wrapped != nil {
+		f = *in.Wrapped
 	}
 	g := s.loadGlobal()
 	before := g.Firewall
@@ -130,14 +150,73 @@ func (s *Server) handleFirewallSave(w http.ResponseWriter, r *http.Request) {
 			blocklists.Remove(s.listDir(), c.ID)
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"firewall": g.Firewall, "reloaded": reloaded})
+	writeJSON(w, http.StatusOK, map[string]any{"firewall": g.Firewall, "reloaded": reloaded, "warnings": s.firewallWarnings(g.Firewall)})
+}
+
+// firewallWarnings names entries that do not do what they look like:
+// blocks on protected addresses and very wide allow entries.
+func (s *Server) firewallWarnings(f sites.Firewall) []string {
+	out := []string{}
+	for _, b := range f.Block {
+		if why, ok := s.NeverBan.Check(b); ok {
+			out = append(out, fmt.Sprintf("Sperre %s greift nicht für geschützte Adressen (Never-Ban: %s)", b, why))
+		}
+	}
+	for _, a := range f.Allow {
+		if w := ipspec.Warning(a); w != "" {
+			out = append(out, "Freigabe: "+w)
+		}
+	}
+	return out
+}
+
+// handleNeverBan lists the protected networks, why, and prevented bans.
+func (s *Server) handleNeverBan(w http.ResponseWriter, r *http.Request) {
+	entries := s.NeverBan.Entries()
+	if entries == nil {
+		entries = []neverban.Entry{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"entries": entries, "prevented": s.NeverBan.PreventedList(), "env": s.NeverBan.Env()})
+}
+
+// handleIPSpecResolve shows what entries in IP notation stand for right now
+// (?entry=lan&entry=192.168.10.*).
+func (s *Server) handleIPSpecResolve(w http.ResponseWriter, r *http.Request) {
+	in := struct{ Entries []string }{r.URL.Query()["entry"]}
+	type res struct {
+		Input      string   `json:"input"`
+		Normalized string   `json:"normalized,omitempty"`
+		Nets       []string `json:"nets"`
+		Warning    string   `json:"warning,omitempty"`
+		Error      string   `json:"error,omitempty"`
+		Protected  string   `json:"protected,omitempty"`
+	}
+	env := s.NeverBan.Env()
+	out := []res{}
+	for _, e := range in.Entries[:min(len(in.Entries), 500)] {
+		x := res{Input: e, Nets: []string{}}
+		n, err := ipspec.Normalize(e)
+		if err != nil {
+			x.Error = err.Error()
+		} else {
+			x.Normalized = n
+			x.Nets = ipspec.Ranges([]string{n}, env)
+			x.Warning = ipspec.Warning(n)
+			if !ipspec.IsAlias(n) {
+				x.Protected, _ = s.NeverBan.Check(n)
+			}
+		}
+		out = append(out, x)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"entries": out})
 }
 
 // handleFirewallListTest downloads a list without saving it, so the
 // operator sees before adding it whether the address works.
 func (s *Server) handleFirewallListTest(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		URL string `json:"url"`
+		URL    string `json:"url"`
+		Column int    `json:"column"`
 	}
 	if err := decode(r, &in); err != nil {
 		writeErr(w, http.StatusBadRequest, "bad_request", errText(err))
@@ -150,7 +229,7 @@ func (s *Server) handleFirewallListTest(w http.ResponseWriter, r *http.Request) 
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
 	defer cancel()
-	entries, err := blocklists.Fetch(ctx, []string{in.URL})
+	entries, err := blocklists.FetchColumn(ctx, []string{in.URL}, in.Column)
 	if err != nil {
 		writeErr(w, http.StatusBadGateway, "download", err.Error())
 		return
@@ -176,13 +255,16 @@ func (s *Server) handleFirewallQuick(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.Bans.TakeChanges()
-		s.resyncSites(r.Context(), "Auto-Bann: "+in.IP+" entsperrt")
+		if resyncFailed(w, s.resyncSites(r.Context(), "Auto-Bann: "+in.IP+" entsperrt")) {
+			return
+		}
 		writeJSON(w, http.StatusOK, map[string]any{"unbanned": in.IP})
 		return
 	}
 	// A manual decision replaces the automatic one.
 	if s.Bans.Unban(in.IP) {
 		s.Bans.TakeChanges()
+		s.resyncOpen.Store(true) // written below or, if that fails, by the retry
 	}
 	g := s.loadGlobal()
 	f := &g.Firewall
@@ -191,6 +273,10 @@ func (s *Server) handleFirewallQuick(w http.ResponseWriter, r *http.Request) {
 	}
 	switch in.Action {
 	case "block":
+		if why, refused := s.NeverBan.Refuse(in.IP, "firewall", "manual"); refused {
+			writeErrT(w, http.StatusConflict, "neverBan", map[string]any{"ip": in.IP, "why": why})
+			return
+		}
 		f.Allow = without(f.Allow)
 		f.Block = append(without(f.Block), in.IP)
 		f.Enabled = true
@@ -227,7 +313,9 @@ func (s *Server) handleFirewallRefresh(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadGateway, "download", err.Error())
 		return
 	}
-	s.resyncSites(ctx, "Firewall-Listen aktualisiert")
+	if resyncFailed(w, s.resyncSites(ctx, "Firewall-Listen aktualisiert")) {
+		return
+	}
 	s.handleFirewallGet(w, r)
 }
 
@@ -235,27 +323,79 @@ func (s *Server) handleFirewallRefresh(w http.ResponseWriter, r *http.Request) {
 // databases always, stale ones when force is set or they are old enough.
 // A failed refresh of data already on disk is not an error.
 func (s *Server) ensureFirewallData(ctx context.Context, f sites.Firewall, force bool) error {
+	_, err := s.refreshFirewallLists(ctx, f, force)
+	return err
+}
+
+// firewallListIDs are the active lists rendered into the firewall: not
+// those that feed CrowdSec, and not those whose copy expired.
+func (s *Server) firewallListIDs(f sites.Firewall) []string {
+	var out []string
+	for _, id := range f.Lists {
+		l, ok := f.ListByID(id)
+		if ok && (l.ToCrowdSec() || l.Stale(s.listDir())) {
+			continue
+		}
+		out = append(out, id)
+	}
+	return out
+}
+
+// refreshFirewallLists downloads the due lists; changed reports whether
+// any stored list was replaced (only then must the sites be rendered).
+func (s *Server) refreshFirewallLists(ctx context.Context, f sites.Firewall, force bool) (changed bool, err error) {
 	if !f.Enabled {
-		return nil
+		return false, nil
 	}
 	var errs []error
+	var got []*blocklists.Downloaded
+	due, missing := 0, 0
 	for _, id := range f.Lists {
 		age := blocklists.Age(s.listDir(), id)
-		if !force && age < 20*time.Hour {
-			continue
-		}
 		l, ok := f.ListByID(id)
-		if !ok {
+		if !ok || !force && age < l.Interval() {
 			continue
 		}
-		if _, err := blocklists.Update(ctx, s.listDir(), l); err != nil && age > 1<<61 {
+		due++
+		d, err := blocklists.Download(ctx, s.listDir(), l)
+		if err != nil {
+			if age > 1<<61 {
+				missing++
+				errs = append(errs, err)
+			}
+			continue
+		}
+		got = append(got, d)
+	}
+	// Replace only when the round as a whole worked: if most downloads
+	// fail (an outage, a proxy in the way), keep every list as it is.
+	if due >= 2 && float64(len(got)) < blocklists.RoundQuorum*float64(due) {
+		reason := fmt.Errorf("nur %d von %d Listen geladen – Aktualisierung zurückgehalten, alter Stand bleibt aktiv", len(got), due)
+		for _, d := range got {
+			d.Hold(reason)
+		}
+		got = nil
+		if missing == 0 {
+			errs = append(errs, reason)
+		}
+	}
+	for _, d := range got {
+		if _, err := d.Commit(); err != nil {
 			errs = append(errs, err)
+			continue
+		}
+		changed = true
+		if d.List().ToCrowdSec() {
+			if err := s.pushCrowdSecFeed(ctx, d.List(), d.Entries()); err != nil {
+				d.Hold(err)
+				errs = append(errs, err)
+			}
 		}
 	}
 	if err := s.ensureGeoRules(ctx, f.UsesGeo(), f.UsesASN()); err != nil {
 		errs = append(errs, err)
 	}
-	return errors.Join(errs...)
+	return changed, errors.Join(errs...)
 }
 
 // ensureGeoRules makes sure the geo plugin is built and the databases exist.
@@ -283,9 +423,10 @@ func (s *Server) ensureGeoRules(ctx context.Context, country, asn bool) error {
 // firewallLoop keeps lists and databases fresh: lists daily, the geo
 // databases when DB-IP publishes the new month.
 func (s *Server) firewallLoop(ctx context.Context) {
-	tick := time.NewTicker(6 * time.Hour)
+	// Hourly: feeds may ask for short intervals. Proxy ranges stay at 6 h.
+	tick := time.NewTicker(time.Hour)
 	defer tick.Stop()
-	for {
+	for n := 1; ; n++ {
 		select {
 		case <-ctx.Done():
 			return
@@ -301,11 +442,19 @@ func (s *Server) firewallLoop(ctx context.Context) {
 		}
 		before := s.siteOptions()
 		rctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
-		_ = s.ensureFirewallData(rctx, g.Firewall, false)
+		listsChanged, _ := s.refreshFirewallLists(rctx, g.Firewall, false)
+		if s.loadCFMirror().Enabled {
+			_, _ = s.syncCFMirror(rctx, false) // pushes only when the entries changed
+		}
 		_ = s.ensureGeoRules(rctx, geo, g.Firewall.UsesASN())
-		_ = s.ensureProxyRanges(rctx, g, true)
-		if after := s.siteOptions(); after.GeoDB != before.GeoDB || after.ASNDB != before.ASNDB || len(g.Firewall.Lists) > 0 || len(g.RealIP.Providers) > 0 {
-			s.resyncSites(rctx, "Firewall-Listen aktualisiert")
+		proxies := n%6 == 0 && len(g.RealIP.Providers) > 0
+		if proxies {
+			_ = s.ensureProxyRanges(rctx, g, true)
+		}
+		// A list that just expired drops out of the rendered firewall too.
+		expired := len(blocklists.Load(s.listDir(), s.firewallListIDs(g.Firewall))) != len(before.FirewallLists)
+		if after := s.siteOptions(); after.GeoDB != before.GeoDB || after.ASNDB != before.ASNDB || listsChanged || proxies || expired {
+			_ = s.resyncSites(rctx, "Firewall-Listen aktualisiert")
 		}
 		cancel()
 	}
@@ -313,23 +462,56 @@ func (s *Server) firewallLoop(ctx context.Context) {
 
 // ---- refused requests ---------------------------------------------------------
 
-// handleFirewallLog lists the latest refused requests and WAF matches.
+// firewallLogRanges are the periods the firewall log offers.
+var firewallLogRanges = map[string]time.Duration{
+	"24h": 24 * time.Hour, "7d": 7 * 24 * time.Hour, "30d": 30 * 24 * time.Hour,
+	"90d": 90 * 24 * time.Hour, "180d": 180 * 24 * time.Hour, "360d": 360 * 24 * time.Hour,
+}
+
+// handleFirewallLog lists refused requests of a period (range, default 24h;
+// limit, default 200) from the access log, with sums by reason, IP, country
+// and network from the same source Analytics uses for that period.
 func (s *Server) handleFirewallLog(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	rngKey := q.Get("range")
+	if rngKey == "" {
+		rngKey = "24h"
+	}
+	rng, ok := firewallLogRanges[rngKey]
+	if !ok {
+		writeErr(w, http.StatusBadRequest, "bad_range", "range: 24h, 7d, 30d, 90d, 180d oder 360d")
+		return
+	}
+	limit := parseIntDefault(q.Get("limit"), 200, 1, 2000)
 	waf := wafEvents(s.wafLog(), 100)
-	out := map[string]any{"blocked": []analytics.Request{}, "waf": waf}
+	out := map[string]any{"range": rngKey, "limit": limit, "blocked": []accesslog.Entry{}, "waf": waf}
 	var ips []string
 	for _, e := range waf {
 		ips = append(ips, e.IP)
 	}
-	if s.Analytics != nil {
-		blocked := s.Analytics.RecentBlocked(200)
-		out["blocked"] = blocked
-		rep := s.Analytics.Query(24*time.Hour, nil)
-		out["reasons"] = rep.Top["blocks"]
-		out["ips"] = rep.Top["blockedIps"]
-		for _, b := range blocked {
-			ips = append(ips, b.IP)
+	res := accesslog.Query(s.Paths.AccessLog, accesslog.Filter{Tag: accesslog.TagBlocked, From: time.Now().Add(-rng)}, limit, 0)
+	out["blocked"] = res.Entries
+	out["matched"] = res.Matched
+	out["partial"] = res.Partial
+	for _, b := range res.Entries {
+		ips = append(ips, b.IP)
+	}
+	var top map[string][]analytics.Entry
+	if days, long := longRanges[rngKey]; long && s.Stats != nil {
+		top = s.dayReport(days, nil).Top
+	} else if s.Analytics != nil {
+		top = s.Analytics.Query(rng, nil).Top
+		if s.Stats != nil {
+			// Countries and networks only exist in the day statistics.
+			d := s.dayReport(int(rng/(24*time.Hour))+1, nil).Top
+			top["blockedCountries"], top["blockedNets"] = d["blockedCountries"], d["blockedNets"]
 		}
+	}
+	if top != nil {
+		out["reasons"] = top["blocks"]
+		out["ips"] = top["blockedIps"]
+		out["countries"] = top["blockedCountries"]
+		out["nets"] = top["blockedNets"]
 	}
 	out["ipGeo"] = s.geoFor(ips)
 	writeJSON(w, http.StatusOK, out)
@@ -341,6 +523,22 @@ type WAFRule struct {
 	Msg      string `json:"msg"`
 	Severity string `json:"severity,omitempty"`
 	Data     string `json:"data,omitempty"`
+	// Field and Value say where the rule matched, e.g. ARGS:id and the
+	// value of that parameter, when Coraza names them.
+	Field string `json:"field,omitempty"`
+	Value string `json:"value,omitempty"`
+}
+
+// reMatched reads Coraza's "Matched Data: X found within FIELD: VALUE".
+var reMatched = regexp.MustCompile(`^Matched Data: (.*?) found within ([A-Z_]+(?::[^:]+)?): (.*)$`)
+
+// matchedField splits the data of a rule match into field and value.
+func matchedField(data string) (field, value string) {
+	data = strings.ReplaceAll(data, `\"`, `"`)
+	if m := reMatched.FindStringSubmatch(data); m != nil {
+		return m[2], m[3]
+	}
+	return "", ""
 }
 
 // WAFEvent groups the matches of one request.
@@ -431,6 +629,8 @@ func wafEvents(path string, limit int) []WAFEvent {
 		}
 		e.Host, e.URI, e.IP = firstNonEmptyStr(e.Host, fields["hostname"]), firstNonEmptyStr(e.URI, fields["uri"]), firstNonEmptyStr(e.IP, fields["client"])
 		rule := WAFRule{ID: id, Severity: fields["severity"], Data: cutStr(fields["data"], 200)}
+		rule.Field, rule.Value = matchedField(fields["data"])
+		rule.Value = cutStr(rule.Value, 200)
 		if len(msgs) > 0 {
 			rule.Msg = msgs[len(msgs)-1]
 		}
@@ -447,4 +647,80 @@ func cutStr(s string, n int) string {
 		return s[:n] + "…"
 	}
 	return s
+}
+
+// blockedBan is an active auto-ban with its country for the overview.
+type blockedBan struct {
+	autoban.Ban
+	Country string `json:"country,omitempty"`
+	ASN     uint   `json:"asn,omitempty"`
+	ASNOrg  string `json:"asnOrg,omitempty"`
+}
+
+// handleBlockedOverview sums refusals per day and reason, the networks and
+// operators (ASN) they came from, and lists the active auto-bans.
+func (s *Server) handleBlockedOverview(w http.ResponseWriter, r *http.Request) {
+	rngKey := r.URL.Query().Get("range")
+	if rngKey == "" {
+		rngKey = "30d"
+	}
+	rng, ok := firewallLogRanges[rngKey]
+	if !ok {
+		writeErr(w, http.StatusBadRequest, "bad_range", "range: 24h, 7d, 30d, 90d, 180d oder 360d")
+		return
+	}
+	if s.Stats == nil {
+		writeErr(w, http.StatusServiceUnavailable, "no_stats", "Tages-Statistik nicht aktiv")
+		return
+	}
+	days := max(int(rng/(24*time.Hour)), 1)
+	loc := s.Stats.Location()
+	now := time.Now().In(loc)
+	res := s.Stats.Query(now.AddDate(0, 0, -(days-1)), now, nil)
+	type day struct {
+		Date    string           `json:"date"`
+		NoData  bool             `json:"noData,omitempty"`
+		Blocked int64            `json:"blocked"`
+		Blocks  map[string]int64 `json:"blocks"`
+	}
+	out := map[string]any{"range": rngKey, "timezone": loc.String()}
+	var series []day
+	for _, d := range res.Days {
+		series = append(series, day{Date: d.Date, NoData: d.NoData, Blocked: d.Blocked, Blocks: d.Blocks})
+	}
+	out["days"] = series
+	tot := res.Totals
+	out["reasons"] = analytics.TopN(tot.Blocks, 20)
+	out["nets"] = analytics.TopN(tot.Top["blockedNets"], 20)
+	out["countries"] = analytics.TopN(tot.Top["blockedCountries"], 20)
+	out["total"] = tot.Blocked
+	asn := map[string]int64{}
+	if s.Geo != nil {
+		for ip, n := range tot.Top["blockedIps"] {
+			if i := s.Geo.Lookup(ip); i.ASN != 0 {
+				asn[fmt.Sprintf("AS%d %s", i.ASN, i.ASNOrg)] += n
+			}
+		}
+	}
+	out["asns"] = analytics.TopN(asn, 20)
+	bans := []blockedBan{}
+	if s.Bans != nil {
+		active := map[string]bool{}
+		for _, a := range s.Bans.Active() {
+			active[a] = true
+		}
+		for _, b := range s.Bans.List() {
+			if !active[b.IP] {
+				continue
+			}
+			bb := blockedBan{Ban: b}
+			if s.Geo != nil {
+				i := s.Geo.Lookup(strings.TrimSuffix(b.IP, "/64"))
+				bb.Country, bb.ASN, bb.ASNOrg = i.Country, i.ASN, i.ASNOrg
+			}
+			bans = append(bans, bb)
+		}
+	}
+	out["bans"] = bans
+	writeJSON(w, http.StatusOK, out)
 }

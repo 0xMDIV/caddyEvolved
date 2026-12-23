@@ -41,8 +41,11 @@ type Bucket struct {
 	Blocked  int64   `json:"blocked"` // 403 and 429: access list, WAF, bot filter, rate limit
 	Bytes    int64   `json:"bytes"`   // sent to clients
 	BytesIn  int64   `json:"bytesIn"` // received from clients (request bodies)
-	DurSum   float64 `json:"durSum"`  // seconds
+	DurSum   float64 `json:"durSum"`  // seconds, without Streams
 	DurMax   float64 `json:"durMax"`
+	// Streams are websockets and event streams; their lifetime stays out of
+	// DurSum, DurMax and Lat.
+	Streams int64 `json:"streams,omitempty"`
 	// Lat is a coarse latency histogram (ms upper bounds in latBounds).
 	Lat [len(latBounds) + 1]int64 `json:"lat"`
 }
@@ -59,13 +62,14 @@ func (b *Bucket) add(o *Bucket) {
 	b.Bytes += o.Bytes
 	b.BytesIn += o.BytesIn
 	b.DurSum += o.DurSum
+	b.Streams += o.Streams
 	b.DurMax = math.Max(b.DurMax, o.DurMax)
 	for i := range b.Lat {
 		b.Lat[i] += o.Lat[i]
 	}
 }
 
-func (b *Bucket) record(status int, size, read int64, dur float64, blocked bool) {
+func (b *Bucket) record(status int, size, read int64, dur float64, blocked, stream bool) {
 	b.Requests++
 	switch {
 	case status >= 500:
@@ -82,6 +86,10 @@ func (b *Bucket) record(status int, size, read int64, dur float64, blocked bool)
 	}
 	b.Bytes += size
 	b.BytesIn += read
+	if stream {
+		b.Streams++
+		return
+	}
 	b.DurSum += dur
 	b.DurMax = math.Max(b.DurMax, dur)
 	ms := dur * 1000
@@ -91,10 +99,11 @@ func (b *Bucket) record(status int, size, read int64, dur float64, blocked bool)
 
 // percentile estimates from the histogram (upper bound of the bucket).
 func (b *Bucket) percentile(p float64) float64 {
-	if b.Requests == 0 {
+	timed := b.Requests - b.Streams
+	if timed <= 0 {
 		return 0
 	}
-	want := int64(math.Ceil(float64(b.Requests) * p))
+	want := int64(math.Ceil(float64(timed) * p))
 	var n int64
 	for i, c := range b.Lat {
 		n += c
@@ -149,6 +158,24 @@ type hourTops struct {
 	BlockedIPs Top `json:"blockedIps"`
 }
 
+// migrate fills maps missing in old snapshots and renames tags and block
+// reasons to the current ids, adding counts that now share one id.
+func (t *hourTops) migrate() {
+	for _, p := range []*Top{&t.Paths, &t.IPs, &t.Agents, &t.Status, &t.Referers, &t.Tags, &t.Blocks, &t.BlockedIPs} {
+		if *p == nil {
+			*p = Top{}
+		}
+	}
+	for _, m := range []Top{t.Tags, t.Blocks} {
+		for k, v := range m {
+			if n := accesslog.NormalizeID(k); n != k {
+				delete(m, k)
+				m[n] += v
+			}
+		}
+	}
+}
+
 func newTops() *hourTops {
 	return &hourTops{Paths: Top{}, IPs: Top{}, Agents: Top{}, Status: Top{}, Referers: Top{}, Tags: Top{}, Blocks: Top{}, BlockedIPs: Top{}}
 }
@@ -166,6 +193,9 @@ type Request struct {
 	Agent    string    `json:"agent,omitempty"`
 	Tags     []string  `json:"tags,omitempty"`
 	Block    string    `json:"block,omitempty"`
+	// Country and its source when a trusted CDN header named it (D17).
+	Country       string `json:"country,omitempty"`
+	CountrySource string `json:"countrySource,omitempty"`
 }
 
 // BlockReason names why a request was refused: the tag the firewall, access
@@ -176,9 +206,10 @@ func BlockReason(tag string, status int) string {
 	case tag != "":
 		return tag
 	case status == 429:
-		return "ratelimit"
+		return accesslog.BlockRateLimit
 	case status == 403:
-		return "403"
+		// Coraza cannot tag its refusals; an untagged 403 is counted as WAF.
+		return accesslog.BlockWAF
 	}
 	return ""
 }
@@ -231,8 +262,8 @@ func (s *Store) Ingest(line []byte) {
 	defer s.mu.Unlock()
 	minute := ts.Unix() / 60
 	hour := ts.Unix() / 3600
-	bucket(s.minutes, minute, host).record(e.Status, e.Size, e.BytesRead, e.Duration/1000, e.Block != "")
-	bucket(s.hours, hour, host).record(e.Status, e.Size, e.BytesRead, e.Duration/1000, e.Block != "")
+	bucket(s.minutes, minute, host).record(e.Status, e.Size, e.BytesRead, e.Duration/1000, e.Block != "", e.LongLived)
+	bucket(s.hours, hour, host).record(e.Status, e.Size, e.BytesRead, e.Duration/1000, e.Block != "", e.LongLived)
 	t := s.topsFor(hour, host)
 	t.Paths.inc(path)
 	t.IPs.inc(ip)
@@ -249,7 +280,7 @@ func (s *Store) Ingest(line []byte) {
 	s.recent = append(s.recent, Request{
 		TS: ts, Host: host, Method: e.Method, URI: truncate(e.URI, 300), Status: e.Status,
 		Size: e.Size, Duration: e.Duration, IP: ip, Agent: agent, Tags: e.Tags,
-		Block: BlockReason(e.Block, e.Status),
+		Block: BlockReason(e.Block, e.Status), Country: e.Country, CountrySource: e.CountrySource,
 	})
 	if len(s.recent) > recentKeep {
 		s.recent = s.recent[len(s.recent)-recentKeep:]
@@ -303,6 +334,8 @@ type Point struct {
 	Bucket
 	AvgMs float64 `json:"avgMs"`
 	P95Ms float64 `json:"p95Ms"`
+	// NoData marks a day before the day statistics began (90d and longer).
+	NoData bool `json:"noData,omitempty"`
 }
 
 // Entry is one row of a top list.
@@ -404,8 +437,8 @@ func (s *Store) Query(rng time.Duration, hosts []string) Report {
 
 func point(t time.Time, b Bucket) Point {
 	p := Point{T: t, Bucket: b, P95Ms: b.percentile(0.95)}
-	if b.Requests > 0 {
-		p.AvgMs = math.Round(b.DurSum/float64(b.Requests)*100000) / 100
+	if n := b.Requests - b.Streams; n > 0 {
+		p.AvgMs = math.Round(b.DurSum/float64(n)*100000) / 100
 	}
 	return p
 }
@@ -514,9 +547,21 @@ func (s *Store) load() {
 	}
 	if sn.Tops != nil {
 		s.tops = sn.Tops
+		for _, byHost := range s.tops {
+			for _, t := range byHost {
+				t.migrate()
+			}
+		}
 	}
 	s.offset, s.inode = sn.Offset, sn.Inode
 	s.blocked = sn.Blocked
+	for i := range s.blocked {
+		r := &s.blocked[i]
+		r.Block = accesslog.NormalizeID(r.Block)
+		for j, tag := range r.Tags {
+			r.Tags[j] = accesslog.NormalizeID(tag)
+		}
+	}
 }
 
 // Save writes the snapshot atomically.
@@ -665,3 +710,6 @@ type HostTraffic struct {
 	BytesOut int64  `json:"bytesOut"`
 	BytesIn  int64  `json:"bytesIn"`
 }
+
+// TopN returns the n largest entries of a count map, largest first.
+func TopN(m map[string]int64, n int) []Entry { return topN(Top(m), n) }

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { currentLanguage, tr } from "../i18n";
 
 // Small dependency-free SVG charts. Colors come from CSS variables so light
 // and dark themes follow automatically.
@@ -9,6 +10,7 @@ export interface Series {
   color: string; // CSS color, usually var(--…)
 }
 
+/** A row with noData: 1 is drawn as "keine Daten" instead of zero. */
 type Row = Record<string, number> & { t: number };
 
 interface ChartProps {
@@ -19,6 +21,8 @@ interface ChartProps {
   kind?: "bars" | "line";
   fmt?: (v: number) => string;
   fmtTime: (t: number) => string;
+  /** Decides which rows get an axis label; default: one per ~90 px. */
+  labelAt?: (t: number, i: number) => boolean;
 }
 
 const PAD = { r: 8, t: 8, b: 22 };
@@ -53,7 +57,7 @@ function shortNum(v: number): string {
   return String(Math.round(v * 100) / 100);
 }
 
-export function Chart({ rows, series, height = 200, stacked = false, kind = "bars", fmt = shortNum, fmtTime }: ChartProps) {
+export function Chart({ rows, series, height = 200, stacked = false, kind = "bars", fmt = shortNum, fmtTime, labelAt }: ChartProps) {
   const [hover, setHover] = useState<number | null>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   // Drawn 1:1 in CSS pixels – a stretched viewBox would distort the text.
@@ -112,7 +116,10 @@ export function Chart({ rows, series, height = 200, stacked = false, kind = "bar
           </g>
         ))}
         {rows.map((r, i) =>
-          i % labelEvery === 0 ? (
+          r.noData ? <rect key={"n" + i} x={x(i)} y={PAD.t} width={Math.max(1, slot)} height={innerH} className="chart-nodata" /> : null,
+        )}
+        {rows.map((r, i) =>
+          (labelAt ? labelAt(r.t, i) : i % labelEvery === 0) ? (
             <text key={"l" + i} x={x(i) + slot / 2} y={H - 6} textAnchor="middle" className="chart-axis">
               {fmtTime(r.t)}
             </text>
@@ -147,7 +154,10 @@ export function Chart({ rows, series, height = 200, stacked = false, kind = "bar
               stroke={s.color}
               strokeWidth={2}
               vectorEffect="non-scaling-stroke"
-              points={rows.map((r, i) => `${x(i) + slot / 2},${y(r[s.key] || 0)}`).join(" ")}
+              points={rows
+                .map((r, i) => (r.noData ? null : `${x(i) + slot / 2},${y(r[s.key] || 0)}`))
+                .filter(Boolean)
+                .join(" ")}
             />
           ))}
         {hover !== null && (
@@ -157,7 +167,7 @@ export function Chart({ rows, series, height = 200, stacked = false, kind = "bar
       {h && hover !== null && (
         <div className="chart-tip" style={{ left: `${Math.min(80, Math.max(2, ((x(hover) + slot / 2) / W) * 100))}%` }}>
           <div className="small muted">{fmtTime(h.t)}</div>
-          {series.map((s) => (
+          {h.noData ? <div className="small muted">{tr("charts.noDataBeforeTheDaily")}</div> : series.map((s) => (
             <div key={s.key} className="chart-tip-row">
               <span className="chart-swatch" style={{ background: s.color }} />
               {s.label}
@@ -200,14 +210,14 @@ export function TopList({ title, entries, mono }: { title: string; entries: { ke
     <div className="card">
       <h2>{title}</h2>
       {entries.length === 0 ? (
-        <div className="small muted">keine Daten</div>
+        <div className="small muted">{tr("charts.noData")}</div>
       ) : (
         <div className="toplist">
           {entries.map((e) => (
             <div key={e.key} className="toplist-row" title={e.key}>
               <div className="toplist-bar" style={{ width: `${(e.count / max) * 100}%` }} />
               <span className={`toplist-key ${mono ? "mono" : ""}`}>{e.key || "–"}</span>
-              <span className="toplist-count">{e.count.toLocaleString("de-DE")}</span>
+              <span className="toplist-count">{e.count.toLocaleString(currentLanguage())}</span>
             </div>
           ))}
         </div>

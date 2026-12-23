@@ -1,20 +1,35 @@
 // Thin client for the caddyEvolved API (docs/API.md).
 // Every mutation carries X-CaddyEvolved: 1 — the server's CSRF gate.
+import { currentLanguage, hasKey, tr, lazy } from "./i18n";
 
 export class ApiError extends Error {
   status: number;
   code: string;
   details: string[];
-  constructor(status: number, message: string, code = "", details: string[] = []) {
+  params?: Record<string, string | number>;
+  constructor(status: number, message: string, code = "", details: string[] = [], params?: Record<string, string | number>) {
     super(message);
     this.status = status;
     this.code = code;
     this.details = details;
+    this.params = params;
   }
 }
 
 /** Window event fired after a build activation or rollback. */
 export const BINARY_CHANGED = "cf:binary-changed";
+
+/** The caddyEvolved instance the pages show; "" is this one (J4). */
+let instance = "";
+export const setInstance = (id: string) => {
+  instance = id;
+};
+
+/** apiPath sends a call to the chosen instance. Login and language stay here. */
+export function apiPath(p: string): string {
+  if (!instance || /^\/api\/(login|logout|session|instances|push|ui\/prefs)\b/.test(p)) return p;
+  return `/api/instances/${encodeURIComponent(instance)}${p}`;
+}
 
 type Listener = () => void;
 const unauthListeners = new Set<Listener>();
@@ -26,20 +41,20 @@ export function onUnauthenticated(fn: Listener): () => void {
 }
 
 async function request<T>(method: string, path: string, body?: unknown, raw?: { data: BodyInit; headers?: Record<string, string> }): Promise<T> {
-  const headers: Record<string, string> = { Accept: "application/json", ...(raw?.headers ?? {}) };
+  const headers: Record<string, string> = { Accept: "application/json", "X-CaddyEvolved-Lang": currentLanguage(), ...(raw?.headers ?? {}) };
   if (method !== "GET") headers["X-CaddyEvolved"] = "1";
   if (body !== undefined && !raw) headers["Content-Type"] = "application/json";
   if (raw) headers["Content-Type"] = "application/octet-stream";
   let resp: Response;
   try {
-    resp = await fetch(path, {
+    resp = await fetch(apiPath(path), {
       method,
       headers,
       credentials: "same-origin",
       body: raw ? raw.data : body === undefined ? undefined : JSON.stringify(body),
     });
   } catch (e) {
-    throw new ApiError(0, "Server nicht erreichbar: " + (e as Error).message, "network");
+    throw new ApiError(0, tr("api.serverNotReachable") + (e as Error).message, "network");
   }
   const text = await resp.text();
   let data: any = null;
@@ -54,7 +69,7 @@ async function request<T>(method: string, path: string, body?: unknown, raw?: { 
     unauthListeners.forEach((fn) => fn());
   }
   if (!resp.ok) {
-    throw new ApiError(resp.status, data?.error || resp.statusText, data?.code || "", data?.details || []);
+    throw new ApiError(resp.status, data?.error || resp.statusText, data?.code || "", data?.details || [], data?.params);
   }
   // A swapped caddy binary changes which plugin pages exist.
   if (method === "POST" && /^\/api\/builds\/(rollback|[^/]+\/activate)$/.test(path)) {
@@ -77,6 +92,8 @@ export const api = {
 };
 
 export function errMsg(e: unknown): string {
+  // Translatable errors carry their catalog key in code (below "errors.").
+  if (e instanceof ApiError && e.code && hasKey("errors." + e.code)) return tr("errors." + e.code, e.params);
   if (e instanceof ApiError) return e.message;
   if (e instanceof Error) return e.message;
   return String(e);
@@ -90,7 +107,13 @@ export interface VersionInfo {
   commit?: string;
   api: number;
   setup: boolean;
+  /** Two-factor login is on: the login asks for a code. */
+  totp?: boolean;
+  /** A passkey exists for the address the browser is on. */
+  passkeys?: boolean;
   serverTime: string;
+  languages?: string[];
+  defaultLanguage?: string;
 }
 
 export interface EnvVar {
@@ -204,6 +227,16 @@ export interface StatusResponse {
 
 export type BuildStatus = "queued" | "preparing" | "building" | "verifying" | "succeeded" | "failed" | "cancelled";
 
+export interface Vuln {
+  id: string;
+  cves?: string[];
+  summary: string;
+  module: string;
+  version: string;
+  fixed?: string;
+  inBinary: boolean;
+}
+
 export interface Build {
   id: string;
   status: BuildStatus;
@@ -219,6 +252,14 @@ export interface Build {
   size?: number;
   sha256?: string;
   detectedModules?: string[] | null;
+  validateOk?: boolean;
+  validateOutput?: string;
+  wafTest?: "ok" | "failed";
+  wafTestError?: string;
+  wafTestOutput?: string;
+  vulnCheck?: "ok" | "found" | "failed";
+  vulnError?: string;
+  vulns?: Vuln[];
   active: boolean;
   activatedAt?: string;
 }
@@ -244,8 +285,29 @@ export interface Versions {
   recent: string[] | null;
 }
 
-export type SiteMode = "proxy" | "redirect" | "static" | "webdav" | "raw";
+export type SiteMode = "proxy" | "redirect" | "static" | "webdav" | "status" | "raw";
 export type SiteTLS = "auto" | "internal" | "dns" | "off";
+
+export interface Schedule {
+  windows: { days: number[]; from: string; to: string }[];
+  zone?: string;
+  block?: boolean;
+  noBypass?: boolean;
+}
+
+export interface StatusPage {
+  title?: string;
+  entries: { site: string; name: string }[];
+}
+
+export interface LoginPortal {
+  provider: string;
+  url: string;
+  uri?: string;
+  headers?: string[];
+  skipPaths?: string[];
+  insecure?: boolean;
+}
 
 export interface Site {
   id: string;
@@ -256,9 +318,35 @@ export interface Site {
   upstreamInsecure: boolean;
   lbPolicy: string;
   healthUri: string;
+  healthInterval?: string;
+  healthTimeout?: string;
+  failDuration?: string;
+  maxFails?: number;
   tls: SiteTLS;
   dnsProvider: string;
   compress: boolean;
+  securityHeaders?: "" | "standard" | "strict";
+  maxBodyMb?: number;
+  /** Path prefixes below which the built-in file guard is lifted (sync/WebDAV). */
+  guardOpenPaths?: string[];
+  /** undefined = global setting; enabled false = off for this site. */
+  edgeOnly?: EdgeOnly | null;
+  /** Client certificate required in the TLS handshake (Authenticated Origin Pulls). */
+  clientAuth?: { mode: "cloudflare-global" | "custom"; ca?: string } | null;
+  /** App behind the site (preset app-<id>). */
+  app?: string;
+  /** The app asks for a login itself (security score). */
+  ownLogin?: boolean;
+  login?: LoginPortal | null;
+  schedule?: Schedule | null;
+  status?: StatusPage | null;
+  staging?: { of: string; public?: boolean; final: Site; base?: string } | null;
+  adminPaths?: { paths: string[]; allowLan?: boolean } | null;
+  maintenance?: Maintenance | null;
+  /** Leave the site out of the global error pages. */
+  noErrorPages?: boolean;
+  /** Only requests with a valid Cloudflare Access token. */
+  cfAccess?: { team: string; aud: string } | null;
   redirectTo: string;
   root: string;
   extra: string;
@@ -278,6 +366,15 @@ export interface Site {
   cloudflare?: { proxied: boolean };
   enabled: boolean;
   updatedAt?: string;
+}
+
+/** Page shown instead of the site; auto = while the backend is down. */
+export interface Maintenance {
+  enabled: boolean;
+  text?: string;
+  until?: string;
+  noBypass?: boolean;
+  auto?: boolean;
 }
 
 export interface SiteWaf {
@@ -305,6 +402,12 @@ export interface SiteWaf {
   exclude?: number[];
   skipPaths?: string[];
   pathExcludes?: { path: string; ids: number[] }[];
+  /** Path prefixes whose request body is not inspected (large uploads). */
+  noBodyPaths?: string[];
+  /** Rules kept away from single fields (ARGS:x, REQUEST_HEADERS:y). */
+  targetExcludes?: { ids: number[]; targets: string[] }[];
+  /** App profile the settings came from (label). */
+  profile?: string;
   custom?: string;
 }
 export interface SiteDefender {
@@ -340,28 +443,37 @@ export const DEFENDER_RANGES = [
 ];
 
 /** CRS v4 request rule groups (sites/security.go WAFGroups). */
-export const WAF_GROUPS: { key: string; label: string; block: number }[] = [
-  { key: "scanner", label: "Scanner-Erkennung (Nikto, sqlmap, …)", block: 913 },
-  { key: "protocol", label: "Protokoll-Prüfung (Header, Kodierung)", block: 920 },
-  { key: "protocol-attack", label: "Protokoll-Angriffe (Request Smuggling, Header-Injection)", block: 921 },
-  { key: "multipart", label: "Multipart-Angriffe (Uploads)", block: 922 },
-  { key: "lfi", label: "Local File Inclusion (../, Systemdateien)", block: 930 },
-  { key: "rfi", label: "Remote File Inclusion", block: 931 },
-  { key: "rce", label: "Befehlsausführung (Shell, RCE)", block: 932 },
-  { key: "php", label: "PHP-Angriffe", block: 933 },
-  { key: "generic", label: "Generische Angriffe (Node.js, SSRF, Prototype Pollution)", block: 934 },
-  { key: "xss", label: "Cross-Site-Scripting (XSS)", block: 941 },
-  { key: "sqli", label: "SQL-Injection", block: 942 },
-  { key: "session", label: "Session-Fixation", block: 943 },
-  { key: "java", label: "Java-Angriffe (Log4Shell, Deserialisierung)", block: 944 },
-];
+export const WAF_GROUPS: { key: string; label: string; block: number }[] = lazy(() => ([
+  { key: "scanner", label: tr("api.scannerDetectionNiktoSqlmap"), block: 913 },
+  { key: "protocol", label: tr("api.protocolEnforcementHeadersEncoding"), block: 920 },
+  { key: "protocol-attack", label: tr("api.protocolAttacksRequestSmugglingHeader"), block: 921 },
+  { key: "multipart", label: tr("api.multipartAttacksUploads"), block: 922 },
+  { key: "lfi", label: tr("api.localFileInclusionSystemFiles"), block: 930 },
+  { key: "rfi", label: tr("api.remoteFileInclusion"), block: 931 },
+  { key: "rce", label: tr("api.commandExecutionShellRce"), block: 932 },
+  { key: "php", label: tr("api.phpAttacks"), block: 933 },
+  { key: "generic", label: tr("api.genericAttacksNodeJsSsrf"), block: 934 },
+  { key: "xss", label: tr("api.crossSiteScriptingXss"), block: 941 },
+  { key: "sqli", label: tr("api.sqlInjection"), block: 942 },
+  { key: "session", label: tr("api.sessionFixation"), block: 943 },
+  { key: "java", label: tr("api.javaAttacksLog4shellDeserialization"), block: 944 },
+]));
 
 // ---- firewall -------------------------------------------------------------------
 
 export interface Firewall {
   enabled: boolean;
+  countrySource?: "" | "cdn-header" | "cdn-header-with-maxmind-fallback";
+  countryHeaderProvider?: string;
+  countryHeader?: string;
+  countryHeaderNets?: string[];
   allow?: string[];
   block?: string[];
+  neverBan?: string[];
+  blockScannerAgents?: boolean;
+  blockAiCrawlerAgents?: boolean;
+  extraScannerAgents?: string[];
+  extraAiCrawlerAgents?: string[];
   lists?: string[];
   customLists?: CustomList[];
   blockCountries?: string[];
@@ -396,6 +508,12 @@ export interface CustomList {
   id: string;
   name: string;
   url: string;
+  level?: "" | "sicher" | "mittel" | "streng";
+  /** CSV column (1 = first). */
+  column?: number;
+  intervalHours?: number;
+  maxAgeHours?: number;
+  target?: "" | "firewall" | "crowdsec";
 }
 export interface FirewallList {
   id: string;
@@ -407,6 +525,9 @@ export interface FirewallList {
   custom?: boolean;
   entries: number;
   updated?: string;
+  /** Last failed download; the stored list stays in use. */
+  error?: string;
+  dropped?: number;
 }
 export interface GeoInfo {
   path: string;
@@ -421,6 +542,9 @@ export interface FirewallResponse {
   yourIp?: string;
   bans?: Ban[];
   ipGeo?: Record<string, { country?: string; asn?: number; asnOrg?: string }>;
+  neverBan?: { net: string; why: string; spec?: string }[];
+  agentLists?: { scanner: string[]; aiCrawler: string[] };
+  prevented?: { ts: string; ip: string; why: string; source: string; reason?: string }[];
 }
 export interface BlockedRequest {
   ts: string;
@@ -431,6 +555,9 @@ export interface BlockedRequest {
   ip: string;
   agent?: string;
   block: string;
+  /** Set when a trusted CDN header named the country (D17). */
+  country?: string;
+  countrySource?: string;
 }
 export interface WafEvent {
   ts: string;
@@ -439,15 +566,22 @@ export interface WafEvent {
   uri: string;
   ip: string;
   blocked: boolean;
-  rules: { id: number; msg: string; severity?: string; data?: string }[];
+  rules: { id: number; msg: string; severity?: string; data?: string; field?: string; value?: string }[];
 }
 export interface FirewallLogResponse {
   blocked: BlockedRequest[];
   waf: WafEvent[];
-  reasons?: { key: string; count: number }[];
-  ips?: { key: string; count: number }[];
+  reasons?: { key: string; count: number }[] | null;
+  ips?: { key: string; count: number }[] | null;
+  countries?: { key: string; count: number }[] | null;
+  nets?: { key: string; count: number }[] | null;
   ipGeo?: Record<string, { country?: string; asn?: number; asnOrg?: string }>;
+  range?: FirewallLogRange;
+  matched?: number;
+  partial?: boolean;
 }
+
+export type FirewallLogRange = "24h" | "7d" | "30d" | "90d" | "180d" | "360d";
 
 export const defaultWaf = (): SiteWaf => ({ enabled: true, mode: "block" });
 export const defaultDefender = (): SiteDefender => ({ enabled: true, responder: "block", ranges: ["openai", "deepseek", "githubcopilot"] });
@@ -461,7 +595,9 @@ export interface AccessList {
   allowCountries: string[] | null;
   denyCountries: string[] | null;
   geoDb: string;
-  users: { username: string; hasPassword: boolean }[] | null;
+  users: { username: string; hasPassword: boolean; enrolled: boolean }[] | null;
+  /** The users log in on a page with password and authenticator code. */
+  twoFactor?: boolean;
   usedBy: string[] | null;
   needsGeo: boolean;
   updatedAt?: string;
@@ -515,8 +651,8 @@ export interface NavItem {
 
 export function fmtExpiry(c: { daysLeft: number; hoursLeft: number }): string {
   if (c.hoursLeft < 0) return "abgelaufen";
-  if (c.daysLeft < 2) return `noch ${c.hoursLeft} h`;
-  return `noch ${c.daysLeft} Tage`;
+  if (c.daysLeft < 2) return tr("api.hLeft", { hoursLeft: c.hoursLeft });
+  return tr("api.daysLeft", { daysLeft: c.daysLeft });
 }
 
 /** Badge colour for a certificate's remaining lifetime. Internal certs live 12 h by design. */
@@ -533,6 +669,10 @@ export interface SitesResponse {
   importOk: boolean;
   sitesDir: string;
   dnsProviders: { id: string; name: string; ready: boolean }[] | null;
+  /** Security score by site id; sites that cannot be rated are missing. */
+  scores?: Record<string, { grade: string; points: number }>;
+  /** Sites their schedule keeps shut, with the next opening. */
+  closed?: Record<string, string>;
 }
 
 export interface Session {
@@ -567,7 +707,7 @@ export function emptySite(): Site {
 
 /** Download a binary response (with the session cookie) as a file. */
 export async function downloadFile(path: string, filename: string): Promise<void> {
-  const resp = await fetch(path, { credentials: "same-origin" });
+  const resp = await fetch(apiPath(path), { credentials: "same-origin" });
   if (!resp.ok) {
     let msg = resp.statusText;
     try {
@@ -606,7 +746,7 @@ export function fmtTime(s?: string): string {
   if (!s) return "–";
   const d = new Date(s);
   if (isNaN(d.getTime()) || d.getFullYear() < 2000) return "–";
-  return d.toLocaleString("de-DE", { dateStyle: "short", timeStyle: "medium" });
+  return d.toLocaleString(currentLanguage(), { dateStyle: "short", timeStyle: "medium" });
 }
 
 export function fmtDuration(sec?: number): string {
@@ -618,7 +758,7 @@ export function fmtDuration(sec?: number): string {
 
 // ---------- Analytics / Audit ----------
 
-export type AnalyticsRange = "15m" | "1h" | "6h" | "24h" | "7d" | "30d";
+export type AnalyticsRange = "15m" | "1h" | "6h" | "24h" | "7d" | "30d" | "90d" | "180d" | "360d";
 
 export interface AnalyticsPoint {
   t: string;
@@ -635,6 +775,9 @@ export interface AnalyticsPoint {
   lat?: number[] | null;
   avgMs: number;
   p95Ms: number;
+  streams?: number;
+  /** Day before the day statistics began (90d and longer). */
+  noData?: boolean;
 }
 
 export interface TopEntry {
@@ -645,7 +788,7 @@ export interface TopEntry {
 export interface AnalyticsReport {
   from: string;
   to: string;
-  step: "1m" | "1h";
+  step: "1m" | "1h" | "24h";
   series: AnalyticsPoint[] | null;
   totals: AnalyticsPoint;
   hosts: TopEntry[] | null;
@@ -657,6 +800,7 @@ export interface AnalyticsResponse {
   range: AnalyticsRange;
   accessLog: string;
   report: AnalyticsReport;
+  timezone?: string;
 }
 
 export interface RecentRequest {
@@ -669,6 +813,8 @@ export interface RecentRequest {
   durationMs: number;
   ip: string;
   agent?: string;
+  country?: string;
+  countrySource?: string;
 }
 
 export interface AuditEntry extends CfEvent {
@@ -677,7 +823,7 @@ export interface AuditEntry extends CfEvent {
 
 export function fmtNum(n?: number): string {
   if (n === undefined || n === null) return "–";
-  return n.toLocaleString("de-DE");
+  return n.toLocaleString(currentLanguage());
 }
 
 export function fmtMs(ms?: number): string {
@@ -696,6 +842,11 @@ export interface ApiTokenInfo {
   prefix: string;
   created: string;
   lastUsed?: string;
+  lastIp?: string;
+  /** Areas of the API it is limited to; missing = all. */
+  areas?: string[];
+  /** Addresses it may be used from (IP notation); missing = any. */
+  ips?: string[];
   expires?: string;
 }
 
@@ -794,13 +945,38 @@ export interface BackupsResponse {
 
 // ---------- Global options (sites/global.go) ----------
 
+export interface EdgeOnly {
+  enabled: boolean;
+  providers?: string[] | null;
+  networks?: string[] | null;
+  noLan?: boolean;
+}
 export interface GlobalOptions {
+  edgeOnly?: EdgeOnly;
   realIp: { providers?: string[] | null; cloudflare?: boolean; proxies?: string[] | null };
   dynDns: { enabled: boolean; provider?: string; domains?: { zone: string; names: string[] }[] | null; interval?: string; ipv6: boolean };
   crowdsec: { enabled: boolean; apiUrl?: string; appsecUrl?: string };
   tailscale: { enabled: boolean; ephemeral: boolean };
   cache: { enabled: boolean; ttl?: string };
   firewall?: Firewall;
+  hardening?: Hardening;
+  wildcards?: Wildcard[] | null;
+  /** Pages for errors caddy raises itself. */
+  errorPages?: boolean;
+}
+/** One certificate for every name directly below domain. */
+export interface Wildcard {
+  domain: string;
+  provider: string;
+}
+export interface Hardening {
+  enabled: boolean;
+  maxHeaderKb?: number;
+  readHeader?: string;
+  idle?: string;
+  readBody?: string;
+  strictSniHost?: boolean;
+  noHttp3?: boolean;
 }
 
 export interface Caps {
@@ -812,6 +988,8 @@ export interface Caps {
   cache: boolean;
   brotli: boolean;
   webdav: boolean;
+  /** Subdomains share a wildcard certificate (caddy ≥ 2.10). */
+  wildcard?: boolean;
   dns: Record<string, boolean> | null;
 }
 
@@ -819,6 +997,8 @@ export interface GlobalResponse {
   global: GlobalOptions;
   caps: Caps;
   dnsProviders: { id: string; name: string; ready: boolean }[];
+  /** Domains the sites use subdomains of, still without a wildcard. */
+  wildcardSuggestions?: string[];
   file: string;
   proxyProviders?: ProxyProviderState[];
 }
@@ -828,11 +1008,12 @@ export interface ProxyProviderState {
   ranges: number;
   builtin: boolean;
   updated?: string;
+  error?: string;
 }
 
 // ---------- KI ----------
 
-export interface AIPreset {
+export interface AITemplate {
   id: string;
   label: string;
   kind: "anthropic" | "openai";
@@ -865,7 +1046,7 @@ export interface AISettings {
   model: string;
   keyHint: string;
   configured: boolean;
-  presets?: AIPreset[];
+  templates?: AITemplate[];
   defaultModel?: string;
 }
 export interface AIDisplayItem {
@@ -896,6 +1077,8 @@ export interface AIChat {
   display: AIDisplayItem[] | null;
   proposals: AIProposal[] | null;
   pending: number;
+  /** Tokens the conversation used so far. */
+  tokens?: { in: number; out: number };
   error?: string;
 }
 export interface AIChatSummary {

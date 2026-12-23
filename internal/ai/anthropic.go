@@ -139,7 +139,10 @@ func (a *anthropicAPI) Turn(ctx context.Context, system string, tools []ToolDef,
 	if err != nil {
 		return Message{}, providerError(err)
 	}
-	out := Message{Role: RoleAssistant}
+	out := Message{Role: RoleAssistant, Usage: &Usage{
+		In:  int(resp.Usage.InputTokens + resp.Usage.CacheReadInputTokens + resp.Usage.CacheCreationInputTokens),
+		Out: int(resp.Usage.OutputTokens),
+	}}
 	if raw, err := json.Marshal(resp.ToParam()); err == nil {
 		out.Raw = raw
 	}

@@ -53,6 +53,8 @@ type Log struct {
 	ring []Event
 	next int
 	subs map[chan Event]struct{}
+	// OnRecord sees every new event; set it before the first Record.
+	OnRecord func(Event)
 }
 
 const ringSize = 512
@@ -99,23 +101,23 @@ func (l *Log) Record(e Event) Event {
 		l.ring[l.next%ringSize] = e
 		l.next++
 	}
-	subs := make([]chan Event, 0, len(l.subs))
-	for c := range l.subs {
-		subs = append(subs, c)
-	}
 	err := l.appendLocked(e)
-	l.mu.Unlock()
 
 	if err != nil {
 		// Persistence failing must not break the running service; the caller
 		// sees it as a degraded write in the response instead.
 		e.Error = strings.TrimSpace(e.Error + " (event nicht persistiert: " + err.Error() + ")")
 	}
-	for _, c := range subs {
+	// Sent under the lock: a cancelled subscriber closes its channel.
+	for c := range l.subs {
 		select {
 		case c <- e:
 		default: // a slow consumer drops events rather than blocking caddy
 		}
+	}
+	l.mu.Unlock()
+	if l.OnRecord != nil {
+		l.OnRecord(e)
 	}
 	return e
 }
@@ -201,7 +203,7 @@ func (l *Log) Subscribe(depth int) (<-chan Event, func()) {
 	l.mu.Unlock()
 
 	sort.Slice(events, func(i, j int) bool { return events[i].TS.Before(events[j].TS) })
-	for _, e := range events[len(events)-depth:] {
+	for _, e := range events[max(len(events)-depth, 0):] {
 		select {
 		case ch <- e:
 		default:
@@ -209,8 +211,8 @@ func (l *Log) Subscribe(depth int) (<-chan Event, func()) {
 	}
 	return ch, func() {
 		l.mu.Lock()
+		defer l.mu.Unlock()
 		delete(l.subs, ch)
-		l.mu.Unlock()
 		close(ch)
 	}
 }

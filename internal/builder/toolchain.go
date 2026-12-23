@@ -107,9 +107,14 @@ func goVersionField(s string) string {
 // in the same index, so a tampered mirror cannot hand us a compiler.
 func (m *Manager) ensureGo(ctx context.Context, log func(string)) error {
 	if _, err := os.Stat(m.goBin()); err == nil {
-		return nil
+		out, _ := m.output(ctx, m.goBin(), "version")
+		if !m.goHasVuln(goVersionField(out)) {
+			return nil
+		}
+		log("Das installierte Go hat eine bekannte Schwachstelle – lade die aktuelle Version")
+	} else {
+		log("Go-Toolchain fehlt – lade die aktuelle stabile Version von go.dev")
 	}
-	log("Go-Toolchain fehlt – lade die aktuelle stabile Version von go.dev")
 	file, version, err := latestGo(ctx, runtime.GOOS, runtime.GOARCH)
 	if err != nil {
 		return err

@@ -68,10 +68,20 @@ type Build struct {
 	DetectedModules []string  `json:"detectedModules,omitempty"`
 	// ValidateOK says whether the new binary accepts the live Caddyfile; an
 	// activation is refused otherwise, because caddy would not start.
-	ValidateOK     bool      `json:"validateOk"`
-	ValidateOutput string    `json:"validateOutput,omitempty"`
-	Active         bool      `json:"active"`
-	ActivatedAt    time.Time `json:"activatedAt,omitzero"`
+	ValidateOK     bool   `json:"validateOk"`
+	ValidateOutput string `json:"validateOutput,omitempty"`
+	// WAFTest is "ok" or "failed" after requests with allowed methods went
+	// through every site's WAF on the new binary; empty when no site has a
+	// WAF. A failed self-test blocks activation.
+	WAFTest       string `json:"wafTest,omitempty"`
+	WAFTestError  string `json:"wafTestError,omitempty"`
+	WAFTestOutput string `json:"wafTestOutput,omitempty"`
+	// VulnCheck is the result of govulncheck: ok, found or failed.
+	VulnCheck   string    `json:"vulnCheck,omitempty"`
+	VulnError   string    `json:"vulnError,omitempty"`
+	Vulns       []Vuln    `json:"vulns,omitempty"`
+	Active      bool      `json:"active"`
+	ActivatedAt time.Time `json:"activatedAt,omitzero"`
 }
 
 // Spec is a build request after plugin resolution.
@@ -103,6 +113,8 @@ type Config struct {
 	EnvFile   string
 	// Keep is how many finished builds stay on disk besides the active one.
 	Keep int
+	// WAFTest renders the WAF self-test; nil skips it.
+	WAFTest WAFSelfTest
 }
 
 // ErrBusy means a build is already running.
@@ -115,6 +127,7 @@ type Manager struct {
 	caddyfile string
 	envFile   string
 	keep      int
+	wafTest   WAFSelfTest
 
 	mu      sync.Mutex
 	builds  map[string]*Build
@@ -140,7 +153,7 @@ func New(c Config) (*Manager, error) {
 		c.Keep = 5
 	}
 	m := &Manager{
-		dir: c.Dir, caddyBin: c.CaddyBin, caddyfile: c.Caddyfile, envFile: c.EnvFile, keep: c.Keep,
+		dir: c.Dir, caddyBin: c.CaddyBin, caddyfile: c.Caddyfile, envFile: c.EnvFile, keep: c.Keep, wafTest: c.WAFTest,
 		builds: map[string]*Build{},
 	}
 	for _, d := range []string{m.buildsDir(), m.tmpDir()} {
@@ -344,15 +357,22 @@ func (m *Manager) run(ctx context.Context, id string) {
 		for _, mod := range b.Modules {
 			args = append(args, "--with", mod)
 		}
-		log("$ xcaddy " + strings.Join(args, " "))
-		cmd := exec.CommandContext(ctx, m.xcaddyBin(), args...)
-		cmd.Env = m.buildEnv()
-		cmd.Dir = m.buildDir(id)
-		if err := m.stream(cmd, log); err != nil {
+		err := buildWithSchemaRetry(ctx, args, log, func(argv []string, output func(string)) error {
+			log("$ xcaddy " + strings.Join(argv, " "))
+			cmd := exec.CommandContext(ctx, m.xcaddyBin(), argv...)
+			cmd.Env = m.buildEnv()
+			cmd.Dir = m.buildDir(id)
+			return m.stream(cmd, output)
+		})
+		if err != nil {
 			return fmt.Errorf("xcaddy build: %w", err)
 		}
 		setStage(StatusVerifying, "Binary prüfen")
-		return m.verify(ctx, id, log)
+		if err := m.verify(ctx, id, log); err != nil {
+			return err
+		}
+		m.recordVulns(ctx, id, out, log)
+		return nil
 	}()
 
 	m.update(id, func(b *Build) {
@@ -460,13 +480,49 @@ func (m *Manager) verify(ctx context.Context, id string, log func(string)) error
 			log("Aktuelles Caddyfile mit der neuen Binary validiert: ok")
 		}
 	}
+	wafTest, wafErr, wafOut := "", "", ""
+	if validateOK {
+		out, ran, err := m.runWAFSelfTest(ctx, bin, log)
+		switch {
+		case err != nil:
+			wafTest, wafErr, wafOut = "failed", err.Error(), out
+			log("WARNUNG: " + err.Error() + " – Aktivierung gesperrt")
+		case ran:
+			wafTest = "ok"
+		}
+	}
 	m.update(id, func(b *Build) {
+		b.WAFTest, b.WAFTestError, b.WAFTestOutput = wafTest, wafErr, wafOut
 		b.Size, b.SHA256 = st.Size(), sum
 		b.BinaryVersion = strings.TrimSpace(strings.SplitN(string(version), "\n", 2)[0])
 		b.DetectedModules = ids
 		b.ValidateOK, b.ValidateOutput = validateOK, validateOut
 	})
 	return nil
+}
+
+// CrowdSec can pull in jsonschema 0.7, which removed an API used by Coraza
+// 3.8.2. Only retry this specific failure with Coraza's own dependency.
+func buildWithSchemaRetry(ctx context.Context, args []string, log func(string), run func([]string, func(string)) error) error {
+	conflict := false
+	err := run(args, func(line string) {
+		if strings.Contains(line, "coraza/v3@v3.8.2/internal/operators/validate_schema.go:") &&
+			strings.Contains(line, "schema.GetUnresolvedReferenceURIs undefined") {
+			conflict = true
+		}
+		log(line)
+	})
+	if err == nil || !conflict || ctx.Err() != nil {
+		return err
+	}
+	const schema = "github.com/kaptinlin/jsonschema"
+	for _, arg := range args {
+		if strings.HasPrefix(arg, schema) {
+			return err
+		}
+	}
+	log("Retrying Coraza 3.8.2 with jsonschema v0.4.6")
+	return run(append(args, "--replace", schema+"="+schema+"@v0.4.6"), log)
 }
 
 // stream runs cmd and forwards every output line. Stdout and stderr share one

@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "id": "full-hardening",
+  "name": "Full hardening (advanced)",
+  "description": "Everything at once: baseline hardening, strict security headers and refusal of AI and SEO crawlers. A reference for experienced users.",
+  "level": "strict",
+  "risks": "Strict headers can break apps embedded in other sites; AI crawlers lose access; HSTS preload is hard to undo. Read the preview.",
+  "includes": [
+    "baseline-hardening",
+    "strict-security-headers",
+    "block-ai-crawler-user-agents"
+  ]
+}

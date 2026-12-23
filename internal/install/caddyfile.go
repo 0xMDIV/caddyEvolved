@@ -19,7 +19,9 @@ func (p *Plan) renderCaddyfile() (string, error) {
 
 	b.WriteString("# Caddyfile – verwaltet von caddyEvolved\n")
 	b.WriteString("# Prüfen: caddy validate --config <Pfad> --adapter caddyfile\n")
-	b.WriteString("# Reload: systemctl reload caddy\n\n")
+	// No blank line before the global block: caddy fmt removes it and caddy
+	// then warns on every start that the Caddyfile is not formatted.
+	b.WriteString("# Reload: systemctl reload caddy\n")
 
 	b.WriteString("{\n")
 	fmt.Fprintf(&b, "\tadmin localhost:%d\n", a.AdminPort)
@@ -61,12 +63,7 @@ func (p *Plan) renderCaddyfile() (string, error) {
 		return b.String(), nil
 	}
 
-	b.WriteString("\n# Noch keine Site angelegt – in der WebUI unter \"Sites\" hinzufügen.\n")
-	b.WriteString(`:2015 {
-	# Platzhalter-Dienst, damit caddy mit leerer Konfiguration startet
-	respond "caddyEvolved: noch keine Site konfiguriert"
-}
-`)
+	b.WriteString(sites.Placeholder)
 	return b.String(), nil
 }
 

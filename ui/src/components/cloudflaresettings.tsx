@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api, CloudflareSettings, errMsg } from "../api";
 import { ToggleRow } from "./siteform";
 import { Badge, ErrorBox, Spinner, useToast } from "./ui";
+import { currentLanguage, tr } from "../i18n";
 
 interface Draft {
   apiToken: string;
@@ -47,11 +48,11 @@ export function CloudflareCard() {
     setTest("");
     try {
       const r = await api.post<{ zones: string[]; target: string; type: string; targetError: string }>("/api/cloudflare/test");
-      const zones = r.zones.length ? r.zones.join(", ") : "keine – der Token braucht Zone: Lesen";
-      const target = r.target ? `neue Einträge: ${r.type} → ${r.target}` : `Ziel unbekannt (${r.targetError})`;
-      setTest(`Zonen: ${zones} · ${target}`);
+      const zones = r.zones.length ? r.zones.join(", ") : tr("cloudflaresettings.noneTheTokenNeedsZone");
+      const target = r.target ? tr("cloudflaresettings.newRecords", { type: r.type, target: r.target }) : tr("cloudflaresettings.targetUnknown", { targetError: r.targetError });
+      setTest(tr("cloudflaresettings.zones", { zones, target }));
     } catch (e) {
-      setTest("Fehler: " + errMsg(e));
+      setTest(tr("ui.error") + errMsg(e));
     } finally {
       setBusy("");
     }
@@ -61,57 +62,211 @@ export function CloudflareCard() {
     <div className="card stack" id="cloudflare" style={{ gap: 12, marginTop: 16 }}>
       <div className="row">
         <h2 style={{ margin: 0 }}>Cloudflare-DNS</h2>
-        {s.source === "own" && <Badge kind="ok">eigener Token</Badge>}
-        {s.source === "plugin" && <Badge kind="info">Token des DNS-Plugins</Badge>}
-        {!s.source && <Badge>aus</Badge>}
+        {s.source === "own" && <Badge kind="ok">{tr("cloudflaresettings.ownToken")}</Badge>}
+        {s.source === "plugin" && <Badge kind="info">{tr("cloudflaresettings.tokenOfTheDnsPlugin")}</Badge>}
+        {!s.source && <Badge>{tr("ui.off")}</Badge>}
       </div>
       <div className="small muted">
-        Sites mit dem Schalter „DNS-Eintrag bei Cloudflare anlegen“ bekommen beim Speichern ihren Eintrag: fehlt er, legt caddyEvolved ihn an; gibt es ihn schon,
-        bleibt das Ziel unverändert und nur Proxy an/aus wird angepasst. Gelöscht wird nie etwas. Token anlegen unter Cloudflare → Mein Profil → API-Token,
-        Vorlage „Zone-DNS bearbeiten“, Zonen: alle oder deine Domains.
+        {tr("cloudflaresettings.sitesWithCreateDnsRecord")}
       </div>
       <div className="form-grid">
         <label className="field">
-          API-Token
+          {tr("cloudflaresettings.apiToken")}
           <input
             type="password"
             autoComplete="off"
             value={d.apiToken}
-            placeholder={s.keyHint ? `gespeichert: ${s.keyHint} – leer lassen zum Behalten` : s.source === "plugin" ? "leer = Token des Cloudflare-DNS-Plugins" : ""}
+            placeholder={s.keyHint ? tr("ui.storedLeaveEmptyToKeep", { keyHint: s.keyHint }) : s.source === "plugin" ? tr("cloudflaresettings.emptyTokenOfTheCloudflare") : ""}
             onChange={(e) => setD({ ...d, apiToken: e.target.value })}
           />
         </label>
         <label className="field">
-          E-Mail (nur für Global API Key)
-          <input value={d.email} placeholder="leer bei API-Token" onChange={(e) => setD({ ...d, email: e.target.value })} />
+          {tr("cloudflaresettings.emailOnlyForAGlobal")}
+          <input value={d.email} placeholder={tr("cloudflaresettings.emptyWithAnApiToken")} onChange={(e) => setD({ ...d, email: e.target.value })} />
         </label>
         <label className="field">
-          Ziel neuer Einträge
-          <input className="mono" value={d.target} placeholder="leer = öffentliche IPv4 dieses Servers" onChange={(e) => setD({ ...d, target: e.target.value })} />
-          <span className="hint">IPv4 → A-Eintrag, IPv6 → AAAA, Hostname (z. B. DynDNS-Name) → CNAME.</span>
+          {tr("cloudflaresettings.targetOfNewRecords")}
+          <input className="mono" value={d.target} placeholder={tr("cloudflaresettings.emptyPublicIpv4OfThis")} onChange={(e) => setD({ ...d, target: e.target.value })} />
+          <span className="hint">{tr("cloudflaresettings.ipv4ARecordIpv6Aaaa")}</span>
         </label>
       </div>
       <ToggleRow
         checked={d.proxied}
         onChange={(v) => setD({ ...d, proxied: v })}
-        label="Neue Sites über Cloudflare leiten (Proxy, orange Wolke)"
-        hint="Vorgabe für neue Sites, pro Site änderbar. Mit Proxy sieht Caddy Cloudflares Adressen – dann in den globalen Einstellungen Cloudflare als CDN anhaken."
+        label={tr("cloudflaresettings.routeNewSitesThroughCloudflare")}
+        hint={tr("cloudflaresettings.defaultForNewSitesCan")}
       />
       <ErrorBox error={err} />
       <div className="row">
-        <button className="btn primary" disabled={!!busy} onClick={() => act("save", () => api.put<CloudflareSettings>("/api/cloudflare", d), "Cloudflare gespeichert")}>
-          {busy === "save" && <Spinner />} Speichern
+        <button className="btn primary" disabled={!!busy} onClick={() => act("save", () => api.put<CloudflareSettings>("/api/cloudflare", d), tr("cloudflaresettings.cloudflareSaved"))}>
+          {busy === "save" && <Spinner />}{" "}{tr("ui.save")}
         </button>
         <button className="btn" disabled={!s.configured || !!busy} onClick={runTest}>
-          {busy === "test" && <Spinner />} Verbindung testen
+          {busy === "test" && <Spinner />}{" "}{tr("ui.testConnection")}
         </button>
         {s.source === "own" && (
-          <button className="btn ghost" disabled={!!busy} onClick={() => act("forget", () => api.del<CloudflareSettings>("/api/cloudflare/token"), "Token entfernt")}>
-            Token entfernen
+          <button className="btn ghost" disabled={!!busy} onClick={() => act("forget", () => api.del<CloudflareSettings>("/api/cloudflare/token"), tr("cloudflaresettings.tokenRemoved"))}>
+            {tr("cloudflaresettings.removeToken")}
           </button>
         )}
         {test && <span className="small">{test}</span>}
       </div>
+      {s.source && <CloudflareStatus />}
+      {s.source && <CloudflareMirror />}
+    </div>
+  );
+}
+
+interface CfSite {
+  site: string;
+  domains: string[];
+  zone?: string;
+  proxied: boolean;
+  aop?: string;
+  zoneAop?: string;
+  edgeOnly: boolean;
+  warnings?: string[];
+}
+
+/** CloudflareStatus sums up how the sites use Cloudflare (read only). */
+function CloudflareStatus() {
+  const [st, setSt] = useState<{ ranges: number; realIp: boolean; tokenError?: string; sites: CfSite[] } | null>(null);
+  const [err, setErr] = useState<unknown>(null);
+  useEffect(() => {
+    api.get<typeof st>("/api/cloudflare/status").then(setSt).catch(setErr);
+  }, []);
+  if (err) return <ErrorBox error={err} />;
+  if (!st) return <Spinner />;
+  return (
+    <div className="stack" style={{ gap: 8, borderTop: "1px solid var(--border)", paddingTop: 10 }}>
+      <h3 style={{ margin: 0 }}>Status</h3>
+      <div className="row small" style={{ flexWrap: "wrap" }}>
+        {st.tokenError ? <Badge kind="err">Token: {st.tokenError}</Badge> : <Badge kind="ok">{tr("cloudflaresettings.tokenWorks")}</Badge>}
+        <Badge kind={st.realIp ? "ok" : "warn"}>{st.realIp ? tr("cloudflaresettings.realVisitorIpOn") : tr("cloudflaresettings.realVisitorIpOff")}</Badge>
+        <Badge>{tr("cloudflaresettings.cloudflareRanges", { ranges: st.ranges })}</Badge>
+      </div>
+      {st.sites.length === 0 ? (
+        <span className="small muted">{tr("cloudflaresettings.noSiteUsesCloudflare")}</span>
+      ) : (
+        <table className="table small">
+          <thead>
+            <tr>
+              <th>Site</th>
+              <th>Zone</th>
+              <th>Proxy</th>
+              <th>{tr("cloudflaresettings.originProtection")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {st.sites.map((x) => (
+              <tr key={x.site}>
+                <td>
+                  {x.site}
+                  {(x.warnings ?? []).map((w) => (
+                    <div key={w} className="err-text">
+                      ⚠ {w}
+                    </div>
+                  ))}
+                </td>
+                <td className="mono">{x.zone || "–"}</td>
+                <td>{x.proxied ? "orange" : tr("cloudflaresettings.gray")}</td>
+                <td>
+                  {x.aop ? `AOP (${x.aop === "custom" ? "eigene CA" : "global"})` : x.edgeOnly ? tr("cloudflaresettings.edgeOnly") : tr("cloudflaresettings.none")}
+                  {x.zoneAop && <span className="muted">{" "}{tr("cloudflaresettings.zoneAop", { zoneAop: x.zoneAop })}</span>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
+}
+
+interface Mirror {
+  enabled: boolean;
+  accountId?: string;
+  listName?: string;
+  max?: number;
+  lastSync?: string;
+  lastCount?: number;
+  lastError?: string;
+}
+
+/** CloudflareMirror copies blocked addresses into a Cloudflare IP list. */
+function CloudflareMirror() {
+  const [m, setM] = useState<Mirror | null>(null);
+  const [pending, setPending] = useState(0);
+  const [err, setErr] = useState<unknown>(null);
+  const [busy, setBusy] = useState("");
+  const toast = useToast();
+  const load = () =>
+    api
+      .get<{ mirror: Mirror; pending: number }>("/api/cloudflare/mirror")
+      .then((r) => (setM(r.mirror), setPending(r.pending)))
+      .catch(setErr);
+  useEffect(() => {
+    load();
+  }, []);
+  if (!m) return <ErrorBox error={err} />;
+  const act = async (what: string, fn: () => Promise<unknown>, ok: string) => {
+    setBusy(what);
+    setErr(null);
+    try {
+      await fn();
+      toast("ok", ok);
+      load();
+    } catch (e) {
+      setErr(e);
+    } finally {
+      setBusy("");
+    }
+  };
+  const rule = "(ip.src in $" + (m.listName ?? "") + ")";
+  return (
+    <div className="stack" style={{ gap: 8, borderTop: "1px solid var(--border)", paddingTop: 10 }}>
+      <h3 style={{ margin: 0 }}>{tr("cloudflaresettings.mirrorBansToCloudflare")}</h3>
+      <ToggleRow
+        checked={m.enabled}
+        onChange={(v) => setM({ ...m, enabled: v })}
+        label={tr("cloudflaresettings.copyBannedAddressesToA")}
+        hint={
+          tr("cloudflaresettings.autoBansFirstThenYour") +
+          pending.toLocaleString(currentLanguage()) +
+          tr("cloudflaresettings.entriesThenCreateAWaf") +
+          rule +
+          tr("cloudflaresettings.blockTheTokenNeedsAccount")
+        }
+      />
+      {m.enabled && (
+        <div className="form-grid">
+          <label className="field">
+            {tr("cloudflaresettings.listName")}
+            <input className="mono" value={m.listName ?? ""} onChange={(e) => setM({ ...m, listName: e.target.value })} />
+          </label>
+          <label className="field">
+            {tr("cloudflaresettings.maximum")}
+            <input type="number" min={1} value={m.max ?? 10000} onChange={(e) => setM({ ...m, max: Number(e.target.value) || 10000 })} />
+          </label>
+          <label className="field">
+            {tr("cloudflaresettings.accountIdOnlyWithSeveral")}
+            <input className="mono" value={m.accountId ?? ""} onChange={(e) => setM({ ...m, accountId: e.target.value })} />
+          </label>
+        </div>
+      )}
+      <div className="row" style={{ flexWrap: "wrap" }}>
+        <button className="btn sm" disabled={!!busy} onClick={() => act("save", () => api.put("/api/cloudflare/mirror", m), tr("ui.saved"))}>
+          {busy === "save" && <Spinner />}{" "}{tr("ui.save")}
+        </button>
+        {m.enabled && (
+          <button className="btn sm" disabled={!!busy} onClick={() => act("sync", () => api.post("/api/cloudflare/mirror/sync"), tr("cloudflaresettings.mirroredToCloudflare"))}>
+            {busy === "sync" && <Spinner />}{" "}{tr("cloudflaresettings.mirrorNow")}
+          </button>
+        )}
+        {m.lastSync && !m.lastError && <Badge kind="ok">{(m.lastCount ?? 0).toLocaleString(currentLanguage())}{" "}{tr("cloudflaresettings.entries", { value: new Date(m.lastSync).toLocaleString(currentLanguage()) })}</Badge>}
+        {m.lastError && <Badge kind="err">{m.lastError}</Badge>}
+      </div>
+      <ErrorBox error={err} />
     </div>
   );
 }

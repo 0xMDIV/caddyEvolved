@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"caddyevolved/internal/blocklists"
+	"caddyevolved/internal/ipspec"
 )
 
 // Firewall are host-wide rules every site applies before anything else:
@@ -18,8 +19,14 @@ import (
 type Firewall struct {
 	Enabled bool `json:"enabled"`
 	// Allow are trusted addresses (whitelist), Block refused ones (blacklist).
+	// Notation: internal/ipspec (addresses, CIDR, 192.168.10.*, aliases
+	// like lan or home in Allow).
 	Allow []string `json:"allow,omitempty"`
 	Block []string `json:"block,omitempty"`
+	// NeverBan are the operator's own never-ban entries, on top of the
+	// automatic ones (server, home, lan, gateway, SSH and WebUI sessions):
+	// no block of any kind applies to them, the WAF still does.
+	NeverBan []string `json:"neverBan,omitempty"`
 	// Lists are the active blocklists: catalog ids (blocklists.Catalog) or
 	// ids of CustomLists.
 	Lists []string `json:"lists,omitempty"`
@@ -29,10 +36,26 @@ type Firewall struct {
 	// private addresses always pass, the plugin would see them as unknown.
 	BlockCountries []string `json:"blockCountries,omitempty"`
 	AllowCountries []string `json:"allowCountries,omitempty"`
+	// CountrySource picks where the country comes from (countrysource.go):
+	// "" MaxMind, "cdn-header", "cdn-header-with-maxmind-fallback".
+	CountrySource string `json:"countrySource,omitempty"`
+	// CountryHeaderProvider is a proxy provider id or "custom" (own edge);
+	// CountryHeader overrides the header name, CountryHeaderNets add
+	// trusted direct sources (needed for "custom").
+	CountryHeaderProvider string   `json:"countryHeaderProvider,omitempty"`
+	CountryHeader         string   `json:"countryHeader,omitempty"`
+	CountryHeaderNets     []string `json:"countryHeaderNets,omitempty"`
 	// BlockASN are network operators, e.g. 14061 for DigitalOcean.
 	BlockASN []int `json:"blockAsn,omitempty"`
 	// Drop closes the connection instead of answering 403.
 	Drop bool `json:"drop"`
+	// BlockScannerAgents / BlockAICrawlerAgents refuse requests whose
+	// User-Agent names an attack tool or an AI/SEO crawler (lists in
+	// useragents.go); Extra* add own names to either list.
+	BlockScannerAgents   bool     `json:"blockScannerAgents,omitempty"`
+	BlockAICrawlerAgents bool     `json:"blockAiCrawlerAgents,omitempty"`
+	ExtraScannerAgents   []string `json:"extraScannerAgents,omitempty"`
+	ExtraAICrawlerAgents []string `json:"extraAiCrawlerAgents,omitempty"`
 	// AutoBan blocks addresses by what they do, see AutoBan.
 	AutoBan AutoBan `json:"autoBan"`
 }
@@ -43,6 +66,12 @@ type CustomList struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
 	URL  string `json:"url"`
+	// Feed settings, see blocklists.List.
+	Level         string `json:"level,omitempty"`
+	Column        int    `json:"column,omitempty"`
+	IntervalHours int    `json:"intervalHours,omitempty"`
+	MaxAgeHours   int    `json:"maxAgeHours,omitempty"`
+	Target        string `json:"target,omitempty"`
 }
 
 var reCustomList = regexp.MustCompile(`^` + blocklists.CustomPrefix + `[a-z0-9-]{1,40}$`)
@@ -54,7 +83,8 @@ func (f Firewall) ListByID(id string) (blocklists.List, bool) {
 	}
 	for _, c := range f.CustomLists {
 		if c.ID == id {
-			return blocklists.List{ID: c.ID, Name: c.Name, URLs: []string{c.URL}, Source: c.URL, Custom: true}, true
+			return blocklists.List{ID: c.ID, Name: c.Name, URLs: []string{c.URL}, Source: c.URL, Custom: true, Level: c.Level,
+				Column: c.Column, IntervalHours: c.IntervalHours, MaxAgeHours: c.MaxAgeHours, Target: c.Target}, true
 		}
 	}
 	return blocklists.List{}, false
@@ -119,8 +149,14 @@ func (a AutoBan) validate() []string {
 
 // Normalize trims, upper-cases and sorts, so the rendered file stays stable.
 func (f *Firewall) Normalize() {
-	f.Allow = cleanList(f.Allow)
-	f.Block = cleanList(f.Block)
+	f.Allow = ipList(f.Allow)
+	f.Block = ipList(f.Block)
+	f.NeverBan = ipList(f.NeverBan)
+	f.CountryHeaderNets = ipList(f.CountryHeaderNets)
+	f.CountryHeader = strings.TrimSpace(f.CountryHeader)
+	if f.CountrySource == CountryMaxMind {
+		f.CountryHeaderProvider, f.CountryHeader, f.CountryHeaderNets = "", "", nil
+	}
 	f.Lists = cleanList(f.Lists)
 	f.BlockCountries = upper(cleanList(f.BlockCountries))
 	f.AllowCountries = upper(cleanList(f.AllowCountries))
@@ -141,6 +177,8 @@ func (f *Firewall) Normalize() {
 		_, ok := f.ListByID(id)
 		return !ok && strings.HasPrefix(id, blocklists.CustomPrefix)
 	})
+	f.ExtraScannerAgents = cleanLines(f.ExtraScannerAgents)
+	f.ExtraAICrawlerAgents = cleanLines(f.ExtraAICrawlerAgents)
 	f.AutoBan.Traps = cleanList(f.AutoBan.Traps)
 	slices.Sort(f.AutoBan.Traps)
 	f.AutoBan.Traps = slices.Compact(f.AutoBan.Traps)
@@ -148,16 +186,9 @@ func (f *Firewall) Normalize() {
 
 func (f Firewall) validate() []string {
 	var problems []string
-	for _, r := range f.Allow {
-		if !validRange(r) {
-			problems = append(problems, fmt.Sprintf("Firewall-Freigabe %q: IP-Adresse oder Bereich wie 192.168.0.0/16", r))
-		}
-	}
-	for _, r := range f.Block {
-		if r == "private_ranges" || !validRange(r) {
-			problems = append(problems, fmt.Sprintf("Firewall-Sperre %q: IP-Adresse oder Bereich wie 203.0.113.0/24", r))
-		}
-	}
+	problems = append(problems, ipProblems("Firewall-Freigabe", f.Allow, allowAliases...)...)
+	problems = append(problems, ipProblems("Firewall-Sperre", f.Block)...)
+	problems = append(problems, ipProblems("Never-Ban", f.NeverBan, ipspec.LAN, ipspec.Private, ipspec.Home, ipspec.Server, ipspec.SSHSessions)...)
 	for _, id := range f.Lists {
 		if _, ok := f.ListByID(id); !ok {
 			problems = append(problems, fmt.Sprintf("Firewall: unbekannte Sperrliste %q", id))
@@ -175,6 +206,16 @@ func (f Firewall) validate() []string {
 			problems = append(problems, "Firewall: eigene Sperrliste braucht einen Namen (bis 80 Zeichen)")
 		case !blocklists.ValidURL(c.URL):
 			problems = append(problems, fmt.Sprintf("Firewall: Sperrliste %q – Adresse muss mit https:// oder http:// beginnen", c.Name))
+		case c.Column < 0 || c.Column > 50:
+			problems = append(problems, fmt.Sprintf("Firewall: Sperrliste %q – Spalte 1 bis 50", c.Name))
+		case c.IntervalHours < 0 || c.IntervalHours > 168:
+			problems = append(problems, fmt.Sprintf("Firewall: Sperrliste %q – Intervall 1 bis 168 Stunden", c.Name))
+		case c.MaxAgeHours != 0 && (c.MaxAgeHours < 1 || c.MaxAgeHours > 24*90 || c.MaxAgeHours < c.IntervalHours):
+			problems = append(problems, fmt.Sprintf("Firewall: Sperrliste %q – Ablauf muss mindestens so lang wie das Intervall sein (höchstens 90 Tage)", c.Name))
+		case c.Target != "" && c.Target != "firewall" && c.Target != "crowdsec":
+			problems = append(problems, fmt.Sprintf("Firewall: Sperrliste %q – Ziel firewall oder crowdsec", c.Name))
+		case c.Level != "" && c.Level != "sicher" && c.Level != "mittel" && c.Level != "streng":
+			problems = append(problems, fmt.Sprintf("Firewall: Sperrliste %q – Stufe sicher, mittel oder streng", c.Name))
 		}
 		seen[c.ID] = true
 	}
@@ -183,6 +224,7 @@ func (f Firewall) validate() []string {
 			problems = append(problems, fmt.Sprintf("Firewall: Ländercode %q ungültig (zwei Buchstaben, z. B. CN)", c))
 		}
 	}
+	problems = append(problems, f.validateCountrySource()...)
 	if len(f.BlockCountries) > 0 && len(f.AllowCountries) > 0 {
 		problems = append(problems, "Firewall: Länder entweder sperren oder nur bestimmte erlauben, nicht beides")
 	}
@@ -191,11 +233,18 @@ func (f Firewall) validate() []string {
 			problems = append(problems, fmt.Sprintf("Firewall: ASN %d ungültig", a))
 		}
 	}
+	problems = append(problems, validateAgents("Scanner-User-Agent", f.ExtraScannerAgents)...)
+	problems = append(problems, validateAgents("KI-Crawler-User-Agent", f.ExtraAICrawlerAgents)...)
 	return append(problems, f.AutoBan.validate()...)
 }
 
 // UsesGeo / UsesASN report which database the rules need.
-func (f Firewall) UsesGeo() bool { return f.Enabled && len(f.BlockCountries)+len(f.AllowCountries) > 0 }
+func (f Firewall) UsesGeo() bool { return f.UsesCountries() && f.CountrySource != CountryCDNHeader }
+
+// UsesCountries reports whether country rules are set, whatever the source.
+func (f Firewall) UsesCountries() bool {
+	return f.Enabled && len(f.BlockCountries)+len(f.AllowCountries) > 0
+}
 func (f Firewall) UsesASN() bool { return f.Enabled && len(f.BlockASN) > 0 }
 
 // firewallOn reports whether the site imports the firewall rules.
@@ -237,16 +286,29 @@ func RenderFirewall(o Options) string {
 		if f.Drop {
 			fmt.Fprintf(&b, "\t\tabort %s\n", matcher)
 		} else {
-			fmt.Fprintf(&b, "\t\trespond %s \"Zugriff verweigert\" 403\n", matcher)
+			b.WriteString(refuse(o.Global.ErrorPages, matcher, "Zugriff verweigert"))
 		}
 	}
+	// Exempt from every block: the allowlist and the never-ban networks.
 	exempt := func(withPrivate bool) {
-		ranges := append([]string{}, f.Allow...)
+		var ranges []string
+		if len(f.Allow) > 0 {
+			ranges = o.caddyRanges(f.Allow)
+		}
+		ranges = append(ranges, o.NeverBan...)
 		if withPrivate {
 			ranges = append([]string{"private_ranges"}, ranges...)
 		}
 		if len(ranges) > 0 {
 			writeIPLines(&b, "\t\t\tnot client_ip", ranges)
+		}
+	}
+
+	// Country rules also spare guests; the site marked them (guests.go).
+	exemptGeo := func(withPrivate bool) {
+		exempt(withPrivate)
+		if len(o.Guests) > 0 {
+			b.WriteString("\t\t\tnot vars cev_guest 1\n")
 		}
 	}
 
@@ -264,12 +326,25 @@ func RenderFirewall(o Options) string {
 		for i := 0; i < len(f.AutoBan.Traps); i += 40 {
 			fmt.Fprintf(&b, "\t\t\tpath %s\n", strings.Join(f.AutoBan.Traps[i:min(i+40, len(f.AutoBan.Traps))], " "))
 		}
-		b.WriteString("\t\t}\n\t\tlog_append @cev_fw_trap cev_block falle\n")
+		b.WriteString("\t\t}\n\t\tlog_append @cev_fw_trap cev_block trap\n")
 		if f.Drop {
 			b.WriteString("\t\tabort @cev_fw_trap\n")
 		} else {
 			b.WriteString("\t\trespond @cev_fw_trap 404\n")
 		}
+	}
+
+	agents := func(name, reason string, list []string) {
+		fmt.Fprintf(&b, "\t\t@%s {\n\t\t\theader_regexp User-Agent `%s`\n", name, agentRegexp(list))
+		exempt(false)
+		b.WriteString("\t\t}\n")
+		deny("@"+name, reason)
+	}
+	if f.BlockScannerAgents {
+		agents("cev_fw_scanner_ua", "scanner-user-agent", append(slices.Clone(ScannerAgents), f.ExtraScannerAgents...))
+	}
+	if f.BlockAICrawlerAgents {
+		agents("cev_fw_ai_ua", "ai-crawler-user-agent", append(slices.Clone(AICrawlerAgents), f.ExtraAICrawlerAgents...))
 	}
 
 	// Lists overlap a lot (FireHOL contains Spamhaus, …): each entry once.
@@ -283,7 +358,7 @@ func RenderFirewall(o Options) string {
 			}
 		}
 	}
-	add(f.Block)
+	add(o.caddyRanges(f.Block))
 	for _, id := range f.Lists {
 		add(o.FirewallLists[id])
 	}
@@ -294,17 +369,14 @@ func RenderFirewall(o Options) string {
 		b.WriteString("\t\t}\n")
 		deny("@cev_fw_ip", "firewall-ip")
 	}
-	if f.UsesGeo() && o.Caps.Geo && o.GeoDB != "" {
+	if f.UsesCountries() && f.CountrySource != CountryMaxMind {
+		renderCountryFromHeader(&b, o, f, exemptGeo, deny)
+	} else if f.UsesGeo() && o.Caps.Geo && o.GeoDB != "" {
 		b.WriteString("\t\t@cev_fw_geo {\n")
-		exempt(true)
-		fmt.Fprintf(&b, "\t\t\tnot maxmind_geolocation {\n\t\t\t\tdb_path %s\n", filepath.ToSlash(o.GeoDB))
-		if len(f.AllowCountries) > 0 {
-			fmt.Fprintf(&b, "\t\t\t\tallow_countries %s\n", strings.Join(f.AllowCountries, " "))
-		} else {
-			fmt.Fprintf(&b, "\t\t\t\tdeny_countries %s\n", strings.Join(f.BlockCountries, " "))
-		}
-		b.WriteString("\t\t\t}\n\t\t}\n")
-		deny("@cev_fw_geo", "firewall-land")
+		exemptGeo(true)
+		renderMaxMindCountry(&b, o, f)
+		b.WriteString("\t\t}\n")
+		deny("@cev_fw_geo", "firewall-country")
 	}
 	if f.UsesASN() && o.Caps.Geo && o.ASNDB != "" {
 		asns := make([]string, 0, len(f.BlockASN))
@@ -317,7 +389,9 @@ func RenderFirewall(o Options) string {
 			filepath.ToSlash(o.ASNDB), strings.Join(asns, " "))
 		deny("@cev_fw_asn", "firewall-asn")
 	}
-	return b.String()
+	// Written from column 0: the file is imported inside route blocks, where
+	// indentation means nothing, and caddy fmt then leaves it unchanged.
+	return dedent(b.String(), "\t\t")
 }
 
 // writeIPLines splits long lists; caddy merges repeated client_ip lines.
@@ -326,3 +400,14 @@ func writeIPLines(b *strings.Builder, prefix string, ranges []string) {
 		fmt.Fprintf(b, "%s %s\n", prefix, strings.Join(ranges[i:min(i+40, len(ranges))], " "))
 	}
 }
+
+// dedent removes prefix from the start of every line.
+func dedent(s, prefix string) string {
+	lines := strings.Split(s, "\n")
+	for i, l := range lines {
+		lines[i] = strings.TrimPrefix(l, prefix)
+	}
+	return strings.Join(lines, "\n")
+}
+
+func slashPath(p string) string { return filepath.ToSlash(p) }
