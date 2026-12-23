@@ -162,7 +162,7 @@ func (s *Server) handleRestorePreview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	pass := r.Header.Get("X-Backup-Passphrase")
-	m, names, err := backup.Inspect(data, pass)
+	m, names, changes, err := backup.Preview(s.Paths, data, pass)
 	if errors.Is(err, backup.ErrPassphrase) {
 		writeErr(w, http.StatusBadRequest, "passphrase", errText(err))
 		return
@@ -171,7 +171,7 @@ func (s *Server) handleRestorePreview(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "bad_backup", errText(err))
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"manifest": m, "files": names, "currentVersion": buildinfo.Version})
+	writeJSON(w, http.StatusOK, map[string]any{"manifest": m, "files": names, "currentVersion": buildinfo.Version, "changes": changes})
 }
 
 // handleRestore replaces the configuration with an archive. A safety backup
@@ -238,15 +238,17 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusUnprocessableEntity, "caddy_rejected", "Caddy lehnt die wiederhergestellte Konfiguration ab – alter Stand ist zurück: "+errText(err), outputLines(out, err)...)
 		return
 	}
+	var restartErr error
 	if certs && m.Certs && s.Systemd.Available(ctx) {
 		// Caddy keeps certificates in memory; a restart loads the restored ones.
-		_ = s.Systemd.Restart(ctx, "caddy.service")
+		restartErr = s.Systemd.Restart(ctx, "caddy.service")
+		reloaded = restartErr == nil
 	}
 	s.Events.Record(events.Event{Kind: events.KindConfig, Step: "restore", OK: true,
 		Summary: fmt.Sprintf("Konfiguration vom %s wiederhergestellt (Sicherung davor: %s)", m.CreatedAt.Format("02.01.2006 15:04"), safety.Name)})
 
 	restart := s.Systemd.Available(ctx)
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "manifest": m, "safety": safety.Name, "reloaded": reloaded, "restarting": restart})
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "manifest": m, "safety": safety.Name, "reloaded": reloaded, "restarting": restart, "restartFailed": restartErr != nil})
 	if f, ok := w.(http.Flusher); ok {
 		f.Flush()
 	}

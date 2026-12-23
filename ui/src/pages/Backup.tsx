@@ -1,6 +1,6 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { IconDownload, IconLock, IconRestore, IconTrash, IconUpload } from "@tabler/icons-react";
-import { api, ApiError, BackupEntry, BackupManifest, BackupsResponse, fmtTime, VersionInfo } from "../api";
+import { api, ApiError, BackupEntry, BackupManifest, BackupsResponse, fmtTime } from "../api";
 import { ToggleRow } from "../components/siteform";
 import { Badge, ConfirmButton, ErrorBox, PageHead, Spinner, useAction, useLoad, useToast } from "../components/ui";
 
@@ -16,22 +16,71 @@ function fmtSize(n: number) {
   return `${(n / 1024 / 1024).toFixed(1)} MB`;
 }
 
-/** After a restore the daemon restarts; wait for it, then reload the app. */
+const resultKey = "backup.restore.result";
+type RestoreResult = { safety: string; restarting: boolean; reloaded: boolean; restartFailed: boolean };
+type Change = { name: string; kind: "added" | "changed" | "removed"; certs?: boolean; exactOnly?: boolean };
+const groups = [
+  ["removed", "Entfernt", "err"],
+  ["changed", "Geändert", "warn"],
+  ["added", "Hinzugefügt", "ok"],
+] as const;
+
+function Changes({ changes }: { changes: Change[] }) {
+  return (
+    <div className="stack" aria-live="polite">
+      <b>Änderungen gegenüber dem aktuellen Stand</b>
+      {!changes.length && <span className="small">Keine Unterschiede bei Dateiinhalt und Zugriffsrechten.</span>}
+      {groups.map(([kind, label, tone]) => {
+        const files = changes.filter((c) => c.kind === kind);
+        return files.length > 0 && (
+          <details key={kind} open={kind === "removed" || files.length <= 5}>
+            <summary style={{ cursor: "pointer" }}><Badge kind={tone}>{label} ({files.length})</Badge></summary>
+            <ul className="small mono" style={{ maxHeight: 200, overflow: "auto", overflowWrap: "anywhere", paddingLeft: 22 }}>
+              {files.map((f) => <li key={f.name}>{f.name}</li>)}
+            </ul>
+          </details>
+        );
+      })}
+      <span className="small">Stand der letzten Prüfung. Dateiinhalte bleiben verborgen.</span>
+    </div>
+  );
+}
+
+function RestoreNotice({ result }: { result: RestoreResult }) {
+  const warning = !result.reloaded || !result.restarting || result.restartFailed;
+  return (
+    <div className={warning ? "alert warn" : "alert ok"} role="status" style={{ overflowWrap: "anywhere" }}>
+      <div>
+        <b>Konfiguration erfolgreich wiederhergestellt.</b>
+        {result.restartFailed ? " Caddy konnte nicht neu gestartet werden. Bitte den Dienst prüfen." :
+          !result.reloaded ? " Caddy hat die Konfiguration noch nicht geladen. Bitte den Dienst starten." : " Caddy hat die Konfiguration geladen."}
+        {!result.restarting && " Bitte caddyEvolved bzw. den Container neu starten."}
+        <div className="small">Sicherung vor der Wiederherstellung: {result.safety}</div>
+      </div>
+    </div>
+  );
+}
+
+/** Poll without triggering a login redirect when the old session expires. */
 async function waitForRestart() {
   await new Promise((r) => setTimeout(r, 2500));
   for (let i = 0; i < 40; i++) {
     try {
-      await api.get<VersionInfo>("/api/version");
-      window.location.reload();
-      return;
-    } catch {
-      await new Promise((r) => setTimeout(r, 1500));
-    }
+      const response = await fetch("/api/version", { cache: "no-store", signal: AbortSignal.timeout(2500) });
+      if (response.ok || response.status === 401) return true;
+    } catch { /* The daemon may still be starting. */ }
+    await new Promise((r) => setTimeout(r, 1500));
   }
-  window.location.reload();
+  return false;
 }
 
 export default function Backup() {
+  const [lastResult] = useState<RestoreResult | null>(() => {
+    try { return JSON.parse(sessionStorage.getItem(resultKey) || "null"); } catch { return null; }
+  });
+  useEffect(() => {
+    if (lastResult) sessionStorage.removeItem(resultKey);
+  }, [lastResult]);
   const list = useLoad(() => api.get<BackupsResponse>("/api/backups"));
   const toast = useToast();
   const { busy, run } = useAction();
@@ -64,6 +113,7 @@ export default function Backup() {
   return (
     <>
       <PageHead title="Backup" sub="Sichert Sites, Access Lists, Einstellungen, Zugangsdaten und auf Wunsch die Zertifikate – und stellt sie wieder her." />
+      {lastResult && <RestoreNotice result={lastResult} />}
       <ErrorBox error={list.error} />
       <div className="grid grid-2" style={{ alignItems: "start" }}>
         <div className="card stack">
@@ -223,6 +273,7 @@ function AutoBackupCard({ settings, lastAuto, onSaved }: { settings?: { daily: b
 function RestoreCard() {
   const fileRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
+  const [selection, setSelection] = useState(0);
   return (
     <div className="card stack" style={{ marginTop: 16 }}>
       <h2 style={{ margin: 0 }}>Aus Datei wiederherstellen</h2>
@@ -232,7 +283,11 @@ function RestoreCard() {
           type="file"
           accept=".gz,.cevbak,application/gzip,application/octet-stream"
           style={{ display: "none" }}
-          onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+          onChange={(e) => {
+            setFile(e.target.files?.[0] ?? null);
+            setSelection((n) => n + 1);
+            e.target.value = "";
+          }}
         />
         <button className="btn" onClick={() => fileRef.current?.click()}>
           <IconUpload size={16} /> Backup-Datei wählen
@@ -243,7 +298,7 @@ function RestoreCard() {
           </span>
         )}
       </div>
-      {file && <RestoreFlow key={file.name + file.size} source={{ file }} encrypted={file.name.endsWith(".cevbak")} />}
+      {file && <RestoreFlow key={selection} source={{ file }} encrypted={file.name.endsWith(".cevbak")} />}
     </div>
   );
 }
@@ -252,7 +307,9 @@ function RestoreCard() {
 function RestoreFlow({ source, encrypted }: { source: { name?: string; file?: File }; encrypted: boolean }) {
   const [pass, setPass] = useState("");
   const [needPass, setNeedPass] = useState(encrypted);
-  type Preview = { manifest: BackupManifest; files: string[]; currentVersion: string };
+  type Preview = { manifest: BackupManifest; files: string[]; currentVersion: string; changes?: Change[] };
+  const [result, setResult] = useState<RestoreResult | null>(null);
+  const [timeout, setTimeoutReached] = useState(false);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [exact, setExact] = useState(false);
   const [certs, setCerts] = useState(false);
@@ -283,20 +340,35 @@ function RestoreFlow({ source, encrypted }: { source: { name?: string; file?: Fi
     setErr(null);
     setPhase("restore");
     try {
-      const r = await send<{ restarting: boolean; safety: string }>(url("/api/restore") + (source.name ? "&" : "?") + (certs ? "certs=1" : "certs=0") + (exact ? "&exact=1" : ""));
-      if (r.restarting) {
-        setPhase("restart");
-        await waitForRestart();
-      } else {
-        window.location.reload();
+      const r = await send<RestoreResult>(url("/api/restore") + (source.name ? "&" : "?") + (certs ? "certs=1" : "certs=0") + (exact ? "&exact=1" : ""));
+      const notice = { safety: r.safety, restarting: r.restarting, reloaded: r.reloaded, restartFailed: r.restartFailed };
+      setResult(notice);
+      setPhase("restart");
+      try { sessionStorage.setItem(resultKey, JSON.stringify(notice)); } catch { /* Storage is optional. */ }
+      if (r.restarting && !(await waitForRestart())) {
+        setTimeoutReached(true);
+        return;
       }
+      if (!r.restarting) await new Promise((resolve) => setTimeout(resolve, 2500));
+      window.location.reload();
     } catch (e) {
-      setErr(e);
+      if (e instanceof ApiError) {
+        const status = e.code === "network" ? "Verbindung unterbrochen. Ergebnis unbekannt. Bitte vor einem erneuten Versuch den Server prüfen." :
+          e.code === "rollback_failed" ? "Rücksicherung fehlgeschlagen. Bitte den Server prüfen." :
+          e.code === "restore_failed" ? "Wiederherstellung fehlgeschlagen. Der vorherige Dateistand wurde wiederhergestellt." :
+          "Wiederherstellung fehlgeschlagen.";
+        setErr(new ApiError(e.status, status + " " + e.message, e.code, e.details));
+      } else setErr(e);
       setPhase("");
     }
   }
 
   const m = preview?.manifest;
+  if (result) return <div className="stack">
+    <RestoreNotice result={result} />
+    {timeout ? <div className="alert warn" role="alert">WebUI noch nicht erreichbar. Bitte den Dienst prüfen und die Seite neu laden.</div> :
+      <span><Spinner /> WebUI wird neu geladen …</span>}
+  </div>;
   return (
     <div className="stack" style={{ gap: 10 }}>
       {needPass && !preview && (
@@ -322,9 +394,9 @@ function RestoreFlow({ source, encrypted }: { source: { name?: string; file?: Fi
           <div className="small">{m.digest ? "SHA-256, Dateianzahl und Größe geprüft." : "Altarchiv ohne SHA-256. Inhalt vor dem Einspielen prüfen."}</div>
           {m.certs && <ToggleRow checked={certs} onChange={setCerts} label="Zertifikate auch wiederherstellen" />}
           {m.complete && <ToggleRow checked={exact} onChange={setExact} label="Exakt wiederherstellen" hint="Löscht zusätzliche Dateien in /etc/caddyevolved und den Site-Konfigurationen. Bei gewählter Zertifikatswiederherstellung auch im Caddy-Speicher." />}
+          {preview?.changes && <Changes changes={preview.changes.filter((c) => (!c.certs || certs) && (!c.exactOnly || exact))} />}
           <div className="alert warn" style={{ margin: 0 }}>
-            Ersetzt die aktuelle Konfiguration. Sites, die es im Backup nicht gibt, werden entfernt. Der jetzige Stand wird vorher automatisch gesichert; lehnt
-            Caddy die Konfiguration ab, kommt er sofort zurück. Danach startet die WebUI neu – evtl. neu anmelden.
+            Der aktuelle Stand wird vor dem Einspielen gesichert. Bei einer fehlgeschlagenen Validierung versucht der Server, ihn wiederherzustellen. Danach kann eine erneute Anmeldung nötig sein.
           </div>
           <ConfirmButton className="btn primary" confirmText="Jetzt wiederherstellen?" disabled={phase !== ""} onConfirm={restore}>
             {phase === "restore" || phase === "restart" ? <Spinner /> : <IconRestore size={16} />}{" "}

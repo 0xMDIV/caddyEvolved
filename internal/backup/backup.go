@@ -356,6 +356,12 @@ func restore(paths config.Paths, data []byte, passphrase string, o RestoreOption
 	if err != nil {
 		return m, err
 	}
+	return apply(paths, m, members, o, safety, nil)
+}
+
+// apply uses the same destination checks and cleanup rules in both modes.
+// A non-nil preview collects metadata without writing to disk.
+func apply(paths config.Paths, m Manifest, members []member, o RestoreOptions, safety bool, preview *comparison) (Manifest, error) {
 	type target struct {
 		path  string
 		mode  os.FileMode
@@ -404,15 +410,24 @@ func restore(paths config.Paths, data []byte, passphrase string, o RestoreOption
 		targets = append(targets, target{path: dest, mode: mb.mode, data: mb.data, caddy: caddyOwned})
 	}
 
-	uid, gid := caddyIDs()
+	uid, gid := -1, -1
+	if preview == nil {
+		uid, gid = caddyIDs()
+	}
 	for _, t := range targets {
-		dir := filepath.Dir(t.path)
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			return m, err
-		}
 		mode := t.mode
 		if mode == 0 {
 			mode = 0o600
+		}
+		if preview != nil {
+			if err := preview.compare(t.path, t.data, mode, t.caddy); err != nil {
+				return m, err
+			}
+			continue
+		}
+		dir := filepath.Dir(t.path)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return m, err
 		}
 		f, err := os.CreateTemp(dir, ".restore-*")
 		if err != nil {
@@ -473,6 +488,12 @@ func restore(paths config.Paths, data []byte, passphrase string, o RestoreOption
 					return nil
 				}
 				if d.Type().IsRegular() && !keep[filepath.Join(root, rel)] {
+					if preview != nil {
+						name := filepath.Join(root, rel)
+						normal := keep[paths.Caddyfile] && filepath.Dir(name) == paths.SitesDir && strings.HasSuffix(name, ".caddy") && !keepSnippets[d.Name()]
+						preview.removed(name, root == paths.CaddyStorage, !normal)
+						return nil
+					}
 					return os.Remove(p)
 				}
 				return nil
@@ -491,9 +512,18 @@ func restore(paths config.Paths, data []byte, passphrase string, o RestoreOption
 	if entries, err := os.ReadDir(paths.SitesDir); err == nil {
 		for _, e := range entries {
 			if strings.HasSuffix(e.Name(), ".caddy") && !keepSnippets[e.Name()] {
-				_ = os.Remove(filepath.Join(paths.SitesDir, e.Name()))
+				name := filepath.Join(paths.SitesDir, e.Name())
+				if preview != nil {
+					preview.removed(name, false, false)
+					continue
+				}
+				if err := os.Remove(name); err != nil {
+					return m, err
+				}
 			}
 		}
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return m, err
 	}
 	return m, nil
 }
