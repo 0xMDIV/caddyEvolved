@@ -28,6 +28,24 @@ func TestCFAccessBaseFollowsBind(t *testing.T) {
 // One address that keeps attacking stays one address: its /24 is not banned.
 func TestDefenseCountsAddressesOnce(t *testing.T) {
 	s, _ := agentServer(t, agentConfig{Level: AgentObserve, ProactiveDefense: true, Defense: defenseConfig{PerIPPerMin: 100, DeniedPerIPPerMin: 20, NetIPs: 3, BanMinutes: 60}})
+	// The first ban starts an asynchronous report. Let it finish writing
+	// before the test server's temporary directory is removed.
+	t.Cleanup(func() {
+		st := s.agentStateOf()
+		deadline := time.Now().Add(10 * time.Second)
+		for {
+			st.mu.Lock()
+			busy := st.busy
+			st.mu.Unlock()
+			if !busy {
+				return
+			}
+			if time.Now().After(deadline) {
+				t.Fatal("defense report did not finish")
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+	})
 	now := time.Now().Truncate(time.Minute)
 	s.defenseTick(t.Context(), now)
 	for i := range 5 {
