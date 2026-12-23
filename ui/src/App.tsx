@@ -59,6 +59,12 @@ import {
   IconWorld,
   IconServer2,
   IconMenu2,
+  IconLayoutSidebarLeftCollapse,
+  IconLayoutSidebarLeftExpand,
+  IconDeviceDesktop,
+  IconSun,
+  IconMoon,
+  IconChevronDown,
   IconX,
 } from "@tabler/icons-react";
 
@@ -132,6 +138,8 @@ function usePluginNav(enabled: boolean): NavItem[] {
 }
 
 type Theme = "system" | "light" | "dark";
+const themes = [["system", IconDeviceDesktop], ["light", IconSun], ["dark", IconMoon]] as const;
+const mobileQuery = "(max-width: 820px)";
 
 function loadTheme(): Theme {
   try {
@@ -157,6 +165,27 @@ export default function App() {
     navigate(i ? "/" : "/instances");
   };
   const [menu, setMenu] = useState(false);
+  const [mobile, setMobile] = useState(() => matchMedia(mobileQuery).matches);
+  const [compact, setCompact] = useState(() => {
+    try { return localStorage.getItem("cf-sidebar") === "compact"; } catch { return false; }
+  });
+  const collapsed = !mobile && compact;
+  const expanded = mobile ? menu : !compact;
+  const MenuIcon = mobile ? (menu ? IconX : IconMenu2) : (compact ? IconLayoutSidebarLeftExpand : IconLayoutSidebarLeftCollapse);
+  useEffect(() => {
+    const query = matchMedia(mobileQuery);
+    const resize = () => {
+      setMobile(query.matches);
+      setMenu(false);
+    };
+    query.addEventListener("change", resize);
+    return () => query.removeEventListener("change", resize);
+  }, []);
+  function toggleMenu() {
+    if (mobile) return setMenu(!menu);
+    setCompact(!compact);
+    try { localStorage.setItem("cf-sidebar", compact ? "expanded" : "compact"); } catch { /* optional */ }
+  }
   useEffect(() => setMenu(false), [path]);
   // A notification about a proposal opens its chat.
   useEffect(() => {
@@ -300,99 +329,113 @@ export default function App() {
   }
 
   return (
-    <div className="shell">
+    <div className={collapsed ? "shell compact" : "shell"}>
       <nav className={`sidebar ${menu ? "open" : ""}`} aria-label={t("nav.label")}>
         <div className="brand">
-          <span className="brand-mark">cE</span> caddyEvolved
-          <button className="btn ghost nav-toggle" aria-expanded={menu} aria-label={t("nav.menu")} onClick={() => setMenu(!menu)}>
-            {menu ? <IconX size={22} /> : <IconMenu2 size={22} />}
+          {!collapsed && <><span className="brand-mark">cE</span> caddyEvolved</>}
+          <button className="btn ghost nav-toggle" aria-expanded={expanded} aria-controls="sidebar-links" aria-label={t("nav.menu")} onClick={toggleMenu}>
+            <MenuIcon size={20} />
           </button>
         </div>
         {remote && (
-          <div className="instance-bar">
-            <span>{t("instances.viewing", { name: remote.name })}</span>
-            <button className="btn sm" onClick={() => openInstance(null)}>
-              {t("instances.back")}
+          <div className="instance-bar" title={remote.name}>
+            {!collapsed && <span>{t("instances.viewing", { name: remote.name })}</span>}
+            <button className="btn sm" aria-label={t("instances.viewing", { name: remote.name }) + " · " + t("instances.back")} onClick={() => openInstance(null)}>
+              {collapsed ? <IconArrowsExchange size={18} /> : t("instances.back")}
             </button>
           </div>
         )}
-        {NAV.filter((n) => !remote || !LOCAL_ONLY.includes(n.path)).map((n) => (
-          <a
-            key={n.path}
-            href={n.path}
-            className={`nav-item ${current?.path === n.path ? "active" : ""}`}
-            onClick={(e) => {
-              e.preventDefault();
-              navigate(n.path);
-            }}
-          >
-            <n.icon size={18} stroke={1.75} aria-hidden="true" />
-            {t(n.label)}
-          </a>
-        ))}
-        {pluginNav.length > 0 && (
-          <>
-            <div className="nav-section">{t("nav.plugins")}</div>
-            {pluginNav.map((n) => {
-              const href = "/plugin/" + encodeURIComponent(n.page);
-              const PluginIcon = PLUGIN_ICONS[n.icon ?? ""] ?? IconPlug;
-              return (
-                <a
-                  key={n.page}
-                  href={href}
-                  title={n.plugin}
-                  className={`nav-item ${pluginPage === n.page ? "active" : ""}`}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    navigate(href);
-                  }}
-                >
-                  <PluginIcon size={18} stroke={1.75} aria-hidden="true" />
-                  {n.label}
-                </a>
-              );
-            })}
-          </>
-        )}
-        <div className="sidebar-foot">
-          <label className="row small">
-            {t("theme.label")}
-            <select value={theme} onChange={(e) => setTheme(e.target.value as Theme)} style={{ width: "auto", padding: "2px 6px" }}>
-              <option value="system">{t("theme.system")}</option>
-              <option value="light">{t("theme.light")}</option>
-              <option value="dark">{t("theme.dark")}</option>
-            </select>
-          </label>
-          <LanguageSelect lang={lang} onChange={(l) => {
-            setLang(l);
-            api.put("/api/ui/prefs", { language: l }).catch(() => {});
-          }} label={t("common.language")} />
-          <span>{version ? `caddyEvolved ${version.version}` : ""}</span>
-          {update?.update.available && (
+        <div id="sidebar-links" className="sidebar-links" onClick={(e) => {
+          if ((e.target as Element).closest("a")) setMenu(false);
+        }}>
+          {NAV.filter((n) => !remote || !LOCAL_ONLY.includes(n.path)).map((n) => (
             <a
-              href="/settings#update"
-              className="update-hint"
+              key={n.path}
+              href={n.path}
+              title={collapsed ? t(n.label) : undefined}
+              aria-label={t(n.label)}
+              className={`nav-item ${current?.path === n.path ? "active" : ""}`}
               onClick={(e) => {
                 e.preventDefault();
-                navigate("/settings");
+                navigate(n.path);
               }}
             >
-              <IconArrowUpCircle size={14} /> {t("nav.updateTo", { version: update.update.latest })}
+              <n.icon size={18} stroke={1.75} aria-hidden="true" />
+              {!collapsed && t(n.label)}
             </a>
+          ))}
+          {pluginNav.length > 0 && (
+            <>
+              {!collapsed && <div className="nav-section">{t("nav.plugins")}</div>}
+              {pluginNav.map((n) => {
+                const href = "/plugin/" + encodeURIComponent(n.page);
+                const PluginIcon = PLUGIN_ICONS[n.icon ?? ""] ?? IconPlug;
+                return (
+                  <a
+                    key={n.page}
+                    href={href}
+                    title={collapsed ? n.label : n.plugin}
+                    aria-label={n.label}
+                    className={`nav-item ${pluginPage === n.page ? "active" : ""}`}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      navigate(href);
+                    }}
+                  >
+                    <PluginIcon size={18} stroke={1.75} aria-hidden="true" />
+                    {!collapsed && n.label}
+                  </a>
+                );
+              })}
+            </>
           )}
-          {(caddyUpdate?.available || !!caddyUpdate?.pluginUpdates) && (
-            <a
-              href="/settings#caddy-update"
-              className="update-hint"
-              onClick={(e) => {
-                e.preventDefault();
-                navigate("/settings");
-              }}
-            >
-              <IconArrowUpCircle size={14} />{" "}
-              {caddyUpdate.available ? `Caddy ${caddyUpdate.latest}` : t("nav.pluginUpdates", { count: caddyUpdate.pluginUpdates })}
-            </a>
-          )}
+          {!collapsed && <div className="sidebar-foot">
+            <div className="theme-picker" role="group" aria-label={t("theme.label")}>
+              {themes.map(([value, Symbol]) => (
+                <button key={value} type="button" aria-pressed={theme === value} title={t(`theme.${value}`)}
+                  aria-label={t(`theme.${value}`)} onClick={() => setTheme(value)}>
+                  <Symbol size={17} aria-hidden="true" />
+                </button>
+              ))}
+            </div>
+            {LANGUAGES.length > 1 && <label className="language-picker">
+              <IconWorld size={17} aria-hidden="true" />
+              <select aria-label={t("common.language")} value={lang} onChange={(e) => {
+                const language = e.target.value;
+                setLang(language);
+                api.put("/api/ui/prefs", { language }).catch(() => {});
+              }}>
+                {LANGUAGES.map((l) => <option key={l} value={l}>{LANGUAGE_NAMES[l] ?? l}</option>)}
+              </select>
+              <IconChevronDown size={15} aria-hidden="true" />
+            </label>}
+            <span>{version ? `caddyEvolved ${version.version}` : ""}</span>
+            {update?.update.available && (
+              <a
+                href="/settings#update"
+                className="update-hint"
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigate("/settings");
+                }}
+              >
+                <IconArrowUpCircle size={14} /> {t("nav.updateTo", { version: update.update.latest })}
+              </a>
+            )}
+            {(caddyUpdate?.available || !!caddyUpdate?.pluginUpdates) && (
+              <a
+                href="/settings#caddy-update"
+                className="update-hint"
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigate("/settings");
+                }}
+              >
+                <IconArrowUpCircle size={14} />{" "}
+                {caddyUpdate.available ? `Caddy ${caddyUpdate.latest}` : t("nav.pluginUpdates", { count: caddyUpdate.pluginUpdates })}
+              </a>
+            )}
+          </div>}
         </div>
       </nav>
       <main className="main">{page}</main>
