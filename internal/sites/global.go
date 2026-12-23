@@ -291,6 +291,16 @@ func RenderGlobal(o Options) string {
 	b.WriteString("# Globale Optionen – verwaltet von caddyEvolved (WebUI → Plugins & Einstellungen).\n")
 	b.WriteString("# Wird überschrieben; eigene globale Optionen gehören direkt in die Caddyfile.\n")
 
+	if o.Roll.Private {
+		b.WriteString("log default {\n\tformat filter {\n\t\twrap json\n\t\trequest>headers delete\n\t\tresp_headers delete\n")
+		for _, field := range []string{"request>uri", "uri"} {
+			fmt.Fprintf(&b, "\t\t%s regexp `%s` ?REDACTED\n", field, privateURI)
+		}
+		for _, field := range []string{"msg", "error"} {
+			fmt.Fprintf(&b, "\t\t%s regexp `%s` REDACTED\n", field, privateMessage)
+		}
+		b.WriteString("\t}\n}\n")
+	}
 	// One servers block for trusted proxies and hardening.
 	var servers strings.Builder
 	if len(g.RealIP.Providers) > 0 || g.RealIP.Cloudflare || len(g.RealIP.Proxies) > 0 {

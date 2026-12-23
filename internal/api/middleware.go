@@ -47,6 +47,10 @@ func sessionFromContext(ctx context.Context) (Session, bool) {
 // middleware wraps every route with transport-level headers.
 func (s *Server) middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !s.uiPeerAllowed(r.RemoteAddr) && !s.localCaddyCallback(r) {
+			http.Error(w, "Forbidden", http.StatusForbidden)
+			return
+		}
 		// Only internalCall may say a request came from the AI or MCP; it
 		// calls the mux directly and never passes here.
 		r.Header.Del("X-CaddyEvolved-Via")

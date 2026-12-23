@@ -329,6 +329,7 @@ export interface Site {
   maxBodyMb?: number;
   /** Path prefixes below which the built-in file guard is lifted (sync/WebDAV). */
   guardOpenPaths?: string[];
+  scanner?: { action: string; groups: string[]; except?: string[] };
   /** undefined = global setting; enabled false = off for this site. */
   edgeOnly?: EdgeOnly | null;
   /** Client certificate required in the TLS handshake (Authenticated Origin Pulls). */
@@ -483,6 +484,7 @@ export interface Firewall {
   autoBan?: AutoBan;
 }
 export interface AutoBan {
+  loginFailures?: {host: string; path: string; status: number; threshold: number; minutes: number}[];
   enabled: boolean;
   traps?: string[];
   guarded: boolean;

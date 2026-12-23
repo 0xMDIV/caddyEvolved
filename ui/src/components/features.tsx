@@ -534,6 +534,17 @@ export function RateLimitFields({ value, onChange }: { value?: SiteRateLimit; on
             <span className="small" style={{ fontWeight: 550 }}>
               {tr("features.stricterLimitsForSinglePaths")}{" "}<span className="hint">{tr("features.eGLoginAgainstPassword")}</span>
             </span>
+            <div className="row" style={{flexWrap:"wrap"}}>
+              {Object.entries({
+                Immich: [["/api/auth/login"]],
+                n8n: [["/rest/login"]],
+                Vaultwarden: [["/identity/connect/token"], ["/identity/accounts/prelogin","/api/accounts/prelogin"]],
+              }).map(([app,groups]) => {
+                const extra = groups.map(paths=>paths.filter(path=>!rules.some(rule=>rule.paths.includes(path))))
+                  .filter(paths=>paths.length).map(paths=>({paths,methods:["POST"],events:30,window:"1m"}));
+                return <button key={app} type="button" className="btn sm" disabled={!extra.length} onClick={()=>onChange({...v,rules:[...rules,...extra]})}>+ {app}</button>;
+              })}
+            </div>
             {rules.map((r, i) => (
               <div key={i} className="inline-fields">
                 <PathInput value={r.paths} onChange={(paths) => setRule(i, { paths })} />

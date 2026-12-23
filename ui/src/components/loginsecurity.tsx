@@ -259,6 +259,32 @@ interface WebUIState {
 }
 
 /** WebUI access: listen address, certificate, LAN-only host name in caddy. */
+function NetworkPolicy() {
+  type State = { rules:string; peer:string; token?:string; until?:string };
+  const { t } = useT();
+  const url = "/api/webui/networks";
+  const state = useLoad(() => api.get<State>(url));
+  const [draft,setDraft] = useState<string>();
+  const {busy,run} = useAction();
+  const current = state.data;
+  if (!current) return <ErrorBox error={state.error} />;
+  const submit = async () => {
+    const body = current.token ? {confirm:current.token} : {rules:draft ?? current.rules};
+    const result = await run("networks",()=>api.put<State>(url,body),current.token ? t("webui.saved") : undefined);
+    if(result){state.setData(result);setDraft(undefined);}else state.reload();
+  };
+  return <details>
+    <summary>{t("peers24.title")}</summary>
+    <div className="stack">
+      <span>{t("peers24.peer")} <code>{current.peer}</code></span>
+      <span className="hint">{t("peers24.note")}</span>
+      <textarea rows={4} disabled={!!current.token} placeholder="192.168.10.0/24" value={draft ?? current.rules} onChange={e=>setDraft(e.target.value)} />
+      {current.until && <strong>{t("peers24.until")} {new Date(current.until).toLocaleTimeString()}</strong>}
+      <button type="button" className="btn" disabled={!!busy} onClick={submit}>{t(current.token ? "peers24.confirm":"peers24.try")}</button>
+    </div>
+  </details>;
+}
+
 export function WebUICard() {
   const { t } = useT();
   const d = useLoad(() => api.get<WebUIState>("/api/webui"));
@@ -285,6 +311,7 @@ export function WebUICard() {
   return (
     <div className="card stack" style={{ marginTop: 16 }} id="webui">
       <h2 style={{ margin: 0 }}>{t("webui.title")}</h2>
+      <NetworkPolicy />
       <ErrorBox error={d.error} />
       {w && (
         <>

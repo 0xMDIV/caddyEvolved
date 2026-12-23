@@ -46,10 +46,13 @@ import (
 
 // Server holds the daemon's dependencies.
 type Server struct {
-	globalMu    sync.Mutex  // guards globalGood
-	globalGood  []byte      // last readable global.json
-	globalWrite sync.Mutex  // one change of the global options at a time
-	resyncOpen  atomic.Bool // a rewrite of the sites failed, see retryResync
+	uiAccess          uiNetworkTrial
+	diagnosticMu      sync.Mutex
+	diagnosticRunning atomic.Bool
+	globalMu          sync.Mutex  // guards globalGood
+	globalGood        []byte      // last readable global.json
+	globalWrite       sync.Mutex  // one change of the global options at a time
+	resyncOpen        atomic.Bool // a rewrite of the sites failed, see retryResync
 
 	Paths   config.Paths
 	Runner  cmdx.Runner
@@ -353,6 +356,12 @@ func (s *Server) routes() *http.ServeMux {
 	m.HandleFunc("POST /api/firewall/bans/clear", s.auth(s.handleAutobanClear))
 	m.HandleFunc("POST /api/firewall/bans", s.auth(s.handleBanTemp))
 	m.HandleFunc("GET /api/health-checks", s.auth(s.handleHealthChecks))
+	m.HandleFunc("POST /api/diagnostics/{id}/repair", s.auth(s.browserOnly(s.handleDiagnosticRepair)))
+	m.HandleFunc("GET /api/webui/networks", s.auth(s.browserOnly(s.handleUINetworks)))
+	m.HandleFunc("PUT /api/webui/networks", s.auth(s.browserOnly(s.handleUINetworks)))
+	for _, method := range []string{"GET", "PUT", "POST"} {
+		m.HandleFunc(method+" /api/diagnostics", s.auth(s.browserOnly(s.handleDiagnostics)))
+	}
 	m.HandleFunc("GET /api/firewall/neverban", s.auth(s.handleNeverBan))
 	m.HandleFunc("GET /api/firewall/waf-audit", s.auth(s.handleWAFAudit))
 	m.HandleFunc("GET /api/presets", s.auth(s.handlePresetsList))

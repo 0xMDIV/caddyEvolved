@@ -33,6 +33,23 @@ func presetServer(t *testing.T) (*Server, string) {
 	return s, write
 }
 
+func TestAppProtectionOptions(t *testing.T) {
+	st := sites.Site{App: "vaultwarden", RateLimit: &sites.RateLimit{Enabled: true, Events: 900, Window: "1m", Rules: []sites.RateRule{{Paths: []string{"/identity/connect/token"}, Methods: []string{"POST"}, Events: 7, Window: "1m"}}}}
+	for range 2 {
+		configureAppProtection(&st, presetRequest{Scanner: true, Logins: true})
+	}
+	if st.Scanner == nil || st.RateLimit.Events != 900 || len(st.RateLimit.Rules) != 2 || st.RateLimit.Rules[0].Events != 7 {
+		t.Fatalf("lost override: %+v", st.RateLimit)
+	}
+	for _, app := range []string{"immich", "plex", "n8n"} {
+		st = sites.Site{App: app, Scanner: &sites.ScannerPolicy{Action: "report", Groups: []string{"debug"}}}
+		configureAppProtection(&st, presetRequest{Scanner: true, Logins: true})
+		if st.Scanner.Action != "report" || (st.RateLimit != nil) != (app != "plex") {
+			t.Fatal(app)
+		}
+	}
+}
+
 func TestPresetApplyPreviewUndo(t *testing.T) {
 	s, tok := presetServer(t)
 	os.MkdirAll(s.presetDir(), 0o755)

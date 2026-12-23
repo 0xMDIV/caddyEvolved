@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -125,6 +126,8 @@ func (s *Server) handlePresetsList(w http.ResponseWriter, r *http.Request) {
 }
 
 type presetRequest struct {
+	Scanner bool `json:"scanner,omitempty"`
+	Logins  bool `json:"logins,omitempty"`
 	// Sites limits the site part to these ids; empty means every site.
 	Sites []string `json:"sites,omitempty"`
 }
@@ -161,7 +164,73 @@ func (s *Server) planFor(w http.ResponseWriter, r *http.Request) (presetPlan, bo
 		writeErr(w, http.StatusBadRequest, "preset", "App-Vorlage: Site angeben, zu der die App gehört")
 		return presetPlan{}, false
 	}
-	return s.planPreset(w, r, list, p, ids)
+	if req.Scanner || req.Logins {
+		if p.App == nil || len(ids) == 0 {
+			writeErr(w, 400, "preset", "Select an app target")
+			return presetPlan{}, false
+		}
+		if req.Logins {
+			module, ok := plugins.ByID("rate-limit")
+			if !ok || !s.moduleSet(r.Context())[module.Registr] {
+				writeErr(w, 409, "preset", "The rate-limit module is required")
+				return presetPlan{}, false
+			}
+		}
+	}
+	pl, ok := s.planPreset(w, r, list, p, ids)
+	if !ok || (!req.Scanner && !req.Logins) {
+		return pl, ok
+	}
+	pl.res.ChangedSites = nil
+	for i, st := range pl.res.Sites {
+		if !slices.Contains(ids, st.ID) {
+			continue
+		}
+		if st.Mode != sites.ModeProxy || st.Staging != nil || (pl.sites[i].App != "" && pl.sites[i].App != st.App) {
+			writeErr(w, 409, "preset", "Incompatible app target")
+			return presetPlan{}, false
+		}
+		configureAppProtection(&st, req)
+		pl.res.Sites[i] = st
+		if !sameJSONValue(st, pl.sites[i]) {
+			pl.res.ChangedSites = append(pl.res.ChangedSites, st.ID)
+		}
+	}
+	return pl, true
+}
+
+// Add protection without replacing custom path buckets, origin or WAF settings.
+func configureAppProtection(st *sites.Site, req presetRequest) {
+	if req.Scanner && st.Scanner == nil {
+		st.Scanner = &sites.ScannerPolicy{Action: "block", Groups: []string{"general", "wordpress", "java", "debug"}}
+	}
+	if !req.Logins {
+		return
+	}
+	groups := map[string][][]string{
+		"vaultwarden": {{"/identity/connect/token"}, {"/identity/accounts/prelogin", "/api/accounts/prelogin"}},
+		"n8n":         {{"/rest/login"}},
+		"immich":      {{"/api/auth/login"}},
+	}[st.App]
+	if len(groups) == 0 {
+		return
+	}
+	if st.RateLimit == nil {
+		st.RateLimit = &sites.RateLimit{Enabled: true, Events: 1200, Window: "1m"}
+	}
+	for _, paths := range groups {
+		var added []string
+		for _, p := range paths {
+			exists := slices.ContainsFunc(st.RateLimit.Rules, func(rule sites.RateRule) bool { return slices.Contains(rule.Paths, p) })
+			if !exists {
+				added = append(added, p)
+			}
+		}
+		if len(added) > 0 {
+			st.RateLimit.Rules = append(st.RateLimit.Rules, sites.RateRule{Paths: added, Methods: []string{"POST"}, Events: 30, Window: "1m"})
+		}
+	}
+	st.Normalize()
 }
 
 // planPreset applies p to a copy of the configuration; errors are answered.

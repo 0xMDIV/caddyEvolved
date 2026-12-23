@@ -1,5 +1,10 @@
 # Nur Go-Quellen und das eingecheckte Frontend gehören in den Build-Kontext.
 .git
+.superpowers
+.codegraph
+.memsearch
+.claude
+.qwen
 ui/node_modules
 ui/dist
 dist

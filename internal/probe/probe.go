@@ -166,6 +166,14 @@ type Answer struct {
 // Local connects to caddy on 127.0.0.1 but asks for host by name, so SNI,
 // certificate and routing are exactly what a visitor gets.
 func Local(ctx context.Context, s sites.Site, host string, env Env) (Answer, error) {
+	return LocalPath(ctx, s, host, env, "/")
+}
+
+// LocalPath always connects to the local Caddy listener and never follows redirects.
+func LocalPath(ctx context.Context, s sites.Site, host string, env Env, path string) (Answer, error) {
+	if !strings.HasPrefix(path, "/") || strings.ContainsAny(path, "?#\r\n") || strings.HasPrefix(path, "//") {
+		return Answer{}, errors.New("invalid health path")
+	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	scheme, port := "https", env.HTTPSPort
@@ -181,7 +189,7 @@ func Local(ctx context.Context, s sites.Site, host string, env Env) (Answer, err
 			TLSClientConfig: &tls.Config{ServerName: host, InsecureSkipVerify: insecure},
 		}
 		defer tr.CloseIdleConnections()
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, scheme+"://"+host+"/", nil)
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, scheme+"://"+host+path, nil)
 		if err != nil {
 			return nil, err
 		}

@@ -342,7 +342,14 @@ function SiteEditor({
   const cf = useLoad(() => api.get<CloudflareSettings>("/api/cloudflare"));
   // New sites get the DNS switch on as soon as Cloudflare is set up.
   useEffect(() => {
-    if (isNew && cf.data?.configured && !site.cloudflare) set("cloudflare", { proxied: cf.data.proxied });
+    if (isNew && cf.data?.configured && !site.cloudflare) {
+      const proxied = cf.data.proxied;
+      setSite(old => ({
+        ...old,
+        cloudflare: { proxied },
+        ...(proxied && old.mode === "proxy" && old.tls === "auto" && dnsProviders.some(p => p.id === "cloudflare" && p.ready) ? {tls:"dns" as const,dnsProvider:"cloudflare"} : {}),
+      }));
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cf.data]);
 
@@ -640,6 +647,9 @@ function SiteEditor({
                 <span className="hint">{tr("sitesPage.onlyConnectionsFromTheCdn")}</span>
               </label>
             )}
+            {site.cloudflare?.proxied && !site.edgeOnly?.enabled && !global?.global.edgeOnly?.enabled && (
+              <button type="button" className="btn sm" onClick={()=>set("edgeOnly",{enabled:true,providers:["cloudflare"],networks:[],noLan:false})}>{tr("repair24.edge")}</button>
+            )}
             {site.edgeOnly?.enabled && <EdgeOnlyFields v={site.edgeOnly} onChange={(v) => set("edgeOnly", v)} data={global} />}
             {site.mode !== "raw" && site.tls !== "off" && (
               <label className="field">
@@ -691,6 +701,26 @@ function SiteEditor({
                 )}
               </div>
             )}
+            {site.mode !== "raw" && <details open={!!site.scanner}>
+              <summary>{tr("defense24.scanner")}</summary>
+              <div className="stack">
+                <select value={site.scanner?.action ?? ""} onChange={e => set("scanner",e.target.value ? {groups:["general"], ...site.scanner, action:e.target.value} : undefined)}>
+                  <option value="">{tr("ui.off")}</option>
+                  {["report","block","ban"].map(action => <option key={action} value={action}>{tr("defense24."+action)}</option>)}
+                </select>
+                {site.scanner && <>
+                  <span className="hint">{tr("defense24.scannerHint")}</span>
+                  {["general","wordpress","php","java","debug"].map(g => <label key={g}>
+                    <input type="checkbox" checked={site.scanner!.groups.includes(g)} onChange={e => {
+                      const policy=site.scanner!;
+                      set("scanner",{...policy,groups:e.target.checked ? [...policy.groups,g] : policy.groups.filter(x=>x!==g)});
+                    }} /> {tr("defense24."+g)}
+                  </label>)}
+                  <span>{tr("defense24.except")}</span>
+                  <ListArea value={site.scanner.except} onChange={except=>set("scanner",{...site.scanner!,except})} rows={2} placeholder="/debug/health" />
+                </>}
+              </div>
+            </details>}
             {site.mode !== "raw" && site.mode !== "redirect" && (
               <details open={(site.guardOpenPaths ?? []).length > 0}>
                 <summary>{t("site.guardOpen.label")}</summary>

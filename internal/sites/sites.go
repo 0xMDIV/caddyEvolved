@@ -40,14 +40,15 @@ const (
 
 // Site is one virtual host.
 type Site struct {
-	ID               string   `json:"id"`
-	Domains          []string `json:"domains"`
-	Mode             string   `json:"mode"`
-	Upstreams        []string `json:"upstreams,omitempty"`
-	UpstreamTLS      bool     `json:"upstreamTls,omitempty"`
-	UpstreamInsecure bool     `json:"upstreamInsecure,omitempty"`
-	LBPolicy         string   `json:"lbPolicy,omitempty"`
-	HealthURI        string   `json:"healthUri,omitempty"`
+	Scanner          *ScannerPolicy `json:"scanner,omitempty"`
+	ID               string         `json:"id"`
+	Domains          []string       `json:"domains"`
+	Mode             string         `json:"mode"`
+	Upstreams        []string       `json:"upstreams,omitempty"`
+	UpstreamTLS      bool           `json:"upstreamTls,omitempty"`
+	UpstreamInsecure bool           `json:"upstreamInsecure,omitempty"`
+	LBPolicy         string         `json:"lbPolicy,omitempty"`
+	HealthURI        string         `json:"healthUri,omitempty"`
 	// Active health check (with HealthURI): how often and how long caddy
 	// asks; passive: how many failed requests within FailDuration mark an
 	// upstream down. Empty/0 = caddy's defaults (passive off).

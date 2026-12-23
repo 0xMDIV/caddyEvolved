@@ -96,7 +96,8 @@ func (f Firewall) ListByID(id string) (blocklists.List, bool) {
 // renders them into the firewall file; a ban expires after Hours (0 =
 // never), and with Escalate each repeat doubles it, the third is permanent.
 type AutoBan struct {
-	Enabled bool `json:"enabled"`
+	LoginFailures []LoginFailureRule `json:"loginFailures,omitempty"`
+	Enabled       bool               `json:"enabled"`
 	// Traps are path patterns (caddy's path matcher, * as wildcard) no real
 	// visitor requests. They answer 404 for everyone and ban the client.
 	Traps []string `json:"traps,omitempty"`
@@ -120,8 +121,31 @@ func (f Firewall) AutoBanOn() bool { return f.Enabled && f.AutoBan.Enabled }
 
 var reTrap = regexp.MustCompile(`^[/*][^\s{}"'\x60\\]{0,200}$`)
 
+// LoginFailureRule counts only exact POST responses from a configured host.
+type LoginFailureRule struct {
+	Host      string `json:"host"`
+	Path      string `json:"path"`
+	Status    int    `json:"status"`
+	Threshold int    `json:"threshold"`
+	Minutes   int    `json:"minutes"`
+}
+
 func (a AutoBan) validate() []string {
 	var problems []string
+	if len(a.LoginFailures) > 64 {
+		problems = append(problems, "Maximum 64 failed login rules")
+	}
+	seenLogins := map[string]bool{}
+	for _, r := range a.LoginFailures {
+		id := fmt.Sprintf("%s|%s|%d", strings.ToLower(r.Host), strings.TrimSuffix(r.Path, "/"), r.Status)
+		if seenLogins[id] {
+			problems = append(problems, "Duplicate login failure rule")
+		}
+		seenLogins[id] = true
+		if r.Host == "" || len(r.Host) > 253 || strings.ContainsAny(r.Host, " /*:") || !reWAFPath.MatchString(r.Path) || len(r.Path) > 256 || r.Path == "/" || r.Status < 400 || r.Status >= 500 || r.Threshold < 2 || r.Threshold > 100 || r.Minutes < 1 || r.Minutes > 10 {
+			problems = append(problems, "Login rule requires a host, exact path, 4xx status, 2–100 failures and 1–10 minutes")
+		}
+	}
 	if len(a.Traps) > 300 {
 		problems = append(problems, "Auto-Bann: höchstens 300 Fallen")
 	}
