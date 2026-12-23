@@ -20,5 +20,5 @@ if [ ! -x /out/caddy-crowdsec ]; then
   go install github.com/caddyserver/xcaddy/cmd/xcaddy@latest
   xcaddy build v2.11.9 --output /out/caddy-crowdsec --with github.com/hslatman/caddy-crowdsec-bouncer/http
 fi
-CEV_CADDY_CROWDSEC=/out/caddy-crowdsec CEV_CADDY_BINS=/out/caddy-full,/out/caddy-full-oldcrs go test -tags integration -count=1 -run Integration ./internal/sites ./internal/builder
+CEV_CADDY_CROWDSEC=/out/caddy-crowdsec CEV_CADDY_BINS=/out/caddy-full,/out/caddy-full-oldcrs go test -tags integration -count=1 -run Integration ./internal/sites ./internal/builder ./internal/api
 '

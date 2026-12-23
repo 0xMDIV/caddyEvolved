@@ -3,16 +3,17 @@ import { IconDownload, IconShieldCheck, IconShieldX } from "@tabler/icons-react"
 import { AIAuditEntry, AIAuditResponse, api, fmtTime } from "../api";
 import { Redacted } from "./ip";
 import { Badge, ErrorBox, Spinner, useLoad } from "./ui";
+import { currentLanguage, tr, lazy } from "../i18n";
 
-const KIND: Record<string, [string, "ok" | "err" | "warn" | "info" | undefined]> = {
-  request: ["Anfrage", undefined],
-  proposal: ["Vorschlag", "warn"],
-  approved: ["freigegeben", "ok"],
-  rejected: ["abgelehnt", "err"],
-  expired: ["verfallen", "info"],
-  executed: ["ausgeführt", "ok"],
-  note: ["Notiz der KI", "info"],
-};
+const KIND: Record<string, [string, "ok" | "err" | "warn" | "info" | undefined]> = lazy(() => ({
+  request: [tr("ui.request"), undefined],
+  proposal: [tr("aiaudit.proposal"), "warn"],
+  approved: [tr("aiaudit.approved"), "ok"],
+  rejected: [tr("ui.rejected"), "err"],
+  expired: [tr("ui.expired2"), "info"],
+  executed: [tr("ui.carriedOut"), "ok"],
+  note: [tr("aiaudit.noteFromTheAi"), "info"],
+}));
 
 function fmtSize(n: number) {
   return n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`;
@@ -28,44 +29,43 @@ export function AIAuditView({ chat }: { chat?: string }) {
   return (
     <div className="card stack" style={{ gap: 12 }}>
       <div className="row">
-        <h2 style={{ margin: 0 }}>KI-Protokoll</h2>
+        <h2 style={{ margin: 0 }}>{tr("aiaudit.aiLog")}</h2>
         {d &&
           (d.ok ? (
             <Badge kind="ok">
-              <IconShieldCheck size={13} /> Kette intakt
+              <IconShieldCheck size={13} />{" "}{tr("aiaudit.chainIntact")}
             </Badge>
           ) : (
             <Badge kind="err">
-              <IconShieldX size={13} /> Kette gebrochen ab Eintrag {d.brokenAt}
+              <IconShieldX size={13} />{" "}{tr("aiaudit.chainBrokenFromEntry", { brokenAt: d.brokenAt })}
             </Badge>
           ))}
         <span className="spacer" />
         {d && (
           <span className="small muted">
-            {d.total.toLocaleString("de-DE")} Einträge · {fmtSize(d.sizeBytes)}
+            {tr("aiaudit.entries", { value: d.total.toLocaleString(currentLanguage()), sizeBytes: fmtSize(d.sizeBytes) })}
           </span>
         )}
         <a className="btn sm" href="/api/ai/audit/export" download>
-          <IconDownload size={14} /> Exportieren
+          <IconDownload size={14} />{" "}{tr("aiaudit.export")}
         </a>
       </div>
       <div className="small muted">
-        Jede Anfrage an die KI, jeder Vorschlag, jede Entscheidung und jede ausgeführte Aktion – nur anhängend, nicht änderbar und nicht löschbar. Jeder
-        Eintrag enthält die Prüfsumme des vorigen; wird eine Zeile in der Datei geändert oder entfernt, zeigt das die Kette.
+        {tr("aiaudit.everyRequestToTheAi")}
       </div>
       <ErrorBox error={data.error} />
       {!d && data.loading && <Spinner />}
-      {d && d.entries.length === 0 && <div className="empty">Noch keine Einträge.</div>}
+      {d && d.entries.length === 0 && <div className="empty">{tr("aiaudit.noEntriesYet")}</div>}
       {d && d.entries.length > 0 && (
         <div className="table-wrap">
           <table>
             <thead>
               <tr>
                 <th>#</th>
-                <th>Zeit</th>
-                <th>Art</th>
-                <th>Wer</th>
-                <th>Was</th>
+                <th>{tr("ui.time")}</th>
+                <th>{tr("ui.type")}</th>
+                <th>{tr("ui.who")}</th>
+                <th>{tr("aiaudit.what")}</th>
               </tr>
             </thead>
             <tbody>
@@ -76,7 +76,7 @@ export function AIAuditView({ chat }: { chat?: string }) {
                     <td className="small nowrap">{fmtTime(e.ts)}</td>
                     <td>
                       {e.kind === "executed" && (e.status ?? 0) >= 400 ? (
-                        <Badge kind="err">fehlgeschlagen</Badge>
+                        <Badge kind="err">{tr("ui.failed")}</Badge>
                       ) : (
                         <Badge kind={KIND[e.kind]?.[1]}>{KIND[e.kind]?.[0] ?? e.kind}</Badge>
                       )}
@@ -98,19 +98,19 @@ export function AIAuditView({ chat }: { chat?: string }) {
                           )}
                           {e.model && (
                             <>
-                              <dt>Modell</dt>
+                              <dt>{tr("ui.model")}</dt>
                               <dd className="mono">{e.model}</dd>
                             </>
                           )}
                           {e.text && (
                             <>
-                              <dt>Text</dt>
+                              <dt>{tr("aiaudit.text")}</dt>
                               <dd style={{ whiteSpace: "pre-wrap" }}>{e.text}</dd>
                             </>
                           )}
                           {e.args !== undefined && (
                             <>
-                              <dt>Argumente</dt>
+                              <dt>{tr("aiaudit.arguments")}</dt>
                               <dd>
                                 <pre className="ai-pre">
                                   <Redacted text={JSON.stringify(e.args, null, 2)} />
@@ -120,7 +120,7 @@ export function AIAuditView({ chat }: { chat?: string }) {
                           )}
                           {e.result && (
                             <>
-                              <dt>Ergebnis</dt>
+                              <dt>{tr("ui.result")}</dt>
                               <dd>
                                 <pre className="ai-pre">
                                   <Redacted text={e.result} />
@@ -140,7 +140,7 @@ export function AIAuditView({ chat }: { chat?: string }) {
       )}
       {d && d.total > d.entries.length && (
         <button className="btn" style={{ alignSelf: "center" }} onClick={() => setLimit(limit + 200)}>
-          Ältere laden
+          {tr("aiaudit.loadOlderOnes")}
         </button>
       )}
     </div>

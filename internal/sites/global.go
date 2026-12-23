@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"caddyevolved/internal/blocklists"
@@ -31,6 +32,10 @@ type Global struct {
 	Metrics Metrics `json:"metrics"`
 	// EdgeOnly is the default for every site without its own (D10).
 	EdgeOnly EdgeOnly `json:"edgeOnly"`
+	// ErrorPages shows caddyEvolved's pages for errors caddy raises (pages.go).
+	ErrorPages bool `json:"errorPages,omitempty"`
+	// Wildcards replace single certificates per domain (wildcard.go).
+	Wildcards []Wildcard `json:"wildcards,omitempty"`
 }
 
 // RealIP makes caddy trust proxies in front of it, so access lists, rate
@@ -95,9 +100,11 @@ type Caps struct {
 	Cache        bool            `json:"cache"`
 	Brotli       bool            `json:"brotli"`
 	WebDAV       bool            `json:"webdav"`
-	Geo          bool            `json:"geo"` // maxmind_geolocation matcher
-	WAF          bool            `json:"waf"` // coraza
-	DNS          map[string]bool `json:"dns"` // provider names, e.g. "cloudflare"
+	Geo          bool            `json:"geo"`       // maxmind_geolocation matcher
+	WAF          bool            `json:"waf"`       // coraza
+	DailyRoll    bool            `json:"dailyRoll"` // log roll_interval, caddy ≥ 2.11
+	Wildcard     bool            `json:"wildcard"`  // subdomains share a wildcard certificate, caddy ≥ 2.10
+	DNS          map[string]bool `json:"dns"`       // provider names, e.g. "cloudflare"
 }
 
 // CapsFromModules reads the module IDs `caddy list-modules` prints.
@@ -121,6 +128,26 @@ func CapsFromModules(mods map[string]bool) Caps {
 		}
 	}
 	return c
+}
+
+var reCaddyVersion = regexp.MustCompile(`^v?(\d+)\.(\d+)`)
+
+// HasDailyRoll reports whether this caddy version knows roll_interval.
+func HasDailyRoll(version string) bool { return atLeast(version, 11) }
+
+// ReusesWildcard reports whether this caddy version serves subdomains with
+// an existing wildcard certificate instead of getting their own.
+func ReusesWildcard(version string) bool { return atLeast(version, 10) }
+
+// atLeast: caddy version ≥ 2.min.
+func atLeast(version string, min int) bool {
+	m := reCaddyVersion.FindStringSubmatch(strings.TrimSpace(version))
+	if m == nil {
+		return false
+	}
+	major, _ := strconv.Atoi(m[1])
+	minor, _ := strconv.Atoi(m[2])
+	return major > 2 || major == 2 && minor >= min
 }
 
 // CloudflareRanges are Cloudflare's built-in proxy ranges.
@@ -178,6 +205,7 @@ func (g *Global) Normalize() {
 	g.Firewall.Normalize()
 	g.Metrics.normalize()
 	g.EdgeOnly.normalize()
+	g.Wildcards = normalizeWildcards(g.Wildcards)
 }
 
 // Validate reports every problem, worded for the UI.
@@ -240,6 +268,7 @@ func (g Global) Validate() error {
 	problems = append(problems, g.Firewall.validate()...)
 	problems = append(problems, g.Metrics.validate()...)
 	problems = append(problems, g.EdgeOnly.validate()...)
+	problems = append(problems, validateWildcards(g.Wildcards)...)
 	if len(problems) > 0 {
 		return &ValidationError{Problems: problems}
 	}

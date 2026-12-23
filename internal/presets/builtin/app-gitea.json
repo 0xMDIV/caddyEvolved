@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "id": "app-gitea",
+  "name": "App: Gitea / Forgejo",
+  "description": "Git hosting: standard headers, health check, admin pages and metrics blocked.",
+  "level": "safe",
+  "risks": "The site administration is then only reachable directly on the server. Set ROOT_URL to the public address.",
+  "app": {
+    "images": [
+      "gitea/gitea",
+      "forgejo/forgejo",
+      "forgejo-contrib/forgejo"
+    ],
+    "ports": [
+      3000
+    ],
+    "ownLogin": true,
+    "match": [
+      "Powered by Gitea",
+      "Powered by Forgejo",
+      "content=\"Gitea",
+      "content=\"Forgejo"
+    ]
+  },
+  "site": {
+    "app": "gitea",
+    "securityHeaders": "standard",
+    "compress": true,
+    "healthUri": "/api/healthz",
+    "healthInterval": "30s",
+    "healthTimeout": "5s",
+    "adminPaths": {
+      "paths": [
+        "/-/admin*",
+        "/metrics"
+      ]
+    }
+  }
+}

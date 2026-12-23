@@ -16,6 +16,8 @@ import (
 
 	"caddyevolved/internal/blocklists"
 	"caddyevolved/internal/events"
+	"caddyevolved/internal/ipspec"
+	"slices"
 )
 
 // Mirror blocked addresses into a Cloudflare IP list (D18), so they are
@@ -55,8 +57,7 @@ func (s *Server) loadCFMirror() cfMirror {
 }
 
 func (s *Server) saveCFMirror(m cfMirror) error {
-	data, _ := json.MarshalIndent(m, "", "  ")
-	return os.WriteFile(s.cfMirrorFile(), data, 0o600)
+	return writeFileAtomic(s.cfMirrorFile(), m)
 }
 
 // cfMirrorEntries collects what to mirror, in priority order, each once,
@@ -75,6 +76,7 @@ func (s *Server) cfMirrorEntries(max int) []string {
 			src = append(src, loaded[id]...)
 		}
 	}
+	allowed := ipspec.Prefixes(g.Firewall.Allow, s.NeverBan.Env())
 	seen := map[string]bool{}
 	var out []string
 	for _, e := range src {
@@ -100,10 +102,10 @@ func (s *Server) cfMirrorEntries(max int) []string {
 		if seen[v] {
 			continue
 		}
-		if s.NeverBan != nil {
-			if _, hit := s.NeverBan.Check(p.Addr().String()); hit {
-				continue
-			}
+		// Cloudflare knows no exceptions: a network that holds a protected or
+		// allowed address stays local, where the exception wins.
+		if _, hit := s.NeverBan.Check(p.String()); hit || slices.ContainsFunc(allowed, p.Overlaps) {
+			continue
 		}
 		seen[v] = true
 		out = append(out, v)
@@ -113,6 +115,8 @@ func (s *Server) cfMirrorEntries(max int) []string {
 
 // syncCFMirror pushes the entries when they changed (force: always).
 func (s *Server) syncCFMirror(ctx context.Context, force bool) (cfMirror, error) {
+	s.mirrorMu.Lock()
+	defer s.mirrorMu.Unlock()
 	m := s.loadCFMirror()
 	if !m.Enabled {
 		return m, errors.New("Spiegeln ist aus")
@@ -152,7 +156,9 @@ func (s *Server) syncCFMirror(ctx context.Context, force bool) (cfMirror, error)
 	} else {
 		m.LastError, m.LastCount, m.Hash = "", len(entries), hash
 	}
-	_ = s.saveCFMirror(m)
+	if saveErr := s.saveCFMirror(m); saveErr != nil {
+		return m, saveErr
+	}
 	s.Events.Record(events.Event{Kind: events.KindBackground, Step: "cloudflare-mirror", OK: err == nil,
 		Summary: "Sperren zu Cloudflare gespiegelt", Error: m.LastError, Meta: map[string]any{"entries": len(entries)}})
 	if err != nil {
@@ -172,6 +178,8 @@ func (s *Server) handleCFMirrorSave(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "bad_request", errText(err))
 		return
 	}
+	s.mirrorMu.Lock()
+	defer s.mirrorMu.Unlock()
 	m := s.loadCFMirror()
 	m.Enabled, m.AccountID = in.Enabled, strings.TrimSpace(in.AccountID)
 	if in.ListName != "" {

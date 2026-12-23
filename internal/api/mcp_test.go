@@ -25,11 +25,11 @@ func testServer(t *testing.T) (*Server, string, string) {
 	if err := store.SetPassword("Sehr-Geheim-123!"); err != nil {
 		t.Fatal(err)
 	}
-	read, _, err := store.CreateToken("leser", auth.ScopeRead, 0)
+	read, _, err := store.CreateToken(auth.TokenSpec{Name: "leser", Scope: auth.ScopeRead})
 	if err != nil {
 		t.Fatal(err)
 	}
-	write, _, err := store.CreateToken("schreiber", auth.ScopeWrite, 0)
+	write, _, err := store.CreateToken(auth.TokenSpec{Name: "schreiber", Scope: auth.ScopeWrite})
 	if err != nil {
 		t.Fatal(err)
 	}

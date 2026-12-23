@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "id": "waf-detection-only",
+  "name": "WAF: detection only",
+  "description": "Switches the web application firewall on for the chosen sites, but only logs what it would block. The first step for an app without a tested profile.",
+  "level": "safe",
+  "risks": "Costs some CPU time per request. Blocks nothing.",
+  "plugins": [
+    {
+      "id": "coraza"
+    }
+  ],
+  "site": {
+    "waf": {
+      "enabled": true,
+      "mode": "detect"
+    }
+  }
+}

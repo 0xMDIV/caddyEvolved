@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"caddyevolved/internal/auth"
+	"caddyevolved/internal/history"
 )
 
 // sessionCookie is the only credential the browser keeps.
@@ -31,6 +32,10 @@ type Session struct {
 	// Token is set for API tokens (name), Scope then limits what it may do.
 	Token string
 	Scope string
+	// Areas limit an API token further; empty means everything.
+	Areas []string
+	// Agent is the maintenance agent's in-process identity (F5).
+	Agent bool
 }
 
 // sessionFromContext returns the login for handlers that need the actor.
@@ -58,7 +63,7 @@ func (s *Server) middleware(next http.Handler) http.Handler {
 		if routable(s.Bind) && !s.Insecure {
 			h.Set("Strict-Transport-Security", "max-age=31536000")
 		}
-		next.ServeHTTP(w, r)
+		next.ServeHTTP(s.withLanguage(w, r), r)
 	})
 }
 
@@ -83,7 +88,10 @@ func (s *Server) auth(next http.HandlerFunc) http.HandlerFunc {
 			writeErr(w, http.StatusForbidden, "token_readonly", "Dieses API-Token darf nur lesen")
 			return
 		}
-		r = r.WithContext(context.WithValue(r.Context(), sessionCtxKey, sess))
+		if !tokenAreaOK(w, r, sess) {
+			return
+		}
+		r = r.WithContext(history.WithActor(context.WithValue(r.Context(), sessionCtxKey, sess), actorOf(r, sess)))
 		if !sess.Bearer {
 			// Whoever works in the WebUI must not lock themselves out.
 			s.NeverBan.SeenWebUI(clientIP(r))
@@ -111,16 +119,16 @@ func (s *Server) resolveSession(r *http.Request) (Session, bool) {
 	if !s.Auth.HasPassword() {
 		return Session{}, false
 	}
+	// Only set in-process (agentContext); no request from outside carries it.
+	if run, ok := agentRunFromContext(r.Context()); ok {
+		return Session{ID: "agent-" + run, Remote: "agent", Bearer: true, Agent: true}, true
+	}
 	id, bearer := "", false
 	if hdr := r.Header.Get("Authorization"); strings.HasPrefix(hdr, "Bearer ") {
 		id, bearer = strings.TrimSpace(strings.TrimPrefix(hdr, "Bearer ")), true
 	}
 	if strings.HasPrefix(id, auth.TokenPrefix) {
-		t, ok := s.Auth.ValidateToken(id)
-		if !ok {
-			return Session{}, false
-		}
-		return Session{ID: t.ID, Remote: clientIP(r), Bearer: true, Token: t.Name, Scope: t.Scope}, true
+		return s.resolveToken(r, id)
 	}
 	if id == "" {
 		if c, err := r.Cookie(sessionCookie); err == nil {

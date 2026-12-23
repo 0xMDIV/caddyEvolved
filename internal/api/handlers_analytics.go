@@ -156,6 +156,8 @@ type statusRecorder struct {
 	status int
 }
 
+func (r *statusRecorder) Unwrap() http.ResponseWriter { return r.ResponseWriter }
+
 func (r *statusRecorder) WriteHeader(code int) {
 	r.status = code
 	r.ResponseWriter.WriteHeader(code)
@@ -167,8 +169,22 @@ func (s *Server) audit(w http.ResponseWriter, r *http.Request, sess Session, nex
 	rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
 	start := time.Now()
 	next(rec, r)
+	s.Events.Record(events.Event{
+		Kind: events.KindAudit, Step: r.Method + " " + r.URL.Path, OK: rec.status < 400,
+		Summary: fmt.Sprintf("%s %s → %d", r.Method, r.URL.Path, rec.status),
+		Meta: map[string]any{
+			"method": r.Method, "path": r.URL.Path, "status": rec.status,
+			"remote": clientIP(r), "actor": actorOf(r, sess), "ms": time.Since(start).Milliseconds(),
+		},
+	})
+}
+
+// actorOf names who acts, for the audit log and the change history.
+func actorOf(r *http.Request, sess Session) string {
 	actor := "session " + shortID(sess.ID)
 	switch {
+	case sess.Agent:
+		actor = "agent (Lauf " + strings.TrimPrefix(sess.ID, "agent-") + ")"
 	case sess.Token != "":
 		actor = "token " + sess.Token
 		if via := r.Header.Get("X-CaddyEvolved-Via"); via != "" {
@@ -180,14 +196,7 @@ func (s *Server) audit(w http.ResponseWriter, r *http.Request, sess Session, nex
 		// An AI proposal the user of this session approved.
 		actor = "ai (chat " + r.Header.Get("X-CaddyEvolved-Chat") + ", " + actor + ")"
 	}
-	s.Events.Record(events.Event{
-		Kind: events.KindAudit, Step: r.Method + " " + r.URL.Path, OK: rec.status < 400,
-		Summary: fmt.Sprintf("%s %s → %d", r.Method, r.URL.Path, rec.status),
-		Meta: map[string]any{
-			"method": r.Method, "path": r.URL.Path, "status": rec.status,
-			"remote": clientIP(r), "actor": actor, "ms": time.Since(start).Milliseconds(),
-		},
-	})
+	return actor
 }
 
 func shortID(id string) string {
@@ -211,20 +220,18 @@ func (s *Server) StartBackground(ctx context.Context) {
 		s.ensureAccessLog()
 	}
 	s.startNeverBan(ctx)
-	s.Sites.SetOptions(s.siteOptions())
-	if s.Sites.NeedsSync() {
-		var reloaded bool
-		err := s.Sites.Sync(ctx, s.siteCommit(&reloaded))
-		s.Events.Record(events.Event{
-			Kind: events.KindConfig, Step: "sites-sync", OK: err == nil,
-			Summary: "Sites neu geschrieben (Log, Schutzregeln)", Error: errText(err),
-		})
-	}
+	_ = s.resyncSites(ctx, "Sites neu geschrieben (Log, Schutzregeln)")
+	go s.resyncLoop(ctx)
+	s.syncWebUISite(ctx)
 	go s.autoBackupLoop(ctx)
+	go s.offsiteLoop(ctx)
+	go s.blockLoop(ctx)
+	go s.instanceLoop(ctx)
 	s.startStats(ctx)
-	onEntry := []func(accesslog.Entry){s.metrics.observe, s.lokiObserve}
+	onEntry := []func(accesslog.Entry){s.metrics.observe, s.lokiObserve, s.defenseObserve, s.hass.rate.observe, s.streamObserve}
 	if s.Bans != nil {
 		onEntry = append(onEntry, s.Bans.Observe)
+		s.Bans.OnBan(s.publishBan)
 		go s.autobanLoop(ctx)
 	}
 	if s.Stats != nil {
@@ -236,9 +243,16 @@ func (s *Server) StartBackground(ctx context.Context) {
 		}
 	}
 	go s.firewallLoop(ctx)
+	go s.agentLoop(ctx)
+	go s.defenseLoop(ctx)
 	go s.backendLoop(ctx)
+	go s.maintenanceLoop(ctx)
+	go s.guestLoop(ctx)
+	go s.scheduleLoop(ctx)
+	go s.ctLoop(ctx)
 	go s.alarmLoop(ctx)
 	go s.lokiLoop(ctx)
+	go s.hassLoop(ctx)
 	go s.wafAuditLoop(ctx)
 	go s.Sys.Run(ctx, 5*time.Second)
 	s.Analytics.Follow(ctx, s.Paths.AccessLog)
@@ -355,7 +369,7 @@ func (s *Server) statsSettings() map[string]any {
 		}
 	}
 	return map[string]any{
-		"enabled": true, "retentionDays": s.Stats.Retention(), "timezone": name, "firstDay": s.Stats.FirstDay(),
+		"enabled": true, "retentionDays": s.Stats.Retention(), "anonDays": s.Stats.AnonDays(), "timezone": name, "firstDay": s.Stats.FirstDay(),
 	}
 }
 
@@ -369,7 +383,8 @@ func (s *Server) handleStatsSettingsPut(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	var req struct {
-		RetentionDays int `json:"retentionDays"`
+		RetentionDays int  `json:"retentionDays"`
+		AnonDays      *int `json:"anonDays"` // missing = unchanged
 	}
 	if err := decode(r, &req); err != nil || req.RetentionDays < 1 || req.RetentionDays > 3650 {
 		writeErr(w, http.StatusBadRequest, "bad_retention", "retentionDays: 1 bis 3650")
@@ -378,6 +393,16 @@ func (s *Server) handleStatsSettingsPut(w http.ResponseWriter, r *http.Request) 
 	if err := s.Stats.SetRetention(req.RetentionDays); err != nil {
 		writeErr(w, http.StatusInternalServerError, "save_failed", err.Error())
 		return
+	}
+	if req.AnonDays != nil {
+		if *req.AnonDays < 0 || *req.AnonDays > 3650 {
+			writeErr(w, http.StatusBadRequest, "bad_retention", "anonDays: 0 (nie) bis 3650")
+			return
+		}
+		if err := s.Stats.SetAnonDays(*req.AnonDays); err != nil {
+			writeErr(w, http.StatusInternalServerError, "save_failed", err.Error())
+			return
+		}
 	}
 	writeJSON(w, http.StatusOK, s.statsSettings())
 }
