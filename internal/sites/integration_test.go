@@ -32,6 +32,9 @@ func TestIntegrationValidateGolden(t *testing.T) {
 			opt.Global.Firewall.BlockCountries = nil
 			opt.Caps.Geo = false
 			opt.AccessLog = filepath.Join(dir, "access.log")
+			if v, err := exec.Command(bin, "version").Output(); err == nil {
+				opt.Roll.KeepDays, opt.Roll.Daily = 14, HasDailyRoll(string(v))
+			}
 			opt.FirewallPath = filepath.Join(dir, "firewall.caddy")
 			os.WriteFile(opt.FirewallPath, []byte(RenderFirewall(opt)), 0o644)
 			for name, c := range goldenSites() {

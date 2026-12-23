@@ -4,7 +4,7 @@
 // key missing everywhere shows the key – never an empty text.
 // Placeholders: {name}; plurals: {count, plural, one {# file} other {# files}}.
 // Terms in i18n/glossary.json stay English in every language.
-import { createContext, ReactNode, useCallback, useContext, useMemo, useState } from "react";
+import { createContext, Fragment, ReactNode, useCallback, useContext, useMemo, useState } from "react";
 
 type Tree = { [k: string]: string | Tree };
 
@@ -31,7 +31,10 @@ export const LANGUAGES = [SOURCE, ...Object.keys(catalogs).filter((l) => l !== S
 /** Each language in its own name. */
 export const LANGUAGE_NAMES: Record<string, string> = { en: "English", de: "Deutsch", fr: "Français", es: "Español", it: "Italiano", nl: "Nederlands", pl: "Polski", pt: "Português" };
 
-export type Params = Record<string, string | number>;
+/** Placeholder values; like in JSX, null, undefined and false show nothing. */
+export type Params = Record<string, string | number | boolean | null | undefined>;
+
+const shown = (v: Params[string]) => (v === null || v === undefined || typeof v === "boolean" ? "" : String(v));
 
 const plural = /\{(\w+), plural,((?:\s*(?:=\d+|zero|one|two|few|many|other)\s*\{[^{}]*\})+)\s*\}/g;
 const pcase = /(=\d+|zero|one|two|few|many|other)\s*\{([^{}]*)\}/g;
@@ -52,7 +55,7 @@ function format(lang: string, text: string, p?: Params): string {
     const form = cases[`=${n}`] ?? cases[cat] ?? cases.other ?? "";
     return form.replace(/#/g, n.toLocaleString(lang));
   });
-  return text.replace(/\{(\w+)\}/g, (m, name: string) => (name in p ? String(p[name]) : m));
+  return text.replace(/\{(\w+)\}/g, (m, name: string) => (name in p ? shown(p[name]) : m));
 }
 
 let current = SOURCE;
@@ -65,6 +68,48 @@ export function currentLanguage(): string {
 /** Translate outside React components (uses the current language). */
 export function tr(key: string, params?: Params): string {
   return translate(current, key, params);
+}
+
+/**
+ * lazy builds a module-level table of texts when it is used, once per
+ * language: at load time the language is not known yet.
+ */
+export function lazy<T extends object>(build: () => T): T {
+  let lang = "";
+  let value = build();
+  const get = () => {
+    if (lang !== current) {
+      value = build();
+      lang = current;
+    }
+    return value;
+  };
+  return new Proxy(value, {
+    get: (_, k) => {
+      const v = Reflect.get(get(), k);
+      return typeof v === "function" ? v.bind(get()) : v;
+    },
+    has: (_, k) => Reflect.has(get(), k),
+    ownKeys: () => Reflect.ownKeys(get()),
+    getOwnPropertyDescriptor: (_, k) => Reflect.getOwnPropertyDescriptor(get(), k),
+  });
+}
+
+type Tag = ReactNode | ((text: string) => ReactNode);
+
+/** Rich shows a text with elements in it: <0>text</0> or <1/> refer to tags. */
+export function Rich({ k, p, tags }: { k: string; p?: Params; tags: Tag[] }) {
+  const { t } = useT();
+  const parts = t(k, p).split(/(<\d+>.*?<\/\d+>|<\d+\/>)/s);
+  return (
+    <>
+      {parts.map((part, i) => {
+        const m = part.match(/^<(\d+)(?:\/>|>(.*)<\/\d+>$)/s);
+        const tag = m && tags[Number(m[1])];
+        return <Fragment key={i}>{!m ? part : typeof tag === "function" ? tag(m[2] ?? "") : tag}</Fragment>;
+      })}
+    </>
+  );
 }
 
 /** Whether a key exists (in any language). */

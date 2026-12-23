@@ -51,7 +51,7 @@ func FileName(kind, host string, at time.Time, encrypted bool) string {
 	if encrypted {
 		ext = "cevbak"
 	}
-	return fmt.Sprintf("%s-%s-%s.%s", kind, host, at.UTC().Format("20060102-150405"), ext)
+	return fmt.Sprintf("%s-%s-%s.%s", kind, host, at.UTC().Format("20060102-150405.000000000"), ext)
 }
 
 func kindOf(name string) string {

@@ -5,6 +5,7 @@ import { navigate } from "../router";
 import { Badge, ErrorBox, PageHead, Spinner, useAction, useLoad } from "../components/ui";
 import { pendingBuild, PendingBuildBanner } from "./PluginSettings";
 import { IconPlayerPlayFilled, IconPlayerStopFilled, IconRefresh } from "@tabler/icons-react";
+import { tr } from "../i18n";
 
 export default function Dashboard() {
   const status = useLoad(() => api.get<StatusResponse>("/api/status"));
@@ -24,7 +25,7 @@ export default function Dashboard() {
   }, []);
 
   async function service(action: string) {
-    await run(action, () => api.post(`/api/service/${action}?unit=caddy.service`), `caddy: ${action} ausgeführt`);
+    await run(action, () => api.post(`/api/service/${action}?unit=caddy.service`), tr("dashboardPage.caddyDone", { action }));
     status.reload();
     events.reload();
   }
@@ -37,7 +38,7 @@ export default function Dashboard() {
     <>
       <PageHead title="Dashboard" sub={s?.host.hostname ? `Host ${s.host.hostname}` : undefined}>
         <button className="btn" onClick={() => (status.reload(), events.reload())} disabled={status.loading}>
-          {status.loading ? <Spinner /> : <IconRefresh size={16} />} Aktualisieren
+          {status.loading ? <Spinner /> : <IconRefresh size={16} />}{" "}{tr("ui.refresh")}
         </button>
       </PageHead>
       <ErrorBox error={status.error} />
@@ -55,25 +56,25 @@ export default function Dashboard() {
           )}
           <div className="grid grid-3">
             <div className="card stat">
-              <div className="label">Caddy-Dienst</div>
+              <div className="label">{tr("dashboardPage.caddyService")}</div>
               <div className="value">
-                {s.serviceActive ? <Badge kind="ok"><IconPlayerPlayFilled size={11} /> läuft</Badge> : <Badge kind="err"><IconPlayerStopFilled size={11} /> gestoppt</Badge>}
+                {s.serviceActive ? <Badge kind="ok"><IconPlayerPlayFilled size={11} />{" "}{tr("ui.running")}</Badge> : <Badge kind="err"><IconPlayerStopFilled size={11} />{" "}{tr("dashboardPage.stopped")}</Badge>}
               </div>
               <div className="small muted" style={{ marginTop: 6 }}>
                 {s.serviceState || "–"}
               </div>
             </div>
             <div className="card stat">
-              <div className="label">Caddy-Version</div>
-              <div className="value">{s.caddyVersion ? `v${s.caddyVersion.replace(/^v/, "")}` : "nicht installiert"}</div>
+              <div className="label">{tr("ui.caddyVersion")}</div>
+              <div className="value">{s.caddyVersion ? `v${s.caddyVersion.replace(/^v/, "")}` : tr("dashboardPage.notInstalled")}</div>
               <div className="small muted" style={{ marginTop: 6 }}>
-                {s.variant ? `Variante ${s.variant}` : ""}
+                {s.variant ? tr("dashboardPage.variant", { variant: s.variant }) : ""}
               </div>
             </div>
             <div className="card stat">
-              <div className="label">Admin-API</div>
+              <div className="label">{tr("dashboardPage.adminApi")}</div>
               <div className="value">
-                {s.adminReachable ? <Badge kind="ok">erreichbar</Badge> : <Badge kind="warn">nicht erreichbar</Badge>}
+                {s.adminReachable ? <Badge kind="ok">{tr("ui.reachable")}</Badge> : <Badge kind="warn">{tr("ui.notReachable")}</Badge>}
               </div>
               <div className="small muted mono" style={{ marginTop: 6 }}>
                 {s.adminUrl}
@@ -87,52 +88,52 @@ export default function Dashboard() {
               <div className="small muted" style={{ marginTop: 6 }}>
                 {s.host.init}
                 {s.host.virt ? ` · ${s.host.virt}` : ""}
-                {s.host.unprivilegedLxc ? " · unprivilegiert" : ""}
+                {s.host.unprivilegedLxc ? tr("dashboardPage.unprivileged") : ""}
               </div>
             </div>
           </div>
 
           <div className="grid grid-2">
             <div className="card">
-              <h2>Steuerung</h2>
+              <h2>{tr("dashboardPage.control")}</h2>
               <div className="row">
                 {(["start", "stop", "restart", "reload"] as const).map((a) => (
                   <button key={a} className={`btn ${a === "stop" ? "danger" : ""}`} disabled={!!busy} onClick={() => service(a)}>
                     {busy === a && <Spinner />}
-                    {{ start: "Starten", stop: "Stoppen", restart: "Neu starten", reload: "Neu laden" }[a]}
+                    {{ start: tr("dashboardPage.start"), stop: tr("dashboardPage.stop"), restart: tr("dashboardPage.restart"), reload: tr("dashboardPage.reload") }[a]}
                   </button>
                 ))}
               </div>
               <p className="small muted" style={{ marginBottom: 0 }}>
-                „Neu laden“ prüft das Caddyfile vorher und übernimmt es ohne Unterbrechung.
+                {tr("dashboardPage.reloadChecksTheCaddyfileFirst")}
               </p>
               <h3>Ports</h3>
               <div className="chips">
                 {(s.ports ?? []).map((p) => (
                   <Badge key={p.Port} kind={p.Own ? "ok" : p.Free ? undefined : "warn"}>
-                    :{p.Port} {p.Own ? "caddy" : p.Free ? "frei" : p.UsedBy || "belegt"}
+                    :{p.Port} {p.Own ? "caddy" : p.Free ? tr("dashboardPage.free") : p.UsedBy || tr("dashboardPage.inUse")}
                   </Badge>
                 ))}
-                {(s.ports ?? []).length === 0 && <span className="muted small">keine Angaben</span>}
+                {(s.ports ?? []).length === 0 && <span className="muted small">{tr("dashboardPage.noInformation")}</span>}
               </div>
             </div>
 
             <div className="card">
               <div className="row">
-                <h2 style={{ margin: 0 }}>Eingebaute Plugins</h2>
+                <h2 style={{ margin: 0 }}>{tr("dashboardPage.installedPlugins")}</h2>
                 <span className="spacer" />
                 <button className="btn sm" onClick={() => navigate("/build")}>
-                  Plugins verwalten
+                  {tr("dashboardPage.managePlugins")}
                 </button>
               </div>
               <div className="chips" style={{ marginTop: 12 }}>
                 {modules.map((p) => (
                   <Badge key={p.id} kind={p.active && !p.complete ? "warn" : "info"}>
                     {p.name}
-                    {p.active && !p.complete ? " · Zugangsdaten fehlen" : ""}
+                    {p.active && !p.complete ? tr("dashboardPage.credentialsMissing") : ""}
                   </Badge>
                 ))}
-                {modules.length === 0 && <span className="muted small">Keine Zusatz-Plugins im Binary (Standard-Caddy).</span>}
+                {modules.length === 0 && <span className="muted small">{tr("dashboardPage.noAdditionalPluginsInThe")}</span>}
               </div>
             </div>
 
@@ -141,18 +142,18 @@ export default function Dashboard() {
           </div>
 
           <div className="card">
-            <h2>Letzte Ereignisse</h2>
+            <h2>{tr("dashboardPage.latestEvents")}</h2>
             <ErrorBox error={events.error} />
             {recent.length === 0 ? (
-              <div className="empty">Noch keine Ereignisse.</div>
+              <div className="empty">{tr("dashboardPage.noEventsYet")}</div>
             ) : (
               <div className="table-wrap">
                 <table>
                   <thead>
                     <tr>
-                      <th>Zeit</th>
-                      <th>Art</th>
-                      <th>Ereignis</th>
+                      <th>{tr("ui.time")}</th>
+                      <th>{tr("ui.type")}</th>
+                      <th>{tr("dashboardPage.event")}</th>
                       <th></th>
                     </tr>
                   </thead>
@@ -169,7 +170,7 @@ export default function Dashboard() {
                           {e.summary || e.step}
                           {e.error && <div className="small" style={{ color: "var(--danger)" }}>{e.error}</div>}
                         </td>
-                        <td>{e.ok ? <Badge kind="ok">ok</Badge> : <Badge kind="err">Fehler</Badge>}</td>
+                        <td>{e.ok ? <Badge kind="ok">ok</Badge> : <Badge kind="err">{tr("ui.error2")}</Badge>}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -202,15 +203,15 @@ function TrafficCard() {
         <>
           <div className="row" style={{ marginTop: 10, gap: 18 }}>
             <div>
-              <div className="small muted">Anfragen</div>
+              <div className="small muted">{tr("ui.requests")}</div>
               <b>{fmtNum(tot?.requests)}</b>
             </div>
             <div>
-              <div className="small muted">Geblockt</div>
+              <div className="small muted">{tr("ui.blocked")}</div>
               <b style={{ color: (tot?.blocked ?? 0) > 0 ? "var(--warn)" : undefined }}>{fmtNum(tot?.blocked)}</b>
             </div>
             <div>
-              <div className="small muted">Fehler</div>
+              <div className="small muted">{tr("ui.error2")}</div>
               <b>{fmtNum((tot?.s4xx ?? 0) + (tot?.s5xx ?? 0))}</b>
             </div>
           </div>
@@ -235,10 +236,10 @@ function CertCard() {
   return (
     <div className="card">
       <div className="row">
-        <h2 style={{ margin: 0 }}>Zertifikate</h2>
+        <h2 style={{ margin: 0 }}>{tr("ui.certificates")}</h2>
         <span className="spacer" />
         <button className="btn sm" onClick={() => navigate("/certificates")}>
-          Alle anzeigen
+          {tr("dashboardPage.showAll")}
         </button>
       </div>
       <ErrorBox error={certs.error} />
@@ -247,15 +248,15 @@ function CertCard() {
           <Spinner />
         </div>
       ) : list.length === 0 ? (
-        <p className="small muted">Noch keine Zertifikate ausgestellt.</p>
+        <p className="small muted">{tr("dashboardPage.noTlsCertificatesIssuedYet")}</p>
       ) : (
         <div className="stack" style={{ marginTop: 12, gap: 8 }}>
           <div className="small">
-            {list.length} Zertifikat{list.length === 1 ? "" : "e"} · {publicCount} öffentlich · {list.length - publicCount} intern
+            {tr("dashboardPage.publicInternal", { count: list.length, value: list.length === 1 ? "" : "e", publicCount, count2: list.length - publicCount })}
           </div>
           {next && (
             <div className="row">
-              <span className="small muted">Nächster Ablauf:</span>
+              <span className="small muted">{tr("dashboardPage.nextToExpire")}</span>
               <span className="mono small">{(next.domains ?? [next.name]).join(", ")}</span>
               <span className="spacer" />
               <Badge kind={expiryKind(next)}>{fmtExpiry(next)}</Badge>

@@ -33,7 +33,10 @@ const ToolWriteLog = "write_ai_log"
 const (
 	maxRounds   = 12        // model turns per user message
 	proposalTTL = time.Hour // undecided proposals expire
-	maxShown    = 2000      // characters of a tool result kept for display
+	// AgentProposalTTL is for proposals of the agent, made while nobody
+	// watches: a weekend.
+	AgentProposalTTL = 72 * time.Hour
+	maxShown         = 2000 // characters of a tool result kept for display
 )
 
 var (
@@ -88,6 +91,13 @@ type Chat struct {
 	// seeing it after an approval.
 	Page string `json:"page,omitempty"`
 
+	// Agent marks a run of the Maintenance Agent: nobody watches, so its
+	// proposals wait longer and survive a restart.
+	Agent bool `json:"agent,omitempty"`
+
+	// Tokens is what the conversation cost so far.
+	Tokens Usage `json:"tokens"`
+
 	boot time.Time // daemon start: proposals from before it expired
 }
 
@@ -103,7 +113,7 @@ type ChatSummary struct {
 func (c *Chat) Pending() int {
 	n := 0
 	for _, p := range c.Proposals {
-		if p.State == StatePending {
+		if p.State == StatePending && !c.expired(p) {
 			n++
 		}
 	}
@@ -111,6 +121,9 @@ func (c *Chat) Pending() int {
 }
 
 func (c *Chat) expired(p Proposal) bool {
+	if c.Agent {
+		return p.State == StatePending && time.Since(p.Created) > AgentProposalTTL
+	}
 	return p.State == StatePending && (p.Created.Before(c.boot) || time.Since(p.Created) > proposalTTL)
 }
 
@@ -270,6 +283,9 @@ type ToolSpec struct {
 	Description string
 	Schema      map[string]any
 	ReadOnly    bool
+	// Auto runs a changing tool at once instead of proposing it; only the
+	// maintenance agent sets it, from its autonomy level (F2).
+	Auto bool
 }
 
 // RunResult is what one tool call did.
@@ -289,6 +305,12 @@ type Executor interface {
 	Describe(tool string, args json.RawMessage) (method, path string, err error)
 }
 
+// AutoDecider lets an executor run some changing calls at once, decided
+// per call from its arguments (the maintenance agent's autonomy level).
+type AutoDecider interface {
+	AutoFor(tool string, args json.RawMessage) bool
+}
+
 // Engine runs a conversation. Reads run at once; every change becomes a
 // proposal and runs only after Decide with approve – nothing else can run
 // it. The protocol gets every request, proposal, decision and execution.
@@ -304,6 +326,13 @@ type Engine struct {
 	Language string
 	// Glossary are terms that stay English in every language.
 	Glossary []string
+	// Rules replaces the default rules (the agent has its own).
+	Rules string
+	// OnTurn sees each turn's usage; an error stops the run before any of
+	// the turn's tool calls (budget reached, emergency stop).
+	OnTurn func(Usage) error
+	// MaxRounds overrides the turns per message (default 12).
+	MaxRounds int
 }
 
 const rules = `Read-only tools run at once. Every changing tool is NOT executed but shown to the user as a proposal; only the user's approval runs it. Before each changing call, say in one sentence what you want to do and why.
@@ -322,7 +351,11 @@ func (e *Engine) system(page string) string {
 	if lang != "English" && len(e.Glossary) > 0 {
 		answer += " Keep these technical terms in English: " + strings.Join(e.Glossary, ", ") + "."
 	}
-	s := strings.TrimSpace(e.System + "\n\n" + answer + "\n" + rules)
+	r := rules
+	if e.Rules != "" {
+		r = e.Rules
+	}
+	s := strings.TrimSpace(e.System + "\n\n" + answer + "\n" + r)
 	if page != "" {
 		s += "\n\nThe user is currently on the page: " + page
 	}
@@ -335,7 +368,7 @@ func (e *Engine) tools() ([]ToolDef, map[string]ToolSpec) {
 	for _, t := range e.Exec.Tools() {
 		specs[t.Name] = t
 		desc := t.Description
-		if !t.ReadOnly {
+		if !t.ReadOnly && e.Rules == "" {
 			desc += " (Änderung: braucht die Freigabe des Nutzers)"
 		}
 		defs = append(defs, ToolDef{Name: t.Name, Description: desc, Schema: t.Schema})
@@ -418,11 +451,32 @@ func (e *Engine) Send(ctx context.Context, c *Chat, text, page string) error {
 
 func (e *Engine) loop(ctx context.Context, c *Chat) error {
 	defs, specs := e.tools()
-	for range maxRounds {
+	rounds := maxRounds
+	if e.MaxRounds > 0 {
+		rounds = e.MaxRounds
+	}
+	for range rounds {
 		msg, err := e.Provider.Turn(ctx, e.system(c.Page), defs, c.History)
 		if err != nil {
 			c.show("error", err.Error(), nil)
 			return err
+		}
+		if msg.Usage != nil {
+			c.Tokens = c.Tokens.Add(*msg.Usage)
+		}
+		if e.OnTurn != nil {
+			var u Usage
+			if msg.Usage != nil {
+				u = *msg.Usage
+			}
+			if err := e.OnTurn(u); err != nil {
+				// The turn stays out of the history: its calls never ran.
+				if strings.TrimSpace(msg.Text) != "" {
+					c.show("assistant", msg.Text, nil)
+				}
+				c.show("error", err.Error(), nil)
+				return err
+			}
 		}
 		c.History = append(c.History, msg)
 		if strings.TrimSpace(msg.Text) != "" {
@@ -466,7 +520,11 @@ func (e *Engine) handleCall(ctx context.Context, c *Chat, call ToolCall, specs m
 		c.addResult(call.ID, "Unbekanntes Werkzeug "+call.Name, true)
 		return
 	}
-	if spec.ReadOnly {
+	auto := spec.Auto
+	if d, ok := e.Exec.(AutoDecider); ok && !spec.ReadOnly && !auto {
+		auto = d.AutoFor(call.Name, call.Args)
+	}
+	if spec.ReadOnly || auto {
 		r := e.Exec.Run(ctx, call.Name, call.Args)
 		e.audit(c, aiaudit.Entry{Kind: aiaudit.KindExecuted, Tool: call.Name, Args: call.Args, Method: r.Method, Path: r.Path, Status: r.Status, Result: r.Text})
 		c.addResult(call.ID, r.Text, r.IsError)

@@ -443,7 +443,7 @@ func (w WAF) validate() []string {
 
 // needsRoute reports whether handlers must run in written order.
 func (s Site) needsRoute(acl *AccessList, opt Options) bool {
-	return acl != nil || s.WAF != nil || s.Defender != nil || s.RateLimit != nil || s.crowdsec(opt) || s.firewallOn(opt)
+	return acl != nil || s.Login != nil || s.WAF != nil || s.Defender != nil || s.RateLimit != nil || s.crowdsec(opt) || s.firewallOn(opt)
 }
 
 // crowdsec reports whether the bouncer runs on this site.

@@ -40,7 +40,21 @@ type Message struct {
 	// unchanged on the next request: Claude's thinking blocks are only
 	// valid byte for byte.
 	Raw json.RawMessage `json:"raw,omitempty"`
+	// Usage is what the turn cost (assistant messages only).
+	Usage *Usage `json:"usage,omitempty"`
 }
+
+// Usage counts tokens: In includes cache reads and writes.
+type Usage struct {
+	In  int `json:"in"`
+	Out int `json:"out"`
+}
+
+// Add sums two counts.
+func (u Usage) Add(o Usage) Usage { return Usage{In: u.In + o.In, Out: u.Out + o.Out} }
+
+// Total is in + out.
+func (u Usage) Total() int { return u.In + u.Out }
 
 // ToolDef describes a tool to the model.
 type ToolDef struct {

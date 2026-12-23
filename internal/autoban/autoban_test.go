@@ -1,6 +1,7 @@
 package autoban
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -139,6 +140,9 @@ func TestEscalationAndExpiry(t *testing.T) {
 
 func TestIPv6Net(t *testing.T) {
 	s, now := newStore(t, sites.AutoBan{V6Net: true})
+	if s.BanKey("2001:db8:1:2::7") != "2001:db8:1:2::/64" {
+		t.Fatal("IPv6 escalation key")
+	}
 	s.Observe(entry("2001:db8:1:2:aaaa::1", "falle", 404, *now))
 	s.Observe(entry("2001:db8:1:2:bbbb::1", "falle", 404, *now))
 	if got := s.Active(); len(got) != 1 || got[0] != "2001:db8:1:2::/64" {
@@ -184,5 +188,42 @@ func TestNeverBanGuardStopsBan(t *testing.T) {
 	s.Observe(accesslog.Entry{TS: now, IP: "198.51.100.1", Status: 404, Block: ReasonTrap})
 	if got := s.Active(); len(got) != 1 || got[0] != "198.51.100.1" {
 		t.Fatalf("Sperren: %v", got)
+	}
+}
+
+type refuseAll struct{}
+
+func (refuseAll) Check(string) (string, bool)                  { return "eigene IP", true }
+func (refuseAll) Refuse(string, string, string) (string, bool) { return "eigene IP", true }
+
+func TestBanFor(t *testing.T) {
+	s := Open(filepath.Join(t.TempDir(), "bans.json"))
+	if _, err := s.BanFor("203.0.113.7", "agent", "", time.Hour); !errors.Is(err, ErrOff) {
+		t.Fatalf("aus: %v", err)
+	}
+	s.Configure(sites.Firewall{Enabled: true, AutoBan: sites.AutoBan{Enabled: true, Hours: 24}}, []string{"198.51.100.0/24"})
+	if _, err := s.BanFor("192.168.1.5", "agent", "", time.Hour); !errors.Is(err, ErrExempt) {
+		t.Errorf("LAN: %v", err)
+	}
+	if _, err := s.BanFor("198.51.100.9", "agent", "", time.Hour); !errors.Is(err, ErrExempt) {
+		t.Errorf("Allowlist: %v", err)
+	}
+	if _, err := s.BanFor("kaputt", "agent", "", time.Hour); !errors.Is(err, ErrBadIP) {
+		t.Errorf("kaputt: %v", err)
+	}
+	key, err := s.BanFor("203.0.113.7", "agent", "Scanner", time.Hour)
+	if err != nil || key != "203.0.113.7" {
+		t.Fatal(key, err)
+	}
+	l := s.List()
+	if len(l) != 1 || l[0].Until.Sub(l[0].Since) != time.Hour || l[0].Reason != "agent" {
+		t.Errorf("%+v", l)
+	}
+	if ch, _ := s.TakeChanges(); !ch {
+		t.Error("keine Änderung gemeldet")
+	}
+	s.SetGuard(refuseAll{})
+	if _, err := s.BanFor("203.0.113.8", "agent", "", time.Hour); !errors.Is(err, ErrRefused) {
+		t.Errorf("Never-Ban: %v", err)
 	}
 }

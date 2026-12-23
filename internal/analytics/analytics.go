@@ -193,6 +193,9 @@ type Request struct {
 	Agent    string    `json:"agent,omitempty"`
 	Tags     []string  `json:"tags,omitempty"`
 	Block    string    `json:"block,omitempty"`
+	// Country and its source when a trusted CDN header named it (D17).
+	Country       string `json:"country,omitempty"`
+	CountrySource string `json:"countrySource,omitempty"`
 }
 
 // BlockReason names why a request was refused: the tag the firewall, access
@@ -277,7 +280,7 @@ func (s *Store) Ingest(line []byte) {
 	s.recent = append(s.recent, Request{
 		TS: ts, Host: host, Method: e.Method, URI: truncate(e.URI, 300), Status: e.Status,
 		Size: e.Size, Duration: e.Duration, IP: ip, Agent: agent, Tags: e.Tags,
-		Block: BlockReason(e.Block, e.Status),
+		Block: BlockReason(e.Block, e.Status), Country: e.Country, CountrySource: e.CountrySource,
 	})
 	if len(s.recent) > recentKeep {
 		s.recent = s.recent[len(s.recent)-recentKeep:]

@@ -7,7 +7,7 @@
 // {name}; plurals use {count, plural, one {# file} other {# files}}.
 //
 // IDs, API fields, preset names, block reasons, MCP tool texts, generated
-// Caddyfile comments and log output stay English and are not translated.
+// Caddyfile comments and log output are not translated.
 // Terms listed in glossary.json stay English in every language.
 //
 // The package lives next to the JSON files (not under internal/) because

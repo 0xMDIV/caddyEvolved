@@ -47,6 +47,60 @@ func fixture(t *testing.T) config.Paths {
 	return p
 }
 
+func TestDockerLinksAndCorruption(t *testing.T) {
+	p := fixture(t)
+	for _, dir := range []string{p.Etc, p.CaddyEtc} {
+		real := filepath.Join(t.TempDir(), "data")
+		if err := os.Rename(dir, real); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(real, dir); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var buf bytes.Buffer
+	m, err := Create(p, &buf, Options{Certs: true})
+	if err != nil || !m.Complete {
+		t.Fatal(m, err)
+	}
+	write(t, p.EnvFile, "new")
+	extra := filepath.Join(p.SitesDir, "extra.json")
+	write(t, extra, "extra")
+	raw := buf.Bytes()
+	if _, err := Restore(p, raw[:len(raw)-1], "", RestoreOptions{Exact: true}); err == nil {
+		t.Fatal("truncated trailer accepted")
+	}
+	gz, err := gzip.NewReader(bytes.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var tarData bytes.Buffer
+	if _, err := tarData.ReadFrom(gz); err != nil {
+		t.Fatal(err)
+	}
+	var modified bytes.Buffer
+	zw := gzip.NewWriter(&modified)
+	zw.Write(bytes.Replace(tarData.Bytes(), []byte("geheim"), []byte("anders"), 1))
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Restore(p, modified.Bytes(), "", RestoreOptions{Exact: true}); err == nil {
+		t.Fatal("corrupt payload accepted")
+	}
+	if read(t, p.EnvFile) != "new" || read(t, extra) != "extra" {
+		t.Fatal("modified before verification")
+	}
+	if _, err := Restore(p, raw, "", RestoreOptions{Exact: true}); err != nil {
+		t.Fatal(err)
+	}
+	if read(t, p.EnvFile) != "CF_API_TOKEN=geheim\n" {
+		t.Fatal("missing secret")
+	}
+	if _, err := os.Stat(extra); !os.IsNotExist(err) {
+		t.Fatal("extra file survived")
+	}
+}
+
 func TestRoundTrip(t *testing.T) {
 	for _, pass := range []string{"", "korrekt pferd batterie"} {
 		p := fixture(t)
