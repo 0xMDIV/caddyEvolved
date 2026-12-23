@@ -252,7 +252,9 @@ function RestoreCard() {
 function RestoreFlow({ source, encrypted }: { source: { name?: string; file?: File }; encrypted: boolean }) {
   const [pass, setPass] = useState("");
   const [needPass, setNeedPass] = useState(encrypted);
-  const [preview, setPreview] = useState<{ manifest: BackupManifest; files: string[] } | null>(null);
+  type Preview = { manifest: BackupManifest; files: string[]; currentVersion: string };
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const [exact, setExact] = useState(false);
   const [certs, setCerts] = useState(false);
   const [phase, setPhase] = useState<"" | "preview" | "restore" | "restart">("");
   const [err, setErr] = useState<unknown>(null);
@@ -265,7 +267,8 @@ function RestoreFlow({ source, encrypted }: { source: { name?: string; file?: Fi
     setErr(null);
     setPhase("preview");
     try {
-      const p = await send<{ manifest: BackupManifest; files: string[] }>(url("/api/restore/preview"));
+      const p = await send<Preview>(url("/api/restore/preview"));
+      setExact(false);
       setPreview(p);
       setCerts(p.manifest.certs);
     } catch (e) {
@@ -280,7 +283,7 @@ function RestoreFlow({ source, encrypted }: { source: { name?: string; file?: Fi
     setErr(null);
     setPhase("restore");
     try {
-      const r = await send<{ restarting: boolean; safety: string }>(url("/api/restore") + (source.name ? "&" : "?") + (certs ? "certs=1" : "certs=0"));
+      const r = await send<{ restarting: boolean; safety: string }>(url("/api/restore") + (source.name ? "&" : "?") + (certs ? "certs=1" : "certs=0") + (exact ? "&exact=1" : ""));
       if (r.restarting) {
         setPhase("restart");
         await waitForRestart();
@@ -315,7 +318,10 @@ function RestoreFlow({ source, encrypted }: { source: { name?: string; file?: Fi
           <div className="small">
             {m.sites} Sites · {m.files} Dateien {m.secrets && "· mit Zugangsdaten"} {m.certs && "· mit Zertifikaten"} {m.encrypted && "· verschlüsselt"}
           </div>
+          {m.version !== preview?.currentVersion && <div className="alert warn">Die laufende Version {preview?.currentVersion} weicht vom Backup ab. Prüfe vor dem Einspielen die Kompatibilität.</div>}
+          <div className="small">{m.digest ? "SHA-256, Dateianzahl und Größe geprüft." : "Altarchiv ohne SHA-256. Inhalt vor dem Einspielen prüfen."}</div>
           {m.certs && <ToggleRow checked={certs} onChange={setCerts} label="Zertifikate auch wiederherstellen" />}
+          {m.complete && <ToggleRow checked={exact} onChange={setExact} label="Exakt wiederherstellen" hint="Löscht zusätzliche Dateien in /etc/caddyevolved und den Site-Konfigurationen. Bei gewählter Zertifikatswiederherstellung auch im Caddy-Speicher." />}
           <div className="alert warn" style={{ margin: 0 }}>
             Ersetzt die aktuelle Konfiguration. Sites, die es im Backup nicht gibt, werden entfernt. Der jetzige Stand wird vorher automatisch gesichert; lehnt
             Caddy die Konfiguration ab, kommt er sofort zurück. Danach startet die WebUI neu – evtl. neu anmelden.

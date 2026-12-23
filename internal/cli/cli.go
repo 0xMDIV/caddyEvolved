@@ -49,7 +49,7 @@ func commandTable() map[string]command {
 		"version":   {run: cmdVersion, usage: "caddyevolved version [--json] [--root DIR]", summary: "Version von caddyEvolved und caddy anzeigen"},
 		"update":    {run: cmdUpdate, usage: "caddyevolved update [--check] [--version V] [--root DIR]", summary: "caddyEvolved selbst auf das neueste Release aktualisieren"},
 		"backup":    {run: cmdBackup, usage: "caddyevolved backup [--certs] [--encrypt] [--passphrase-file F] [--out DATEI] [--root DIR]", summary: "Konfiguration sichern (Sites, Access Lists, Zugangsdaten, optional Zertifikate)"},
-		"restore":   {run: cmdRestore, usage: "caddyevolved restore [--certs] [--passphrase-file F] [--yes] DATEI", summary: "Konfiguration aus einem Backup wiederherstellen (aktueller Stand wird vorher gesichert)"},
+		"restore":   {run: cmdRestore, usage: "caddyevolved restore [--verify] [--exact] [--offline] [--certs] [--passphrase-file F] [--yes] DATEI", summary: "Konfiguration aus einem Backup wiederherstellen (aktueller Stand wird vorher gesichert)"},
 		"doctor":    {run: cmdDoctor, usage: "caddyevolved doctor [--extern] [--json] [--root DIR]", summary: "Ports, Firewall, Weiterleitung, DNS und Zertifikate prüfen – mit Lösungshinweisen"},
 		"commands":  {run: cmdCommands, usage: "caddyevolved commands --json", summary: "Befehle und Flags maschinenlesbar ausgeben"},
 	}
