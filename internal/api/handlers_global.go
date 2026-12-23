@@ -21,12 +21,9 @@ import (
 
 func (s *Server) globalFile() string { return filepath.Join(s.Paths.Etc, "global.json") }
 
+// loadGlobal returns the options, the last good ones if the file is damaged.
 func (s *Server) loadGlobal() sites.Global {
-	var g sites.Global
-	if data, err := os.ReadFile(s.globalFile()); err == nil {
-		_ = json.Unmarshal(data, &g)
-	}
-	g.Normalize()
+	g, _ := s.globalState()
 	return g
 }
 
@@ -44,20 +41,9 @@ func (s *Server) caps() sites.Caps {
 	c := sites.CapsFromModules(mods)
 	if v, err := s.Caddy.Version(ctx); err == nil {
 		c.DailyRoll = sites.HasDailyRoll(v)
+		c.Wildcard = sites.ReusesWildcard(v)
 	}
 	return c
-}
-
-// resyncSites re-renders everything after a change outside the site list,
-// e.g. a new binary with other modules.
-func (s *Server) resyncSites(ctx context.Context, summary string) {
-	s.Sites.SetOptions(s.siteOptions())
-	if !s.Sites.NeedsSync() {
-		return
-	}
-	var reloaded bool
-	err := s.Sites.Sync(ctx, s.siteCommit(&reloaded))
-	s.Events.Record(events.Event{Kind: events.KindConfig, Step: "sites-sync", OK: err == nil, Summary: summary, Error: errText(err)})
 }
 
 type dnsChoice struct {
@@ -81,8 +67,13 @@ func (s *Server) handleGlobalGet(w http.ResponseWriter, r *http.Request) {
 	g.Normalize() // old files still carry realIp.cloudflare
 	writeJSON(w, http.StatusOK, map[string]any{
 		"global": g, "caps": s.Sites.Options().Caps, "dnsProviders": dns, "file": s.Sites.GlobalFile(),
-		"proxyProviders": s.proxyInfo(),
+		"proxyProviders": s.proxyInfo(), "wildcardSuggestions": s.wildcardSuggestions(g),
 	})
+}
+
+func (s *Server) wildcardSuggestions(g sites.Global) []string {
+	list, _ := s.Sites.List()
+	return nonNil(sites.SuggestWildcards(list, g.Wildcards))
 }
 
 func hasMissing(p PluginState) bool {
@@ -116,9 +107,14 @@ func (s *Server) handleGlobalSave(w http.ResponseWriter, r *http.Request) {
 // applyGlobal stores validated options and applies them through the
 // validate-and-reload transaction; a rejected config restores the old file.
 func (s *Server) applyGlobal(ctx context.Context, g sites.Global, summary string) (bool, error) {
+	s.globalWrite.Lock()
+	defer s.globalWrite.Unlock()
+	if _, err := s.globalState(); err != nil {
+		return false, err
+	}
 	prev, _ := os.ReadFile(s.globalFile())
 	data, _ := json.MarshalIndent(g, "", "  ")
-	if err := os.WriteFile(s.globalFile(), data, 0o644); err != nil {
+	if err := s.writeGlobal(data); err != nil {
 		return false, err
 	}
 	s.Sites.SetOptions(s.siteOptions())
@@ -126,11 +122,7 @@ func (s *Server) applyGlobal(ctx context.Context, g sites.Global, summary string
 	defer cancel()
 	var reloaded bool
 	if err := s.Sites.Sync(ctx, s.siteCommit(&reloaded)); err != nil {
-		if prev != nil {
-			_ = os.WriteFile(s.globalFile(), prev, 0o644)
-		} else {
-			_ = os.Remove(s.globalFile())
-		}
+		_ = s.writeGlobal(prev)
 		s.Sites.SetOptions(s.siteOptions())
 		return false, err
 	}
@@ -150,6 +142,13 @@ func (s *Server) missingCredentials(g sites.Global) []string {
 	need := func(on bool, key, what string) {
 		if on && env[key] == "" {
 			out = append(out, what)
+		}
+	}
+	for _, wc := range g.Wildcards {
+		if e, ok := plugins.ByID(wc.Provider); ok {
+			for _, v := range e.Env {
+				need(v.Required, v.Name, "Wildcard-Zertifikat für "+wc.Domain+": "+e.Name+" braucht noch „"+firstNonEmptyStr(v.Label, v.Name)+"“ – in der Karte des DNS-Anbieters speichern")
+			}
 		}
 	}
 	need(g.CrowdSec.Enabled, "CROWDSEC_API_KEY", "CrowdSec: zuerst den Bouncer-API-Key in der CrowdSec-Karte speichern")

@@ -31,17 +31,26 @@ import (
 	"caddyevolved/internal/daystats"
 	"caddyevolved/internal/events"
 	"caddyevolved/internal/geo"
+	"caddyevolved/internal/guests"
 	"caddyevolved/internal/history"
+	"caddyevolved/internal/hooks"
 	"caddyevolved/internal/neverban"
+	"caddyevolved/internal/sitelogin"
 	"caddyevolved/internal/sites"
 	"caddyevolved/internal/supervisor"
 	"caddyevolved/internal/sysstat"
 	"caddyevolved/internal/systemd"
+	"caddyevolved/internal/uptime"
 	"caddyevolved/internal/webui"
 )
 
 // Server holds the daemon's dependencies.
 type Server struct {
+	globalMu    sync.Mutex  // guards globalGood
+	globalGood  []byte      // last readable global.json
+	globalWrite sync.Mutex  // one change of the global options at a time
+	resyncOpen  atomic.Bool // a rewrite of the sites failed, see retryResync
+
 	Paths   config.Paths
 	Runner  cmdx.Runner
 	Auth    *auth.Store
@@ -77,6 +86,22 @@ type Server struct {
 	agent     *agentState
 	agentOnce sync.Once
 	defense   attackDetector
+	hass      hassState
+	uptime    *uptime.Store
+	guestOnce sync.Once
+	hub       *hooks.Hub
+	hubState  hubState
+	instances instanceState
+	push      pushState
+	mirrorMu  sync.Mutex
+	offsiteMu sync.Mutex
+	// ctMu guards the CT watch files; ctURL and dnsServers are for tests.
+	ctMu        sync.Mutex
+	ctURL       string
+	dnsServers  []string
+	guestFile   *guests.Store
+	siteLoginMu sync.Mutex
+	siteLogin   *sitelogin.Store
 	// metrics are the counters of GET /metrics (D14).
 	metrics promMetrics
 	// loki buffers access log entries for Loki (D14, optional).
@@ -112,6 +137,9 @@ func New(s *Server) *Server {
 	if s.Backends == nil {
 		s.Backends = newBackendWatch()
 	}
+	if s.uptime == nil {
+		s.uptime = uptime.Open(filepath.Join(s.Paths.StateDir, "uptime.json"))
+	}
 	if s.cfAccess == nil {
 		s.cfAccess = cfaccess.New()
 	}
@@ -120,6 +148,9 @@ func New(s *Server) *Server {
 			s.raiseAlarm(kind, subject, ok, summary, detail)
 			s.agentEvent(kind, subject, ok, summary, detail)
 		}
+	}
+	if s.hub == nil {
+		s.startHub()
 	}
 	if s.alarms.send == nil {
 		s.alarms.send = sendAlarm
@@ -238,6 +269,8 @@ func (s *Server) routes() *http.ServeMux {
 
 	m.HandleFunc("GET /api/version", s.handleVersion)
 	m.HandleFunc("POST /api/login", s.handleLogin)
+	m.HandleFunc("POST /api/login/passkey/begin", s.handlePasskeyLoginBegin)
+	m.HandleFunc("POST /api/login/passkey/finish", s.handlePasskeyLoginFinish)
 
 	m.HandleFunc("GET /api/status", s.auth(s.handleStatus))
 	m.HandleFunc("GET /api/state", s.auth(s.handleState))
@@ -254,6 +287,19 @@ func (s *Server) routes() *http.ServeMux {
 	m.HandleFunc("POST /api/install/abort", s.auth(s.handleRunAbort))
 
 	m.HandleFunc("GET /api/events", s.auth(s.handleEvents))
+	m.HandleFunc("GET /api/push", s.auth(s.browserOnly(s.handlePushGet)))
+	m.HandleFunc("POST /api/push", s.auth(s.browserOnly(s.handlePushSubscribe)))
+	m.HandleFunc("POST /api/push/test", s.auth(s.browserOnly(s.handlePushTest)))
+	m.HandleFunc("DELETE /api/push/{id}", s.auth(s.browserOnly(s.handlePushDelete)))
+	m.HandleFunc("GET /api/instances", s.auth(s.browserOnly(s.handleInstances)))
+	m.HandleFunc("PUT /api/instances/{id}", s.auth(s.browserOnly(s.handleInstanceSave)))
+	m.HandleFunc("DELETE /api/instances/{id}", s.auth(s.browserOnly(s.handleInstanceDelete)))
+	m.HandleFunc("POST /api/instances/{id}/sync", s.auth(s.browserOnly(s.handleInstanceSync)))
+	m.HandleFunc("/api/instances/{id}/api/{path...}", s.auth(s.browserOnly(s.handleInstanceProxy)))
+	m.HandleFunc("GET /api/stream", s.auth(s.handleStream))
+	m.HandleFunc("GET /api/webhooks", s.auth(s.browserOnly(s.handleWebhooks)))
+	m.HandleFunc("PUT /api/webhooks", s.auth(s.browserOnly(s.handleWebhooksSave)))
+	m.HandleFunc("POST /api/webhooks/{id}/test", s.auth(s.browserOnly(s.handleWebhookTest)))
 	m.HandleFunc("GET /api/events/stream", s.auth(s.handleEventStream))
 	m.HandleFunc("GET /api/logs", s.auth(s.handleLogs))
 	m.HandleFunc("GET /api/logs/access", s.auth(s.handleAccessLog))
@@ -282,9 +328,9 @@ func (s *Server) routes() *http.ServeMux {
 	m.HandleFunc("GET /api/backends", s.auth(s.handleBackends))
 	m.HandleFunc("GET /api/cloudflare/status", s.auth(s.handleCloudflareStatus))
 	m.HandleFunc("GET /api/agent", s.auth(s.handleAgentGet))
-	m.HandleFunc("PUT /api/agent", s.auth(s.handleAgentSave))
-	m.HandleFunc("POST /api/agent/run", s.auth(s.handleAgentRun))
-	m.HandleFunc("POST /api/agent/stop", s.auth(s.handleAgentStop))
+	m.HandleFunc("PUT /api/agent", s.auth(s.browserOnly(s.handleAgentSave)))
+	m.HandleFunc("POST /api/agent/run", s.auth(s.browserOnly(s.handleAgentRun)))
+	m.HandleFunc("POST /api/agent/stop", s.auth(s.browserOnly(s.handleAgentStop)))
 	m.HandleFunc("GET /api/agent/runs", s.auth(s.handleAgentRuns))
 	m.HandleFunc("GET /api/agent/runs/{id}", s.auth(s.handleAgentRunGet))
 	m.HandleFunc("GET /api/cloudflare/mirror", s.auth(s.handleCFMirrorGet))
@@ -321,6 +367,10 @@ func (s *Server) routes() *http.ServeMux {
 	m.HandleFunc("POST /api/logout", s.auth(s.handleLogout))
 	m.HandleFunc("GET /api/session", s.auth(s.handleSession))
 	m.HandleFunc("POST /api/password", s.auth(s.handleChangePassword))
+	m.HandleFunc("GET /api/auth/passkeys", s.auth(s.browserOnly(s.handlePasskeys)))
+	m.HandleFunc("POST /api/auth/passkeys/begin", s.auth(s.browserOnly(s.handlePasskeyBegin)))
+	m.HandleFunc("POST /api/auth/passkeys/finish", s.auth(s.browserOnly(s.handlePasskeyFinish)))
+	m.HandleFunc("POST /api/auth/passkeys/{id}/remove", s.auth(s.browserOnly(s.handlePasskeyRemove)))
 	m.HandleFunc("GET /api/auth/totp", s.auth(s.handleTOTPGet))
 	m.HandleFunc("GET /api/webui", s.auth(s.handleWebUIGet))
 	m.HandleFunc("PUT /api/webui/bind", s.auth(s.handleWebUIBind))
@@ -350,8 +400,44 @@ func (s *Server) routes() *http.ServeMux {
 	m.HandleFunc("PUT /api/sites/{id}", s.auth(s.handleSiteUpdate))
 	m.HandleFunc("DELETE /api/sites/{id}", s.auth(s.handleSiteDelete))
 	m.HandleFunc("POST /api/sites/{id}/enabled", s.auth(s.handleSiteEnabled))
+	m.HandleFunc("PUT /api/sites/{id}/staging", s.auth(s.handleStagingSave))
+	m.HandleFunc("POST /api/sites/{id}/staging/apply", s.auth(s.handleStagingApply))
+	m.HandleFunc("DELETE /api/sites/{id}/staging", s.auth(s.handleStagingDiscard))
+	m.HandleFunc("POST /api/sites/{id}/maintenance", s.auth(s.handleSiteMaintenance))
+	m.HandleFunc("GET /api/sites/{id}/score", s.auth(s.handleSiteScore))
+	m.HandleFunc("POST /api/sites/{id}/score/{check}/preview", s.auth(s.handleScoreFix(false)))
+	m.HandleFunc("POST /api/sites/{id}/score/{check}/apply", s.auth(s.handleScoreFix(true)))
 	m.HandleFunc("POST /api/sites/{id}/test", s.auth(s.handleSiteTest))
 	m.HandleFunc("GET /api/sites/{id}/certificate", s.auth(s.handleSiteCertificate))
+
+	m.HandleFunc("GET /api/domains/check", s.auth(s.handleDomainCheck))
+	m.HandleFunc("POST /api/domains/{domain}/caa", s.auth(s.browserOnly(s.handleSetCAA)))
+	m.HandleFunc("GET /api/certificates/watch", s.auth(s.handleCTGet))
+	m.HandleFunc("PUT /api/certificates/watch", s.auth(s.browserOnly(s.handleCTSave)))
+	m.HandleFunc("POST /api/certificates/watch/check", s.auth(s.handleCTCheck))
+	m.HandleFunc("POST /api/certificates/watch/{serial}/known", s.auth(s.browserOnly(s.handleCTKnown)))
+	m.HandleFunc("GET /api/uptime", s.auth(s.handleUptime))
+	// No login: public by design, but only through a status site of caddy.
+	m.HandleFunc("GET /api/status-page", s.handleStatusPage)
+	m.HandleFunc("GET /api/guests", s.auth(s.handleGuests))
+	m.HandleFunc("POST /api/guests", s.auth(s.browserOnly(s.handleGuestCreate)))
+	m.HandleFunc("DELETE /api/guests/{id}", s.auth(s.handleGuestRevoke))
+	// No login: the visitor holds the link; only caddy on this host may ask.
+	m.HandleFunc("GET /api/guest", s.handleGuestPage)
+	m.HandleFunc("POST /api/guest", s.handleGuestPage)
+	m.HandleFunc("GET /api/site-auth", s.handleSiteAuth)
+	m.HandleFunc("GET /api/site-login", s.handleSiteLogin)
+	m.HandleFunc("POST /api/site-login", s.handleSiteLogin)
+	m.HandleFunc("GET /api/homeassistant", s.auth(s.handleHassGet))
+	m.HandleFunc("PUT /api/homeassistant", s.auth(s.browserOnly(s.handleHassSave)))
+	m.HandleFunc("GET /api/docker/hosts", s.auth(s.handleDockerHosts))
+	m.HandleFunc("PUT /api/docker/hosts/{id}", s.auth(s.browserOnly(s.handleDockerSave)))
+	m.HandleFunc("DELETE /api/docker/hosts/{id}", s.auth(s.browserOnly(s.handleDockerDelete)))
+	m.HandleFunc("POST /api/docker/ssh-key", s.auth(s.browserOnly(s.handleDockerSSHKey)))
+	m.HandleFunc("GET /api/docker/containers", s.auth(s.handleDockerContainers))
+	m.HandleFunc("GET /api/apps", s.auth(s.handleApps))
+	m.HandleFunc("POST /api/apps/detect", s.auth(s.handleAppDetect))
+	m.HandleFunc("POST /api/apps/{app}/site", s.auth(s.handleAppSite))
 
 	m.HandleFunc("GET /api/history/deleted", s.auth(s.handleHistoryDeleted))
 	for _, base := range []string{"/api/sites/{id}/history", "/api/global/history"} {
@@ -368,6 +454,7 @@ func (s *Server) routes() *http.ServeMux {
 	m.HandleFunc("GET /api/access-lists", s.auth(s.handleACLList))
 	m.HandleFunc("POST /api/access-lists", s.auth(s.handleACLCreate))
 	m.HandleFunc("PUT /api/access-lists/{id}", s.auth(s.handleACLUpdate))
+	m.HandleFunc("POST /api/access-lists/{id}/users/{user}/reset-2fa", s.auth(s.browserOnly(s.handleACLReset2FA)))
 	m.HandleFunc("DELETE /api/access-lists/{id}", s.auth(s.handleACLDelete))
 
 	m.HandleFunc("GET /api/certificates", s.auth(s.handleCertificates))
@@ -376,6 +463,7 @@ func (s *Server) routes() *http.ServeMux {
 	m.HandleFunc("GET /api/nav", s.auth(s.handleNav))
 
 	m.HandleFunc("GET /api/analytics", s.auth(s.handleAnalytics))
+	m.HandleFunc("GET /api/analytics/map", s.auth(s.handleAnalyticsMap))
 	m.HandleFunc("GET /api/analytics/recent", s.auth(s.handleAnalyticsRecent))
 	m.HandleFunc("GET /api/stats/settings", s.auth(s.handleStatsSettings))
 	m.HandleFunc("GET /api/ui/prefs", s.auth(s.handleUIPrefs))
@@ -416,6 +504,12 @@ func (s *Server) routes() *http.ServeMux {
 	m.HandleFunc("GET /api/backups", s.auth(s.handleBackupList))
 	m.HandleFunc("POST /api/backups", s.auth(s.handleBackupCreate))
 	m.HandleFunc("PUT /api/backups/settings", s.auth(s.handleBackupSettings))
+	m.HandleFunc("GET /api/backups/offsite", s.auth(s.handleOffsite))
+	m.HandleFunc("PUT /api/backups/offsite", s.auth(s.handleOffsiteSave))
+	m.HandleFunc("POST /api/backups/offsite/test", s.auth(s.handleOffsiteTest))
+	m.HandleFunc("POST /api/backups/offsite/run", s.auth(s.handleOffsiteRun))
+	m.HandleFunc("GET /api/backups/offsite/{id}/files", s.auth(s.handleOffsiteFiles))
+	m.HandleFunc("POST /api/backups/offsite/{id}/fetch", s.auth(s.handleOffsiteFetch))
 	m.HandleFunc("GET /api/backups/{name}", s.auth(s.handleBackupDownload))
 	m.HandleFunc("DELETE /api/backups/{name}", s.auth(s.handleBackupDelete))
 	m.HandleFunc("POST /api/restore/preview", s.auth(s.handleRestorePreview))

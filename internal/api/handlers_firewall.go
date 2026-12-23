@@ -108,10 +108,19 @@ func (s *Server) handleFirewallGet(w http.ResponseWriter, r *http.Request) {
 // handleFirewallSave replaces the firewall rules. Lists and databases the
 // rules need are fetched first, so the rules work as soon as they are saved.
 func (s *Server) handleFirewallSave(w http.ResponseWriter, r *http.Request) {
-	var f sites.Firewall
-	if err := decode(r, &f); err != nil {
+	// GET answers {"firewall": …}; sent back like that it must not count as
+	// empty rules.
+	var in struct {
+		sites.Firewall
+		Wrapped *sites.Firewall `json:"firewall"`
+	}
+	if err := decode(r, &in); err != nil {
 		writeErr(w, http.StatusBadRequest, "bad_request", errText(err))
 		return
+	}
+	f := in.Firewall
+	if in.Wrapped != nil {
+		f = *in.Wrapped
 	}
 	g := s.loadGlobal()
 	before := g.Firewall
@@ -246,13 +255,16 @@ func (s *Server) handleFirewallQuick(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.Bans.TakeChanges()
-		s.resyncSites(r.Context(), "Auto-Bann: "+in.IP+" entsperrt")
+		if resyncFailed(w, s.resyncSites(r.Context(), "Auto-Bann: "+in.IP+" entsperrt")) {
+			return
+		}
 		writeJSON(w, http.StatusOK, map[string]any{"unbanned": in.IP})
 		return
 	}
 	// A manual decision replaces the automatic one.
 	if s.Bans.Unban(in.IP) {
 		s.Bans.TakeChanges()
+		s.resyncOpen.Store(true) // written below or, if that fails, by the retry
 	}
 	g := s.loadGlobal()
 	f := &g.Firewall
@@ -301,7 +313,9 @@ func (s *Server) handleFirewallRefresh(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadGateway, "download", err.Error())
 		return
 	}
-	s.resyncSites(ctx, "Firewall-Listen aktualisiert")
+	if resyncFailed(w, s.resyncSites(ctx, "Firewall-Listen aktualisiert")) {
+		return
+	}
 	s.handleFirewallGet(w, r)
 }
 
@@ -440,7 +454,7 @@ func (s *Server) firewallLoop(ctx context.Context) {
 		// A list that just expired drops out of the rendered firewall too.
 		expired := len(blocklists.Load(s.listDir(), s.firewallListIDs(g.Firewall))) != len(before.FirewallLists)
 		if after := s.siteOptions(); after.GeoDB != before.GeoDB || after.ASNDB != before.ASNDB || listsChanged || proxies || expired {
-			s.resyncSites(rctx, "Firewall-Listen aktualisiert")
+			_ = s.resyncSites(rctx, "Firewall-Listen aktualisiert")
 		}
 		cancel()
 	}

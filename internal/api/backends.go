@@ -252,9 +252,11 @@ func (s *Server) backendLoop(ctx context.Context) {
 	for {
 		if list, err := s.Sites.List(); err == nil {
 			s.Backends.check(ctx, list)
+			s.recordUptime(list, time.Now())
 		}
 		select {
 		case <-ctx.Done():
+			s.uptime.Save()
 			return
 		case <-tick.C:
 		}

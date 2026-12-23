@@ -5,6 +5,7 @@ import { navigate } from "../router";
 import { Redacted } from "./ip";
 import { Markdown } from "./markdown";
 import { Badge, Spinner } from "./ui";
+import { currentLanguage, tr, lazy } from "../i18n";
 
 // One active chat shared by the page and the floating panel: both read this
 // module's state, so a conversation started in the panel continues on the
@@ -133,20 +134,20 @@ export function useAIChat(): State {
   return state;
 }
 
-const STATE_LABEL: Record<AIProposal["state"], [string, "ok" | "err" | "warn" | "info"]> = {
-  pending: ["wartet auf Freigabe", "warn"],
-  approved: ["ausgeführt", "ok"],
-  rejected: ["abgelehnt", "err"],
-  expired: ["verfallen", "info"],
-};
+const STATE_LABEL: Record<AIProposal["state"], [string, "ok" | "err" | "warn" | "info"]> = lazy(() => ({
+  pending: [tr("aichat.waitingForApproval"), "warn"],
+  approved: [tr("ui.carriedOut"), "ok"],
+  rejected: [tr("ui.rejected"), "err"],
+  expired: [tr("ui.expired2"), "info"],
+}));
 
 function ProposalCard({ p, busy }: { p: AIProposal; busy: boolean }) {
   const args = p.args === undefined ? "" : JSON.stringify(p.args, null, 2);
-  const [label, kind] = p.failed ? (["fehlgeschlagen", "err"] as const) : STATE_LABEL[p.state];
+  const [label, kind] = p.failed ? ([tr("ui.failed2"), "err"] as const) : STATE_LABEL[p.state];
   return (
     <div className={`ai-proposal ${p.failed ? "rejected" : p.state}`}>
       <div className="row">
-        <b>Änderung</b>
+        <b>{tr("ui.change")}</b>
         <span className="mono small">
           {p.method} {p.path}
         </span>
@@ -154,34 +155,34 @@ function ProposalCard({ p, busy }: { p: AIProposal; busy: boolean }) {
         <Badge kind={kind}>{label}</Badge>
       </div>
       <div className="small muted">
-        Werkzeug <span className="mono">{p.tool}</span>
+        {tr("ui.tool")}{" "}<span className="mono">{p.tool}</span>
       </div>
       {p.summary && (
         <div className="ai-text">
-          <span className="small muted">Begründung der KI:</span>
+          <span className="small muted">{tr("aichat.theAisReason")}</span>
           <Markdown text={p.summary} />
         </div>
       )}
       {/* What really runs: open by default for replace and delete calls. */}
       <details open={p.state === "pending" && (p.method === "PUT" || p.method === "DELETE")}>
-        <summary className="small muted">Genaue Änderung (wird so gesendet)</summary>
+        <summary className="small muted">{tr("aichat.exactChangeSentLikeThis")}</summary>
         <pre className="ai-pre">
-          <Redacted text={args || "(keine Argumente)"} />
+          <Redacted text={args || tr("aichat.noArguments")} />
         </pre>
       </details>
       {p.state === "pending" && (
         <div className="row">
           <button className="btn primary sm" disabled={busy} onClick={() => decide(p, true)}>
-            <IconCheck size={14} /> Ausführen
+            <IconCheck size={14} />{" "}{tr("aichat.run")}
           </button>
           <button className="btn sm" disabled={busy} onClick={() => decide(p, false)}>
-            <IconX size={14} /> Ablehnen
+            <IconX size={14} />{" "}{tr("aichat.reject")}
           </button>
         </div>
       )}
       {p.result && p.state === "approved" && (
         <details open={p.failed}>
-          <summary className="small muted">Ergebnis</summary>
+          <summary className="small muted">{tr("ui.result")}</summary>
           <pre className="ai-pre">{p.result}</pre>
         </details>
       )}
@@ -219,9 +220,9 @@ export function ChatView({ compact }: { compact?: boolean }) {
     return (
       <div className="empty">
         <IconMessageChatbot size={28} />
-        <p>Noch keine KI eingerichtet.</p>
+        <p>{tr("aichat.noAiSetUpYet")}</p>
         <button className="btn primary" onClick={() => navigate("/settings#ki")}>
-          KI einrichten
+          {tr("aichat.setUpAi")}
         </button>
       </div>
     );
@@ -232,8 +233,7 @@ export function ChatView({ compact }: { compact?: boolean }) {
       <div className="ai-messages">
         {items.length === 0 && (
           <div className="empty small">
-            Frag nach Sites, Logs oder der Firewall – oder lass etwas ändern, z. B. „Sperr die IP mit den meisten 404 heute“. Jede Änderung zeigt die KI erst als
-            Vorschlag; ausgeführt wird nur, was du freigibst.
+            {tr("aichat.askAboutSitesLogsOr")}
           </div>
         )}
         {items.map((d, i) => {
@@ -242,7 +242,7 @@ export function ChatView({ compact }: { compact?: boolean }) {
             return p ? <ProposalCard key={i} p={p} busy={busy} /> : null;
           }
           if (d.kind === "tool") {
-            const label = d.tool === "write_ai_log" ? "Ins KI-Protokoll geschrieben" : d.isError ? "Fehler bei" : "Gelesen:";
+            const label = d.tool === "write_ai_log" ? tr("aichat.writtenToTheAiLog") : d.isError ? tr("aichat.errorIn") : tr("aichat.read");
             return (
               <details key={i} className={`ai-tool ${d.isError ? "err" : ""}`}>
                 <summary>
@@ -265,7 +265,7 @@ export function ChatView({ compact }: { compact?: boolean }) {
         })}
         {busy && (
           <div className="ai-msg assistant muted">
-            <Spinner /> denkt nach …
+            <Spinner />{" "}{tr("aichat.thinking")}
           </div>
         )}
         {error && <div className="alert err small">{error}</div>}
@@ -275,18 +275,18 @@ export function ChatView({ compact }: { compact?: boolean }) {
         <textarea
           rows={compact ? 2 : 3}
           value={text}
-          placeholder="Nachricht an die KI (Enter sendet, Umschalt+Enter für neue Zeile)"
+          placeholder={tr("aichat.messageToTheAiEnter")}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={onKey}
           disabled={busy}
         />
         <div className="row">
-          <button className="btn ghost sm" title="Neuer Chat" disabled={busy} onClick={() => openChat(null)}>
-            <IconPlus size={14} /> Neu
+          <button className="btn ghost sm" title={tr("ui.newChat")} disabled={busy} onClick={() => openChat(null)}>
+            <IconPlus size={14} />{" "}{tr("aichat.new")}
           </button>
           <span className="spacer" />
           <button className="btn primary sm" disabled={busy || !text.trim()} onClick={submit}>
-            <IconSend size={14} /> Senden
+            <IconSend size={14} />{" "}{tr("aichat.send")}
           </button>
         </div>
       </div>
@@ -302,29 +302,29 @@ export function AIFab() {
   return (
     <>
       {open && (
-        <div className="ai-panel" role="dialog" aria-label="KI-Chat">
+        <div className="ai-panel" role="dialog" aria-label={tr("ui.aiChat")}>
           <div className="ai-panel-head">
-            <b>KI-Chat</b>
+            <b>{tr("ui.aiChat")}</b>
             <span className="small muted" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
               {chat?.title}
             </span>
             <span className="spacer" />
             {!!chat?.tokens && chat.tokens.in + chat.tokens.out > 0 && (
-              <span className="small muted" title={`Eingabe ${chat.tokens.in.toLocaleString("de-DE")} · Ausgabe ${chat.tokens.out.toLocaleString("de-DE")} Tokens`}>
-                {(chat.tokens.in + chat.tokens.out).toLocaleString("de-DE")} Tokens
+              <span className="small muted" title={tr("aichat.inputOutputTokens", { value: chat.tokens.in.toLocaleString(currentLanguage()), value2: chat.tokens.out.toLocaleString(currentLanguage()) })}>
+                {tr("aichat.tokens", { value: (chat.tokens.in + chat.tokens.out).toLocaleString(currentLanguage()) })}
               </span>
             )}
             <button className="btn ghost sm" onClick={() => (setOpen(false), navigate("/ai"))}>
-              Ganze Seite
+              {tr("aichat.fullPage")}
             </button>
-            <button className="icon-btn" aria-label="Schließen" onClick={() => setOpen(false)}>
+            <button className="icon-btn" aria-label={tr("ui.close")} onClick={() => setOpen(false)}>
               <IconX size={16} />
             </button>
           </div>
           <ChatView compact />
         </div>
       )}
-      <button className="ai-fab" title="KI-Chat" aria-label="KI-Chat öffnen" onClick={() => setOpen(!open)}>
+      <button className="ai-fab" title={tr("ui.aiChat")} aria-label={tr("aichat.openAiChat")} onClick={() => setOpen(!open)}>
         <IconMessageChatbot size={24} />
         {pending > 0 && <span className="ai-fab-badge">{pending}</span>}
       </button>

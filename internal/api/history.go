@@ -273,4 +273,3 @@ func (s *Server) saveGlobal(ctx context.Context, g sites.Global, summary string)
 	}
 	return s.applyGlobal(ctx, g, summary)
 }
-

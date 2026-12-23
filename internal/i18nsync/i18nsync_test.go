@@ -137,11 +137,54 @@ func TestShippedFilesPass(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	g := GlossaryTerms("../../i18n")
 	for _, l := range Languages("../../i18n") {
 		tr, _ := LoadFlat(filepath.Join("../../i18n", l+".json"))
-		if p := Check(l, en, tr, g); len(p) > 0 {
+		if p := Check(l, en, tr, GlossaryTerms("../../i18n", l)); len(p) > 0 {
 			t.Errorf("%s: %v", l, p[:min(len(p), 10)])
 		}
+	}
+}
+
+// The UI has no text left outside the catalogs (E4).
+func TestNoHardCodedUITexts(t *testing.T) {
+	for text, want := range map[string]bool{"Save the site": true, "Rate Limit": false, "DE AT CH": false, "/login* /api/auth*": false, "Diese Site löschen": true} {
+		if got := isSentence(text); got != want {
+			t.Errorf("isSentence(%q) = %v", text, got)
+		}
+	}
+	hits, err := LintUI("../../ui/src")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, h := range hits {
+		t.Errorf("%s:%d: text outside tr(): %q", h.File, h.Line, h.Text)
+	}
+}
+
+// A new xx.json is a new language without any change in the code (E5).
+func TestNewLanguageFromItsFile(t *testing.T) {
+	dir := t.TempDir()
+	for name, body := range map[string]string{"en.json": `{"a":"One","b":"Two"}`, "fr.json": `{"a":"Un"}`, "glossary.json": `{"terms":[]}`, "fr.review.json": `{}`} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := Languages(dir); len(got) != 1 || got[0] != "fr" {
+		t.Fatalf("Languages = %v", got)
+	}
+	en, _ := LoadFlat(filepath.Join(dir, "en.json"))
+	fr, _ := LoadFlat(filepath.Join(dir, "fr.json"))
+	if r := Compare("fr", en, fr, Hashes{}); len(r.Missing) != 1 || r.Missing[0] != "b" {
+		t.Errorf("missing = %v", r.Missing)
+	}
+}
+
+func TestAdoptedKeysBecomeStale(t *testing.T) {
+	h := Hashes{"de": {"old": Hash("Old")}}
+	tr := Flat{"old": "Alt", "new": "Neu"}
+	h.Adopt("de", Flat{"old": "Old, changed", "new": "New"}, tr)
+	r := Compare("de", Flat{"old": "Old, changed", "new": "New, changed"}, tr, h)
+	if len(r.Stale) != 2 {
+		t.Errorf("stale = %v, want both", r.Stale)
 	}
 }

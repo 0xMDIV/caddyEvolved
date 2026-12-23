@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "id": "app-paperless",
+  "name": "App: Paperless-ngx",
+  "description": "Documents: standard headers, health check, Django admin page blocked.",
+  "level": "safe",
+  "risks": "Set PAPERLESS_URL to the public address, otherwise signing in fails.",
+  "app": {
+    "images": [
+      "paperless-ngx/paperless-ngx",
+      "paperlessngx/paperless-ngx",
+      "linuxserver/paperless-ngx"
+    ],
+    "ports": [
+      8000
+    ],
+    "ownLogin": true,
+    "webSocket": true,
+    "match": [
+      "Paperless-ngx"
+    ]
+  },
+  "site": {
+    "app": "paperless",
+    "securityHeaders": "standard",
+    "compress": true,
+    "healthUri": "/accounts/login/",
+    "healthInterval": "30s",
+    "healthTimeout": "5s",
+    "adminPaths": {
+      "paths": [
+        "/admin*"
+      ]
+    }
+  }
+}

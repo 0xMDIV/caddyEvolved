@@ -13,8 +13,10 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
+	"sync"
 
 	"caddyevolved/i18n"
 )
@@ -103,6 +105,20 @@ func LoadHashes(path string) Hashes {
 		_ = json.Unmarshal(data, &h)
 	}
 	return h
+}
+
+// Adopt notes the English text behind every translation that has no note
+// yet (a new language, keys added by hand): they count as current now and
+// as stale once the English text changes.
+func (h Hashes) Adopt(lang string, en, tr Flat) {
+	if h[lang] == nil {
+		h[lang] = map[string]string{}
+	}
+	for k := range tr {
+		if src, ok := en[k]; ok && h[lang][k] == "" {
+			h[lang][k] = Hash(src)
+		}
+	}
 }
 
 func (h Hashes) Save(path string) error {
@@ -197,26 +213,39 @@ func sortedKeys(f Flat) []string {
 	return out
 }
 
+var wordRes sync.Map // term → compiled pattern
+
 // containsWord: term as a whole word (letters/digits around it end it).
 func containsWord(text, term string) bool {
-	re := regexp.MustCompile(`(^|[^\pL\pN])` + regexp.QuoteMeta(term) + `($|[^\pL\pN])`)
-	return re.MatchString(text)
+	if !strings.Contains(text, term) {
+		return false
+	}
+	re, ok := wordRes.Load(term)
+	if !ok {
+		re, _ = wordRes.LoadOrStore(term, regexp.MustCompile(`(^|[^\pL\pN])`+regexp.QuoteMeta(term)+`($|[^\pL\pN])`))
+	}
+	return re.(*regexp.Regexp).MatchString(text)
 }
 
-// GlossaryTerms reads i18n/glossary.json.
-func GlossaryTerms(dir string) []string {
+// GlossaryTerms reads the terms of i18n/glossary.json that stay English in
+// lang (a term lists the languages that have a word of their own for it).
+func GlossaryTerms(dir, lang string) []string {
 	data, err := os.ReadFile(filepath.Join(dir, "glossary.json"))
 	if err != nil {
 		return nil
 	}
 	var g struct {
 		Terms []struct {
-			Term string `json:"term"`
+			Term       string   `json:"term"`
+			Translated []string `json:"translated"`
 		} `json:"terms"`
 	}
 	_ = json.Unmarshal(data, &g)
 	var out []string
 	for _, t := range g.Terms {
+		if slices.Contains(t.Translated, lang) {
+			continue
+		}
 		// "Certificate/TLS" names two terms.
 		for _, p := range strings.Split(t.Term, "/") {
 			if p = strings.TrimSpace(p); p != "" {
@@ -294,10 +323,22 @@ func LintUI(root string) ([]HardCoded, error) {
 	return out, err
 }
 
+// sameEverywhere are product names, terms of the glossary and commands that
+// read the same in every language.
+var sameEverywhere = map[string]bool{
+	"Access Lists": true, "Audit Log": true, "Home Assistant": true, "Host : Port": true, "Let's Encrypt": true,
+	"Maintenance Agent": true, "Rate Limit": true, "Reverse Proxy": true,
+	"caddy validate": true, "caddyevolved passwd": true, "chmod 644": true, "systemctl restart caddyevolved": true,
+}
+
 func isSentence(t string) bool {
 	t = strings.TrimSpace(t)
 	words := strings.Fields(t)
-	if len(words) < 2 {
+	if len(words) < 2 || sameEverywhere[t] {
+		return false
+	}
+	// Paths, PEM markers, code, lists of country codes.
+	if strings.ContainsAny(t[:1], "/:-") || t == strings.ToUpper(t) {
 		return false
 	}
 	letters := 0

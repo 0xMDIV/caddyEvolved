@@ -2,6 +2,7 @@ import { FormEvent, ReactNode, useEffect, useState } from "react";
 import { api, errMsg } from "../api";
 import { Badge, ErrorBox, PageHead, Spinner, useLoad } from "../components/ui";
 import { IconPlayerPlay } from "@tabler/icons-react";
+import { tr, Rich, lazy } from "../i18n";
 
 // ---------- Types (internal/toolbox) ----------
 
@@ -71,15 +72,15 @@ interface ToolResp<T> {
 }
 
 type Tab = "cidr" | "ping" | "trace" | "ports" | "hosts" | "mdns" | "dns";
-const TABS: { id: Tab; label: string }[] = [
-  { id: "cidr", label: "Netzrechner" },
+const TABS: { id: Tab; label: string }[] = lazy(() => ([
+  { id: "cidr", label: tr("toolboxPage.networkCalculator") },
   { id: "ping", label: "Ping" },
   { id: "trace", label: "Traceroute" },
-  { id: "ports", label: "Port-Scan" },
-  { id: "hosts", label: "IP-Scan" },
+  { id: "ports", label: tr("toolboxPage.portScan") },
+  { id: "hosts", label: tr("toolboxPage.ipScan") },
   { id: "mdns", label: "mDNS" },
   { id: "dns", label: "DNS" },
-];
+]));
 
 const ms = (v: number) => (v < 0 ? "–" : v < 10 ? `${v.toFixed(2)} ms` : `${v.toFixed(1)} ms`);
 
@@ -100,7 +101,7 @@ export default function Toolbox() {
 
   return (
     <>
-      <PageHead title="Toolbox" sub="Netzwerk-Werkzeuge – sie laufen auf dem Server, also aus Sicht von Caddy." />
+      <PageHead title="Toolbox" sub={tr("toolboxPage.networkToolsTheyRunOn")} />
       <div className="tabs" role="tablist">
         {TABS.map((t) => (
           <button key={t.id} role="tab" aria-selected={tab === t.id} className={`tab ${tab === t.id ? "active" : ""}`} onClick={() => go(t.id)}>
@@ -176,7 +177,7 @@ function Status({ busy, err, resp, wait }: { busy: boolean; err: unknown; resp: 
 }
 
 function Took({ s }: { s: number }) {
-  return <span className="small muted">Dauer {s < 1 ? `${Math.round(s * 1000)} ms` : `${s.toFixed(1)} s`}</span>;
+  return <span className="small muted">{tr("ui.duration")}{" "}{s < 1 ? `${Math.round(s * 1000)} ms` : `${s.toFixed(1)} s`}</span>;
 }
 
 // ---------- Netzrechner ----------
@@ -227,11 +228,11 @@ function CIDRTool({ networks }: { networks: string[] }) {
   return (
     <div className="grid grid-2" style={{ alignItems: "start" }}>
       <div className="card stack">
-        <h2 style={{ margin: 0 }}>CIDR-Rechner</h2>
+        <h2 style={{ margin: 0 }}>{tr("toolboxPage.cidrCalculator")}</h2>
         <label className="field">
-          Netz oder Adresse mit Präfix
+          {tr("toolboxPage.networkOrAddressWithPrefix")}
           <input className="mono" value={q} onChange={(e) => setQ(e.target.value)} placeholder="10.0.0.0/8, 192.168.1.17/24, 2001:db8::/48" spellCheck={false} />
-          <span className="hint">Rechnet beim Tippen. Eine Host-Adresse wie 192.168.1.17/24 zeigt das Netz, in dem sie liegt.</span>
+          <span className="hint">{tr("toolboxPage.calculatesWhileYouTypeA")}</span>
         </label>
         {networks.length > 0 && (
           <div className="chips">
@@ -245,19 +246,19 @@ function CIDRTool({ networks }: { networks: string[] }) {
         {err && <div className="small" style={{ color: "var(--danger)" }}>{err}</div>}
         {info && (
           <dl className="cert-dl mono-dd">
-            <dt>Netz</dt>
+            <dt>{tr("toolboxPage.network")}</dt>
             <dd>
-              {info.network} <Badge kind={info.private ? "info" : "warn"}>{info.private ? "privat" : "öffentlich"}</Badge>
+              {info.network} <Badge kind={info.private ? "info" : "warn"}>{info.private ? tr("toolboxPage.private") : tr("toolboxPage.public")}</Badge>
             </dd>
             {info.contains && (
               <>
-                <dt>Eingegebene Adresse</dt>
+                <dt>{tr("toolboxPage.enteredAddress")}</dt>
                 <dd>{info.contains}</dd>
               </>
             )}
             {info.netmask && (
               <>
-                <dt>Netzmaske</dt>
+                <dt>{tr("toolboxPage.netmask")}</dt>
                 <dd>{info.netmask}</dd>
               </>
             )}
@@ -267,7 +268,7 @@ function CIDRTool({ networks }: { networks: string[] }) {
                 <dd>{info.wildcard}</dd>
               </>
             )}
-            <dt>Netzadresse</dt>
+            <dt>{tr("toolboxPage.networkAddress")}</dt>
             <dd>{info.address}</dd>
             {info.broadcast && (
               <>
@@ -275,38 +276,38 @@ function CIDRTool({ networks }: { networks: string[] }) {
                 <dd>{info.broadcast}</dd>
               </>
             )}
-            <dt>Erster Host</dt>
+            <dt>{tr("toolboxPage.firstHost")}</dt>
             <dd>{info.first}</dd>
-            <dt>Letzter Host</dt>
+            <dt>{tr("toolboxPage.lastHost")}</dt>
             <dd>{info.last}</dd>
-            <dt>Adressen</dt>
+            <dt>{tr("toolboxPage.addresses")}</dt>
             <dd>
-              {info.total} gesamt · {info.usable} nutzbar
+              {tr("toolboxPage.inTotalUsable", { total: info.total, usable: info.usable })}
             </dd>
           </dl>
         )}
       </div>
 
       <form className="card stack" onSubmit={convert}>
-        <h2 style={{ margin: 0 }}>IP-Bereich → CIDR</h2>
+        <h2 style={{ margin: 0 }}>{tr("toolboxPage.ipRangeCidr")}</h2>
         <div className="form-grid">
           <label className="field">
-            Von
+            {tr("ui.from")}
             <input className="mono" value={from} onChange={(e) => setFrom(e.target.value)} placeholder="192.168.1.10" spellCheck={false} />
           </label>
           <label className="field">
-            Bis
+            {tr("ui.until")}
             <input className="mono" value={to} onChange={(e) => setTo(e.target.value)} placeholder="192.168.1.70" spellCheck={false} />
           </label>
         </div>
         <button className="btn" type="submit" style={{ alignSelf: "flex-start" }} disabled={!from.trim() || !to.trim()}>
-          Umrechnen
+          {tr("toolboxPage.convert")}
         </button>
         {rangeErr && <div className="small" style={{ color: "var(--danger)" }}>{rangeErr}</div>}
         {cidrs && (
           <>
             <div className="small muted">
-              {cidrs.length} {cidrs.length === 1 ? "Block" : "Blöcke"} – z. B. für eine Access List:
+              {tr("toolboxPage.eGForAnAccess", { count: cidrs.length, value: cidrs.length === 1 ? tr("toolboxPage.block") : tr("toolboxPage.blocks") })}
             </div>
             <pre className="code">{cidrs.join("\n")}</pre>
           </>
@@ -328,15 +329,15 @@ function PingTool({ initial }: { initial: string }) {
     <div className="stack">
       <ToolForm busy={t.busy} label="Ping" onRun={() => t.run({ host: host.trim(), count })}>
         <label className="field grow">
-          Host oder IP
+          {tr("toolboxPage.hostOrIp")}
           <input className="mono" value={host} onChange={(e) => setHost(e.target.value)} spellCheck={false} />
         </label>
         <label className="field" style={{ width: 110 }}>
-          Anzahl
+          {tr("toolboxPage.number")}
           <input type="number" min={1} max={20} value={count} onChange={(e) => setCount(Number(e.target.value))} />
         </label>
       </ToolForm>
-      <Status busy={t.busy} err={t.err} resp={t.resp} wait={`Sende ${count} Pakete an ${host} …`} />
+      <Status busy={t.busy} err={t.err} resp={t.resp} wait={tr("toolboxPage.sendingPacketsTo", { count, host })} />
       {r && (
         <div className="card stack">
           <div className="row">
@@ -348,7 +349,7 @@ function PingTool({ initial }: { initial: string }) {
           </div>
           <div className="row">
             <Badge kind={r.received === 0 ? "err" : r.loss > 0 ? "warn" : "ok"}>
-              {r.received}/{r.sent} Antworten · {r.loss.toFixed(0)} % Verlust
+              {tr("toolboxPage.repliesLoss", { received: r.received, sent: r.sent, value: r.loss.toFixed(0) })}
             </Badge>
             {r.received > 0 && (
               <span className="small">
@@ -361,7 +362,7 @@ function PingTool({ initial }: { initial: string }) {
               <thead>
                 <tr>
                   <th>#</th>
-                  <th>Zeit</th>
+                  <th>{tr("ui.time")}</th>
                   <th>TTL</th>
                   <th style={{ width: "50%" }}></th>
                 </tr>
@@ -370,7 +371,7 @@ function PingTool({ initial }: { initial: string }) {
                 {(r.replies ?? []).map((p) => (
                   <tr key={p.seq}>
                     <td>{p.seq}</td>
-                    <td className="mono">{p.rttMs < 0 ? <span style={{ color: "var(--danger)" }}>verloren</span> : ms(p.rttMs)}</td>
+                    <td className="mono">{p.rttMs < 0 ? <span style={{ color: "var(--danger)" }}>{tr("toolboxPage.lost")}</span> : ms(p.rttMs)}</td>
                     <td>{p.ttl || "–"}</td>
                     <td>{p.rttMs >= 0 && <div className="rtt-bar" style={{ width: `${Math.max(2, (p.rttMs / maxRtt) * 100)}%` }} />}</td>
                   </tr>
@@ -393,22 +394,22 @@ function TraceTool({ initial }: { initial: string }) {
   const r = t.resp?.result;
   return (
     <div className="stack">
-      <ToolForm busy={t.busy} label="Traceroute" onRun={() => t.run({ host: host.trim(), maxHops: hops })} hint="Je Station drei Pakete, eine Sekunde Wartezeit. Stationen ohne Antwort (*) filtern ICMP – das ist normal.">
+      <ToolForm busy={t.busy} label="Traceroute" onRun={() => t.run({ host: host.trim(), maxHops: hops })} hint={tr("toolboxPage.threePacketsPerHopOne")}>
         <label className="field grow">
-          Host oder IP
+          {tr("toolboxPage.hostOrIp")}
           <input className="mono" value={host} onChange={(e) => setHost(e.target.value)} spellCheck={false} />
         </label>
         <label className="field" style={{ width: 110 }}>
-          Max. Stationen
+          {tr("toolboxPage.maxHops")}
           <input type="number" min={1} max={64} value={hops} onChange={(e) => setHops(Number(e.target.value))} />
         </label>
       </ToolForm>
-      <Status busy={t.busy} err={t.err} resp={t.resp} wait={`Verfolge den Weg zu ${host} – das kann bis zu einer Minute dauern …`} />
+      <Status busy={t.busy} err={t.err} resp={t.resp} wait={tr("toolboxPage.tracingTheRouteToThis", { host })} />
       {r && (
         <div className="card">
           <div className="row" style={{ marginBottom: 8 }}>
             <h2 style={{ margin: 0 }}>
-              Weg zu {host} <span className="muted mono small">{r.addr}</span>
+              {tr("toolboxPage.routeTo", { host })} <span className="muted mono small">{r.addr}</span>
             </h2>
             <span className="spacer" />
             <Took s={t.resp!.seconds} />
@@ -418,8 +419,8 @@ function TraceTool({ initial }: { initial: string }) {
               <thead>
                 <tr>
                   <th>#</th>
-                  <th>Station</th>
-                  <th>Zeiten</th>
+                  <th>{tr("toolboxPage.hop")}</th>
+                  <th>{tr("toolboxPage.times")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -435,7 +436,7 @@ function TraceTool({ initial }: { initial: string }) {
                       ) : (
                         <span className="muted">*</span>
                       )}
-                      {h.reached && <Badge kind="ok">Ziel</Badge>}
+                      {h.reached && <Badge kind="ok">{tr("ui.target")}</Badge>}
                     </td>
                     <td className="mono small">{(h.rttMs ?? []).map((v) => (v < 0 ? "*" : ms(v))).join("  ")}</td>
                   </tr>
@@ -460,43 +461,43 @@ function PortsTool({ initial, common }: { initial: string; common: number[] }) {
     <div className="stack">
       <ToolForm
         busy={t.busy}
-        label="Scannen"
+        label={tr("toolboxPage.scan")}
         onRun={() => t.run({ host: host.trim(), ports: ports.trim() })}
         hint={
           <>
-            Leer = {common.length} häufige Ports. Bereiche gehen auch: <span className="mono">22,80,443,8000-8100</span> (höchstens 4096). Nur Netze scannen, die dir gehören.
+            <Rich k="toolboxPage.emptyCommonPortsRangesWork" p={{ count: common.length }} tags={[(c) => <span className="mono">{c}</span>]} />
           </>
         }
       >
         <label className="field grow">
-          Host oder IP
+          {tr("toolboxPage.hostOrIp")}
           <input className="mono" value={host} onChange={(e) => setHost(e.target.value)} placeholder="192.168.1.10" spellCheck={false} />
         </label>
         <label className="field grow">
           Ports
-          <input className="mono" value={ports} onChange={(e) => setPorts(e.target.value)} placeholder="häufige Ports" spellCheck={false} />
+          <input className="mono" value={ports} onChange={(e) => setPorts(e.target.value)} placeholder={tr("toolboxPage.commonPorts")} spellCheck={false} />
         </label>
       </ToolForm>
-      <Status busy={t.busy} err={t.err} resp={t.resp} wait={`Prüfe Ports auf ${host} …`} />
+      <Status busy={t.busy} err={t.err} resp={t.resp} wait={tr("toolboxPage.checkingPortsOn", { host })} />
       {r && (
         <div className="card">
           <div className="row" style={{ marginBottom: 8 }}>
             <h2 style={{ margin: 0 }}>
-              {r.open.length} von {r.scanned} Ports offen <span className="muted mono small">{r.addr}</span>
+              {tr("toolboxPage.ofPortsOpen", { count: r.open.length, scanned: r.scanned })}{" "}<span className="muted mono small">{r.addr}</span>
             </h2>
             <span className="spacer" />
             <Took s={t.resp!.seconds} />
           </div>
           {r.open.length === 0 ? (
-            <div className="empty">Kein geprüfter Port antwortet – geschlossen oder von einer Firewall verworfen.</div>
+            <div className="empty">{tr("toolboxPage.noCheckedPortAnswersClosed")}</div>
           ) : (
             <div className="table-wrap">
               <table>
                 <thead>
                   <tr>
                     <th>Port</th>
-                    <th>Dienst</th>
-                    <th>Antwortzeit</th>
+                    <th>{tr("toolboxPage.service")}</th>
+                    <th>{tr("ui.responseTime")}</th>
                     <th>Banner</th>
                   </tr>
                 </thead>
@@ -530,9 +531,9 @@ function HostsTool({ networks, go }: { networks: string[]; go: (t: Tab, host: st
   const r = t.resp?.result;
   return (
     <div className="stack">
-      <ToolForm busy={t.busy} label="Netz scannen" onRun={() => t.run({ cidr: cidr.trim() })} hint="Ping an jede Adresse, wer nicht antwortet, wird noch auf ein paar TCP-Ports geprüft. Namen per Reverse-DNS, MAC aus der ARP-Tabelle des Servers.">
+      <ToolForm busy={t.busy} label={tr("toolboxPage.scanNetwork")} onRun={() => t.run({ cidr: cidr.trim() })} hint={tr("toolboxPage.pingsEveryAddressThoseThat")}>
         <label className="field grow">
-          Netz (CIDR)
+          {tr("toolboxPage.networkCidr")}
           <input className="mono" list="tool-networks" value={cidr} onChange={(e) => setCidr(e.target.value)} placeholder="192.168.1.0/24" spellCheck={false} />
           <datalist id="tool-networks">
             {networks.map((n) => (
@@ -541,16 +542,16 @@ function HostsTool({ networks, go }: { networks: string[]; go: (t: Tab, host: st
           </datalist>
         </label>
       </ToolForm>
-      <Status busy={t.busy} err={t.err} resp={t.resp} wait={`Suche Geräte in ${cidr} – bei einem /24 etwa 10–20 Sekunden …`} />
+      <Status busy={t.busy} err={t.err} resp={t.resp} wait={tr("toolboxPage.lookingForDevicesInAbout", { cidr })} />
       {r && (
         <div className="card">
           <div className="row" style={{ marginBottom: 8 }}>
-            <h2 style={{ margin: 0 }}>{r.hosts.length} Geräte erreichbar</h2>
+            <h2 style={{ margin: 0 }}>{tr("toolboxPage.devicesReachable", { count: r.hosts.length })}</h2>
             <span className="spacer" />
             <Took s={t.resp!.seconds} />
           </div>
           {r.hosts.length === 0 ? (
-            <div className="empty">Keine Antwort aus diesem Netz.</div>
+            <div className="empty">{tr("toolboxPage.noAnswerFromThisNetwork")}</div>
           ) : (
             <div className="table-wrap">
               <table>
@@ -559,7 +560,7 @@ function HostsTool({ networks, go }: { networks: string[]; go: (t: Tab, host: st
                     <th>IP</th>
                     <th>Name</th>
                     <th>MAC</th>
-                    <th>Antwort</th>
+                    <th>{tr("toolboxPage.answer")}</th>
                     <th></th>
                   </tr>
                 </thead>
@@ -567,7 +568,7 @@ function HostsTool({ networks, go }: { networks: string[]; go: (t: Tab, host: st
                   {r.hosts.map((h) => (
                     <tr key={h.ip}>
                       <td className="mono">
-                        {h.ip} {h.self && <Badge kind="info">dieser Server</Badge>}
+                        {h.ip} {h.self && <Badge kind="info">{tr("toolboxPage.thisServer")}</Badge>}
                       </td>
                       <td className="wrap-any">{h.name || <span className="muted">–</span>}</td>
                       <td className="mono small">{h.mac || "–"}</td>
@@ -606,36 +607,36 @@ function MDNSTool({ go }: { go: (t: Tab, host: string) => void }) {
   for (const s of svcs) groups.set(s.type, [...(groups.get(s.type) ?? []), s]);
   return (
     <div className="stack">
-      <ToolForm busy={t.busy} label="Lauschen" onRun={() => t.run({ seconds: secs })} hint="Fragt per Multicast nach angekündigten Diensten (Drucker, Chromecast, Home Assistant …). Funktioniert nur im selben Netzsegment wie der Server.">
+      <ToolForm busy={t.busy} label={tr("toolboxPage.listen")} onRun={() => t.run({ seconds: secs })} hint={tr("toolboxPage.asksByMulticastForAnnounced")}>
         <label className="field" style={{ width: 160 }}>
-          Wartezeit
+          {tr("toolboxPage.waitingTime")}
           <select value={secs} onChange={(e) => setSecs(Number(e.target.value))}>
             {[2, 4, 8, 15].map((s) => (
               <option key={s} value={s}>
-                {s} Sekunden
+                {tr("toolboxPage.seconds", { s })}
               </option>
             ))}
           </select>
         </label>
       </ToolForm>
-      <Status busy={t.busy} err={t.err} resp={t.resp} wait={`Lausche ${secs} Sekunden auf Antworten …`} />
+      <Status busy={t.busy} err={t.err} resp={t.resp} wait={tr("toolboxPage.listeningForAnswersForSeconds", { secs })} />
       {t.resp && (
         <div className="card">
           <div className="row" style={{ marginBottom: 8 }}>
-            <h2 style={{ margin: 0 }}>{svcs.length} Dienste gefunden</h2>
+            <h2 style={{ margin: 0 }}>{tr("toolboxPage.servicesFound", { count: svcs.length })}</h2>
             <span className="spacer" />
             <Took s={t.resp.seconds} />
           </div>
           {svcs.length === 0 ? (
-            <div className="empty">Nichts gehört. Im LXC/Container kommt Multicast oft nicht durch.</div>
+            <div className="empty">{tr("toolboxPage.nothingHeardMulticastOftenDoes")}</div>
           ) : (
             <div className="table-wrap">
               <table>
                 <thead>
                   <tr>
-                    <th>Dienst</th>
+                    <th>{tr("toolboxPage.service")}</th>
                     <th>Host</th>
-                    <th>Adresse</th>
+                    <th>{tr("toolboxPage.address")}</th>
                     <th>Details</th>
                   </tr>
                 </thead>
@@ -704,9 +705,9 @@ function DNSTool({ initial }: { initial: string }) {
   };
   return (
     <div className="stack">
-      <ToolForm busy={busy} label="Abfragen" onRun={run} hint="Fragt den DNS-Resolver des Servers – also genau das, was auch Caddy sieht. Eine IP ergibt den Reverse-Eintrag (PTR).">
+      <ToolForm busy={busy} label={tr("toolboxPage.query")} onRun={run} hint={tr("toolboxPage.asksTheServersDnsResolver")}>
         <label className="field grow">
-          Name oder IP
+          {tr("toolboxPage.nameOrIp")}
           <input className="mono" value={name} onChange={(e) => setName(e.target.value)} placeholder="example.com" spellCheck={false} />
         </label>
       </ToolForm>
@@ -714,14 +715,14 @@ function DNSTool({ initial }: { initial: string }) {
       {recs && (
         <div className="card">
           {recs.length === 0 ? (
-            <div className="empty">Keine Einträge.</div>
+            <div className="empty">{tr("ui.noEntries")}</div>
           ) : (
             <div className="table-wrap">
               <table>
                 <thead>
                   <tr>
-                    <th>Typ</th>
-                    <th>Wert</th>
+                    <th>{tr("toolboxPage.type")}</th>
+                    <th>{tr("toolboxPage.value")}</th>
                   </tr>
                 </thead>
                 <tbody>

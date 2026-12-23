@@ -25,12 +25,27 @@ services:
     #   - "192.168.1.10:9180:9180"
     volumes:
       - ./data:/data
+      # Optional: Container als Vorschläge für Sites anzeigen. Der Socket gibt
+      # volle Kontrolle über Docker, auch mit :ro – sicherer ist der
+      # Socket-Proxy unten (dann in caddyEvolved: TCP, http://127.0.0.1:2375).
+      # - /var/run/docker.sock:/var/run/docker.sock:ro
     environment:
       # Optional: E-Mail für Let's Encrypt (Ablaufwarnungen)
       CADDYEVOLVED_EMAIL: ""
       # Optional: festes WebUI-Passwort – leer = beim ersten Start erzeugt (steht im Log)
       CADDYEVOLVED_PASSWORD: ""
       TZ: Europe/Berlin
+
+  # Optional: Socket-Proxy (Drittanbieter), der nur das Auflisten erlaubt.
+  # docker-socket-proxy:
+  #   image: tecnativa/docker-socket-proxy:latest
+  #   restart: unless-stopped
+  #   environment:
+  #     CONTAINERS: 1
+  #   volumes:
+  #     - /var/run/docker.sock:/var/run/docker.sock:ro
+  #   ports:
+  #     - "127.0.0.1:2375:2375"
 
   # Optional: CrowdSec (Drittanbieter, MIT) als eigener Container. Dazu in
   # caddyEvolved das Plugin „CrowdSec-Bouncer“ bauen, unter Plugins → CrowdSec
