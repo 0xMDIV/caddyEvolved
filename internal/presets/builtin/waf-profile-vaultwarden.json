@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "id": "waf-profile-vaultwarden",
+  "name": "WAF profile: Vaultwarden / Bitwarden",
+  "description": "Allows the methods of the Bitwarden apps (PUT, DELETE, PATCH), switches off rule 942290 for /api and /identity (encrypted vault data looks like a NoSQL attack) and 920120 for /api (encrypted attachment names contain = and |), and raises the WAF body limit to 500 MB, the Bitwarden maximum for attachments and Sends.",
+  "level": "safe",
+  "risks": "Replaces the methods, content types and exceptions of the site's WAF with the profile's; your own rule exclusions stay. Switches the WAF on.",
+  "wafProfile": "vaultwarden",
+  "site": {
+    "waf": {
+      "enabled": true,
+      "profile": "vaultwarden",
+      "methods": [
+        "GET",
+        "HEAD",
+        "POST",
+        "OPTIONS",
+        "PUT",
+        "DELETE",
+        "PATCH"
+      ],
+      "pathExcludes": [
+        {
+          "path": "/api",
+          "ids": [
+            920120,
+            942290
+          ]
+        },
+        {
+          "path": "/identity",
+          "ids": [
+            942290
+          ]
+        }
+      ],
+      "bodyLimitMb": 500
+    }
+  }
+}

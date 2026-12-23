@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"caddyevolved/internal/analytics"
@@ -17,6 +19,7 @@ import (
 	"caddyevolved/internal/caddyctl"
 	"caddyevolved/internal/config"
 	"caddyevolved/internal/events"
+	"caddyevolved/internal/neverban"
 )
 
 func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) error {
@@ -57,6 +60,7 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 		Caddy:     caddyctl.NewWithEnv(l.paths.CaddyBin, l.runner, l.paths.EnvFile),
 		Analytics: analytics.New(l.paths.AnalyticsFile),
 		Bans:      autoban.Open(filepath.Join(l.paths.StateDir, "firewall", "autoban.json")),
+		NeverBan:  neverban.New(neverbanSystem()),
 		Bind:      bindAddr,
 		Port:      listenPort,
 		Insecure:  *insecure,
@@ -101,4 +105,15 @@ func serveListen(bind string, port int, st config.State) (string, int) {
 		port = 8484
 	}
 	return bind, port
+}
+
+// neverbanSystem detects the never-ban addresses on this machine. The
+// public IPv4 is asked from a lookup service unless
+// CADDYEVOLVED_HOME_LOOKUP=off (then only an interface address counts).
+func neverbanSystem() neverban.System {
+	sys := neverban.System{HomeURLs: neverban.DefaultHomeURLs}
+	if strings.EqualFold(os.Getenv("CADDYEVOLVED_HOME_LOOKUP"), "off") {
+		sys.HomeURLs = nil
+	}
+	return sys
 }

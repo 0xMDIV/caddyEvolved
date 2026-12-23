@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "id": "waf-blocking",
+  "name": "WAF: blocking",
+  "description": "Lets the web application firewall of the chosen sites block instead of only logging.",
+  "level": "medium",
+  "risks": "Legitimate requests can be refused. Check the WAF log for false alarms first.",
+  "plugins": [
+    {
+      "id": "coraza"
+    }
+  ],
+  "site": {
+    "waf": {
+      "enabled": true,
+      "mode": "block"
+    }
+  }
+}

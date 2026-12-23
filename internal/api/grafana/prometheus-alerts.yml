@@ -1,0 +1,34 @@
+# Beispiel-Alarmregeln für Prometheus (rule_files). Schwellen nach Bedarf anpassen.
+groups:
+  - name: caddyevolved
+    rules:
+      - alert: CaddyEvolvedBackendDown
+        expr: cev_backend_up == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: "Backend {{ $labels.upstream }} der Site {{ $labels.site }} nicht erreichbar"
+      - alert: CaddyEvolvedCertificateExpiring
+        expr: (cev_certificate_expiry_timestamp_seconds{source!="internal"} - time()) / 86400 < 14
+        for: 1h
+        labels: { severity: warning }
+        annotations:
+          summary: "Zertifikat {{ $labels.name }} läuft in weniger als 14 Tagen ab"
+      - alert: CaddyEvolvedBlocklistStale
+        expr: time() - cev_blocklist_last_success_timestamp_seconds > 3 * 86400 or cev_blocklist_error == 1
+        for: 30m
+        labels: { severity: warning }
+        annotations:
+          summary: "Sperrliste {{ $labels.list }} veraltet oder fehlerhaft"
+      - alert: CaddyEvolvedHigh5xx
+        expr: sum(rate(cev_requests_total{class="5xx"}[15m])) / sum(rate(cev_requests_total[15m])) > 0.05
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "Mehr als 5 % Serverfehler"
+      - alert: CaddyEvolvedBlockSpike
+        expr: sum(rate(cev_blocked_total[5m])) > 10 * sum(rate(cev_blocked_total[1h] offset 5m)) and sum(rate(cev_blocked_total[5m])) > 1
+        for: 5m
+        labels: { severity: info }
+        annotations:
+          summary: "Sprung bei gesperrten Anfragen"

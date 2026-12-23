@@ -107,3 +107,45 @@ func (s *Server) handleSiteCertificate(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"site": site.ID, "tls": site.TLS, "domains": out})
 }
+
+// handleHealthChecks runs the doctor's site checks (from this host, no
+// outside service) for every enabled site, plus caddy and backend state.
+func (s *Server) handleHealthChecks(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Minute)
+	defer cancel()
+	env := s.probeEnv(ctx, false)
+	type siteResult struct {
+		Site     string          `json:"site"`
+		Findings []probe.Finding `json:"findings"`
+	}
+	var out []siteResult
+	fails, warns := 0, 0
+	list, err := s.Sites.List()
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "read", errText(err))
+		return
+	}
+	for _, st := range list {
+		if !st.Enabled {
+			continue
+		}
+		var keep []probe.Finding
+		for _, f := range probe.Site(ctx, st, env) {
+			switch f.Level {
+			case probe.Fail:
+				fails++
+			case probe.Warn:
+				warns++
+			default:
+				continue // only what needs attention
+			}
+			keep = append(keep, f)
+		}
+		out = append(out, siteResult{Site: st.ID, Findings: keep})
+	}
+	resp := map[string]any{"sites": out, "fails": fails, "warnings": warns}
+	if s.Backends != nil {
+		resp["backends"] = s.Backends.List()
+	}
+	writeJSON(w, http.StatusOK, resp)
+}

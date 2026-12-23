@@ -67,3 +67,33 @@ func HasPackage(mods []Module, path string) bool {
 	}
 	return false
 }
+
+// PinVersions gives every module path without @version the version the
+// installed binary carries, so a rebuild keeps the plugins it has; updates
+// happen only when asked for. Modules the binary lacks, or whose version is
+// unknown ("(devel)"), stay unpinned. pinned lists what was pinned.
+func PinVersions(modules []string, installed []Module) (out, pinned []string) {
+	for _, m := range modules {
+		if strings.Contains(m, "@") {
+			out = append(out, m)
+			continue
+		}
+		v := packageVersion(installed, m)
+		if strings.HasPrefix(v, "v") {
+			m += "@" + v
+			pinned = append(pinned, m)
+		}
+		out = append(out, m)
+	}
+	return out, pinned
+}
+
+func packageVersion(mods []Module, path string) string {
+	path = strings.TrimSuffix(path, "/")
+	for _, m := range mods {
+		if m.Package == path || strings.HasPrefix(m.Package, path+"/") {
+			return m.Version
+		}
+	}
+	return ""
+}

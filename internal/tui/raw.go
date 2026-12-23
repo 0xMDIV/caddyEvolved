@@ -10,6 +10,8 @@ import (
 	"unicode/utf8"
 
 	"golang.org/x/term"
+
+	"caddyevolved/i18n"
 )
 
 // raw is the interactive UI. The terminal stays in raw mode for the whole
@@ -18,6 +20,7 @@ type raw struct {
 	ctx  context.Context
 	in   *os.File
 	out  *os.File
+	lang string // language of the fixed texts, "" = as written
 	fd   int
 	old  *term.State
 	st   style
@@ -61,6 +64,14 @@ func (r *raw) Close() {
 	r.done = true
 	io.WriteString(r.out, "\x1b[?25h")
 	term.Restore(r.fd, r.old)
+}
+
+// t translates a fixed text of the interface.
+func (r *raw) t(s string) string {
+	if r.lang == "" {
+		return s
+	}
+	return i18n.TerminalText(r.lang, s)
 }
 
 // ---- output ----------------------------------------------------------------
@@ -251,7 +262,7 @@ func (r *raw) next() (key, error) {
 
 // abort leaves the screen tidy before the error travels up.
 func (r *raw) abort() error {
-	r.commit(r.st.red("✖ Abgebrochen – es wurde nichts geändert."))
+	r.commit(r.st.red(r.t("✖ Abgebrochen – es wurde nichts geändert.")))
 	return ErrAborted
 }
 
@@ -294,7 +305,7 @@ func (r *raw) Select(title string, opts []Option, def int) (int, error) {
 				}
 			}
 		}
-		lines = append(lines, r.st.dim("  ↑/↓ wählen · Enter bestätigen · Strg+C abbrechen"))
+		lines = append(lines, r.st.dim(r.t("  ↑/↓ wählen · Enter bestätigen · Strg+C abbrechen")))
 		r.draw(lines)
 
 		k, err := r.next()
@@ -395,12 +406,12 @@ func (r *raw) Multi(title, help string, items []Item) ([]string, error) {
 				count++
 			}
 		}
-		lines := []string{r.question(title) + "  " + r.st.dim(fmt.Sprintf("%d ausgewählt", count))}
+		lines := []string{r.question(title) + "  " + r.st.dim(r.t(fmt.Sprintf("%d ausgewählt", count)))}
 		if help != "" {
 			lines = append(lines, "  "+r.st.dim(help))
 		}
 		if top > 0 {
-			lines = append(lines, r.st.dim(fmt.Sprintf("    ↑ %d weitere", top)))
+			lines = append(lines, r.st.dim(r.t(fmt.Sprintf("    ↑ %d weitere", top))))
 		}
 		for _, rw := range rows[top : top+visible] {
 			if rw.idx < 0 {
@@ -428,12 +439,12 @@ func (r *raw) Multi(title, help string, items []Item) ([]string, error) {
 			lines = append(lines, line)
 		}
 		if rest := len(rows) - top - visible; rest > 0 {
-			lines = append(lines, r.st.dim(fmt.Sprintf("    ↓ %d weitere", rest)))
+			lines = append(lines, r.st.dim(r.t(fmt.Sprintf("    ↓ %d weitere", rest))))
 		}
 		if d := items[cur].Desc; d != "" {
 			lines = append(lines, "  "+r.st.dim("› "+d))
 		}
-		lines = append(lines, r.st.dim("  ↑/↓ bewegen · Leertaste an/aus · Enter fertig · Strg+C abbrechen"))
+		lines = append(lines, r.st.dim(r.t("  ↑/↓ bewegen · Leertaste an/aus · Enter fertig · Strg+C abbrechen")))
 		r.draw(lines)
 
 		k, err := r.next()
@@ -541,7 +552,7 @@ func (r *raw) Input(label string, o InputOpts) (string, error) {
 			shownV := v
 			switch {
 			case o.Secret && v != "":
-				shownV = "•••••• (verborgen)"
+				shownV = r.t("•••••• (verborgen)")
 			case v == "":
 				shownV = "–"
 			}
@@ -558,11 +569,11 @@ func (r *raw) Confirm(label string, def bool) (bool, error) {
 	io.WriteString(r.out, "\x1b[?25l")
 	defer io.WriteString(r.out, "\x1b[?25h")
 	for {
-		yes, no := r.st.dim("○")+" Ja", r.st.dim("○")+" Nein"
+		yes, no := r.st.dim("○")+" "+r.t("Ja"), r.st.dim("○")+" "+r.t("Nein")
 		if v {
-			yes = r.st.green("● Ja")
+			yes = r.st.green("● " + r.t("Ja"))
 		} else {
-			no = r.st.green("● Nein")
+			no = r.st.green("● " + r.t("Nein"))
 		}
 		r.draw([]string{r.question(label) + "   " + yes + "   " + no + "   " + r.st.dim("←/→ · Enter")})
 		k, err := r.next()
@@ -580,9 +591,9 @@ func (r *raw) Confirm(label string, def bool) (bool, error) {
 				v = false
 			}
 		case kEnter:
-			ans := "Nein"
+			ans := r.t("Nein")
 			if v {
-				ans = "Ja"
+				ans = r.t("Ja")
 			}
 			r.commit(r.answered(label, ans))
 			return v, nil

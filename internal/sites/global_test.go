@@ -95,7 +95,7 @@ func TestRenderSiteFeatures(t *testing.T) {
 	}
 	s := Site{ID: "app", Domains: []string{"app.example.com"}, Mode: ModeProxy, Upstreams: []string{"10.0.0.2:80"}, TLS: TLSAuto, Compress: true, Cache: true, Tailnet: "app", Enabled: true}
 	out := RenderWith(s, nil, opt)
-	for _, want := range []string{"bind tailscale/app", "encode zstd br gzip", "\tcache\n", "route {\n\t\tcrowdsec\n\t\tappsec\n"} {
+	for _, want := range []string{"bind tailscale/app", "encode zstd br gzip", "\tcache\n", "route {\n\t\tlog_append cev_crowdsec {http.vars.crowdsec.origin}\n\t\tcrowdsec\n\t\tappsec\n"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("fehlt %q in\n%s", want, out)
 		}
@@ -205,5 +205,21 @@ func TestGlobalImportTidiesBlankBeforeBlock(t *testing.T) {
 	}
 	if _, ch := withGlobalImport(out, line); ch {
 		t.Error("nicht idempotent")
+	}
+}
+
+func TestRenderCrowdSecNeverBanAndTag(t *testing.T) {
+	o := Options{Caps: Caps{CrowdSec: true}, Global: Global{CrowdSec: CrowdSec{Enabled: true, APIURL: "http://127.0.0.1:8080"}}, NeverBan: []string{"192.168.10.0/24", "203.0.113.9/32"}}
+	s := Site{ID: "a", Domains: []string{"a.example.com"}, Mode: ModeProxy, Upstreams: []string{"127.0.0.1:8080"}, Enabled: true}
+	s.Normalize()
+	out := RenderWith(s, nil, o)
+	for _, want := range []string{"log_append cev_crowdsec {http.vars.crowdsec.origin}\n", "@cev_cs_scope not client_ip 192.168.10.0/24 203.0.113.9/32\n\t\tcrowdsec @cev_cs_scope\n"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("fehlt %q:\n%s", want, out)
+		}
+	}
+	s.NoCrowdSec = true
+	if out := RenderWith(s, nil, o); strings.Contains(out, "crowdsec") {
+		t.Errorf("Site-Ausnahme ignoriert:\n%s", out)
 	}
 }

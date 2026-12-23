@@ -3,6 +3,7 @@ import { api, AuditEntry, fmtTime } from "../api";
 import { Badge, ErrorBox, PageHead, Spinner, useLoad } from "../components/ui";
 import { IconRefresh } from "@tabler/icons-react";
 import { statusKind } from "./Analytics";
+import { tr } from "../i18n";
 
 export default function Audit() {
   const log = useLoad(() => api.get<{ entries: AuditEntry[] | null }>("/api/audit?limit=500"));
@@ -21,33 +22,33 @@ export default function Audit() {
 
   return (
     <>
-      <PageHead title="Audit Log" sub="Jede Änderung über die API und jeder Login">
-        <input placeholder="Filter…" value={text} onChange={(e) => setText(e.target.value)} style={{ width: 200 }} />
+      <PageHead title="Audit Log" sub={tr("auditPage.everyChangeThroughTheApi")}>
+        <input placeholder={tr("ui.filter")} value={text} onChange={(e) => setText(e.target.value)} style={{ width: 200 }} />
         <select value={kind} onChange={(e) => setKind(e.target.value as typeof kind)} style={{ width: "auto" }}>
-          <option value="">Alle</option>
-          <option value="audit">Änderungen</option>
+          <option value="">{tr("ui.all")}</option>
+          <option value="audit">{tr("auditPage.changes")}</option>
           <option value="auth">Logins</option>
         </select>
         <button className="btn" onClick={log.reload} disabled={log.loading}>
-          {log.loading ? <Spinner /> : <IconRefresh size={16} />} Aktualisieren
+          {log.loading ? <Spinner /> : <IconRefresh size={16} />}{" "}{tr("ui.refresh")}
         </button>
       </PageHead>
       <ErrorBox error={log.error} />
       <div className="card">
         {rows.length === 0 ? (
-          <div className="empty">{log.loading ? <Spinner /> : "Keine Einträge."}</div>
+          <div className="empty">{log.loading ? <Spinner /> : tr("ui.noEntries")}</div>
         ) : (
           <div className="table-wrap">
             <table className="compact">
               <thead>
                 <tr>
-                  <th>Zeit</th>
-                  <th>Wer</th>
-                  <th>Von</th>
-                  <th>Aktion</th>
+                  <th>{tr("ui.time")}</th>
+                  <th>{tr("ui.who")}</th>
+                  <th>{tr("ui.from")}</th>
+                  <th>{tr("auditPage.action")}</th>
                   <th>Status</th>
                   <th></th>
-                  <th>Dauer</th>
+                  <th>{tr("ui.duration")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -76,7 +77,7 @@ export default function Audit() {
                         )}
                       </td>
                       <td>{status !== undefined ? <span className={`badge ${statusKind(status)}`}>{status}</span> : <Badge>{e.kind}</Badge>}</td>
-                      <td>{e.ok ? <Badge kind="ok">ok</Badge> : <Badge kind="err">Fehler</Badge>}</td>
+                      <td>{e.ok ? <Badge kind="ok">ok</Badge> : <Badge kind="err">{tr("ui.error2")}</Badge>}</td>
                       <td className="small muted">{typeof m.ms === "number" ? `${m.ms} ms` : ""}</td>
                     </tr>
                   );

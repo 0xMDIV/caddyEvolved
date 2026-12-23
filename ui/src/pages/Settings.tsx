@@ -5,7 +5,16 @@ import { TokenCard } from "../components/tokens";
 import { AISettingsCard } from "../components/aisettings";
 import { CloudflareCard } from "../components/cloudflaresettings";
 import { StatsCard } from "../components/statssettings";
+import { LanguageCard } from "../components/languagesettings";
 import { CaddyUpdateCard, UpdateCard } from "../components/update";
+import { PasskeyCard, TwoFactorCard, WebUICard } from "../components/loginsecurity";
+import { GlobalHistoryCard } from "../components/history";
+import { AlertsCard } from "../components/alerts";
+import { PushCard } from "../components/push";
+import { WebhooksCard } from "../components/webhooks";
+import { HomeAssistantCard } from "../components/homeassistant";
+import { ObservabilityCard } from "../components/observability";
+import { tr } from "../i18n";
 
 export default function Settings({ onLogout }: { onLogout: () => void }) {
   const session = useLoad(() => api.get<{ sessionId: string; remote: string; sessions: Session[] | null }>("/api/session"));
@@ -20,14 +29,14 @@ export default function Settings({ onLogout }: { onLogout: () => void }) {
   async function changePassword(e: FormEvent) {
     e.preventDefault();
     if (next !== repeat) {
-      setPwErr(new Error("Die neuen Passwörter stimmen nicht überein."));
+      setPwErr(new Error(tr("settingsPage.theNewPasswordsDoNot")));
       return;
     }
     setPwBusy(true);
     setPwErr(null);
     try {
       await api.post("/api/password", { current, new: next });
-      toast("ok", "Passwort geändert – bitte neu anmelden");
+      toast("ok", tr("settingsPage.passwordChangedPleaseLogIn"));
       onLogout();
     } catch (err) {
       setPwErr(err);
@@ -43,49 +52,49 @@ export default function Settings({ onLogout }: { onLogout: () => void }) {
 
   return (
     <>
-      <PageHead title="Einstellungen">
+      <PageHead title={tr("ui.settings")}>
         <button className="btn" onClick={logout} disabled={busy === "logout"}>
-          Abmelden
+          {tr("settingsPage.logOut")}
         </button>
       </PageHead>
       <div className="grid grid-2" style={{ alignItems: "start" }}>
         <form className="card stack" onSubmit={changePassword}>
-          <h2 style={{ margin: 0 }}>UI-Passwort ändern</h2>
+          <h2 style={{ margin: 0 }}>{tr("settingsPage.changeUiPassword")}</h2>
           <label className="field">
-            Aktuelles Passwort
+            {tr("settingsPage.currentPassword")}
             <input type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} />
           </label>
           <label className="field">
-            Neues Passwort
+            {tr("settingsPage.newPassword")}
             <input type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} />
           </label>
           <label className="field">
-            Wiederholen
+            {tr("ui.repeat")}
             <input type="password" autoComplete="new-password" value={repeat} onChange={(e) => setRepeat(e.target.value)} />
           </label>
           <ErrorBox error={pwErr} />
           <button className="btn primary" type="submit" disabled={pwBusy || !current || !next} style={{ alignSelf: "flex-start" }}>
-            {pwBusy && <Spinner />} Passwort ändern
+            {pwBusy && <Spinner />}{" "}{tr("settingsPage.changePassword")}
           </button>
           <p className="small muted" style={{ margin: 0 }}>
-            Alle Sitzungen werden dabei abgemeldet.
+            {tr("settingsPage.thisLogsOutAllSessions")}
           </p>
         </form>
 
         <div className="card">
-          <h2>Aktive Sitzungen</h2>
+          <h2>{tr("settingsPage.activeSessions")}</h2>
           <ErrorBox error={session.error} />
           <ul className="list-plain">
             {(session.data?.sessions ?? []).map((s) => (
               <li key={s.id}>
                 <div className="row">
                   <span className="mono small">{s.remote || "–"}</span>
-                  {s.id === session.data?.sessionId && <Badge kind="ok">diese Sitzung</Badge>}
+                  {s.id === session.data?.sessionId && <Badge kind="ok">{tr("settingsPage.thisSession")}</Badge>}
                   <span className="spacer" />
-                  <span className="small muted">bis {fmtTime(s.expires)}</span>
+                  <span className="small muted">{tr("settingsPage.until", { expires: fmtTime(s.expires) })}</span>
                 </div>
                 <div className="small muted" style={{ wordBreak: "break-word" }}>
-                  {s.userAgent || "unbekannter Client"} · seit {fmtTime(s.created)}
+                  {tr("settingsPage.since", { userAgent: s.userAgent || tr("settingsPage.unknownClient"), created: fmtTime(s.created) })}
                 </div>
               </li>
             ))}
@@ -99,10 +108,20 @@ export default function Settings({ onLogout }: { onLogout: () => void }) {
         <CaddyUpdateCard />
       </div>
       <div style={{ marginTop: 16 }}>
+        <AlertsCard />
+        <PushCard />
+        <ObservabilityCard />
+        <WebhooksCard />
+        <HomeAssistantCard />
         <TokenCard />
         <AISettingsCard />
         <CloudflareCard />
         <StatsCard />
+        <TwoFactorCard />
+        <PasskeyCard />
+        <WebUICard />
+        <LanguageCard />
+        <GlobalHistoryCard />
       </div>
     </>
   );

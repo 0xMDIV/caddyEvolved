@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "id": "waf-profile-dns-over-https",
+  "name": "WAF profile: DNS over HTTPS",
+  "description": "Allows binary DNS queries (application/dns-message) by GET and POST; the binary body of /dns-query is not inspected.",
+  "level": "safe",
+  "risks": "Replaces the methods, content types and exceptions of the site's WAF with the profile's; your own rule exclusions stay. Switches the WAF on.",
+  "wafProfile": "dns-over-https",
+  "site": {
+    "waf": {
+      "enabled": true,
+      "profile": "dns-over-https",
+      "methods": [
+        "GET",
+        "HEAD",
+        "POST",
+        "OPTIONS"
+      ],
+      "contentTypes": [
+        "application/dns-message"
+      ],
+      "noBodyPaths": [
+        "/dns-query"
+      ]
+    }
+  }
+}

@@ -1,10 +1,13 @@
+import { ErrorPagesCard } from "../components/maintenance";
+import { EdgeOnlyCard } from "../components/edgeonly";
 import { ReactNode } from "react";
 import { api, Build as BuildT, BuildsResponse, GlobalResponse, PluginsResponse, PluginState, Site, SitesResponse } from "../api";
 import { CredentialFields, PluginLink } from "../components/plugins";
-import { GlobalPluginSettings, RealIPCard, useGlobal } from "../components/globalcards";
+import { GlobalPluginSettings, HardeningCard, RealIPCard, useGlobal } from "../components/globalcards";
 import { Badge, Spinner, useAction, useLoad } from "../components/ui";
 import { navigate } from "../router";
 import { IconAlertTriangle, IconArrowRight, IconPlus } from "@tabler/icons-react";
+import { tr, lazy } from "../i18n";
 
 // The plugins compiled into the running caddy, grouped by what they are for,
 // each with its settings in one place.
@@ -15,23 +18,23 @@ interface Group {
   match: (p: PluginState) => boolean;
 }
 
-const GROUPS: Group[] = [
+const GROUPS: Group[] = lazy(() => ([
   {
-    title: "Zertifikate & DNS",
-    desc: "Wie Caddy an HTTPS-Zertifikate kommt und wo es sie ablegt. Ein DNS-Anbieter wird pro Site unter „HTTPS für Besucher → DNS-Challenge“ gewählt.",
+    title: tr("pluginsettingsPage.certificatesDns"),
+    desc: tr("pluginsettingsPage.howCaddyGetsHttpsCertificates"),
     match: (p) => ["dns", "cert", "storage"].includes(p.category) || p.subcat === "ddns",
   },
   {
-    title: "Schutz & Zugriff",
-    desc: "Filter vor deinen Diensten. Ein- und ausgeschaltet wird pro Site, die Regeln stehen auf der jeweiligen Seite.",
+    title: tr("pluginsettingsPage.protectionAccess"),
+    desc: tr("pluginsettingsPage.filtersInFrontOfYour"),
     match: (p) => p.category === "security" || p.category === "auth",
   },
   {
-    title: "Netzwerk & Dienste",
-    desc: "Tailnet, Kompression, Cache, WebDAV und mehr.",
+    title: tr("pluginsettingsPage.networkServices"),
+    desc: tr("pluginsettingsPage.tailnetCompressionCacheWebdavAnd"),
     match: () => true,
   },
-];
+]));
 
 /**
  * The newest successful build that is not running yet and brings a plugin the
@@ -52,17 +55,17 @@ export function PendingBuildBanner({ build, plugins, onActivated }: { build: Bui
   const { busy, run } = useAction();
   const names = (build.plugins ?? []).map((id) => plugins.find((p) => p.id === id)?.name ?? id);
   const activate = async () => {
-    const r = await run("act", () => api.post(`/api/builds/${encodeURIComponent(build.id)}/activate`), "Neue Caddy-Binary ist aktiv");
+    const r = await run("act", () => api.post(`/api/builds/${encodeURIComponent(build.id)}/activate`), tr("ui.theNewCaddyBinaryIs"));
     if (r) onActivated();
   };
   return (
     <div className="alert warn row" style={{ marginBottom: 16 }}>
       <IconAlertTriangle size={18} />
       <span style={{ flex: "1 1 260px" }}>
-        Build {build.id} ist fertig, läuft aber noch nicht{names.length ? ` (mit ${names.join(", ")})` : ""}. Erst nach „Aktivieren“ nutzt Caddy die neuen Plugins.
+        {tr("pluginsettingsPage.buildIsReadyButNot", { id: build.id, value: names.length ? tr("pluginsettingsPage.with", { names: names.join(", ") }) : "" })}
       </span>
       <button className="btn primary sm" onClick={activate} disabled={busy === "act"}>
-        {busy === "act" && <Spinner />} Jetzt aktivieren
+        {busy === "act" && <Spinner />}{" "}{tr("pluginsettingsPage.activateNow")}
       </button>
     </div>
   );
@@ -103,19 +106,22 @@ export default function PluginSettings({
       {pending && <PendingBuildBanner build={pending} plugins={plugins.plugins} onActivated={reload} />}
       {shown.length === 0 && (
         <div className="card empty">
-          Caddy läuft ohne Zusatz-Plugins.{" "}
+          {tr("pluginsettingsPage.caddyRunsWithoutAdditionalPlugins")}{" "}
           <button className="btn sm" onClick={onNewBuild}>
-            <IconPlus size={14} /> Plugins einbauen
+            <IconPlus size={14} />{" "}{tr("pluginsettingsPage.installPlugins")}
           </button>
         </div>
       )}
       {global.data && (
         <section className="stack" style={{ gap: 10 }}>
           <div>
-            <h2 style={{ margin: "8px 0 2px" }}>Netzwerk</h2>
-            <div className="small muted">Gilt für alle Sites, unabhängig von Plugins.</div>
+            <h2 style={{ margin: "8px 0 2px" }}>{tr("ui.network")}</h2>
+            <div className="small muted">{tr("pluginsettingsPage.appliesToAllSitesIndependent")}</div>
           </div>
           <RealIPCard data={global.data} onSaved={reload} />
+          <EdgeOnlyCard data={global.data} onSaved={reload} />
+          <ErrorPagesCard data={global.data} onSaved={reload} />
+          <HardeningCard data={global.data} onSaved={reload} />
         </section>
       )}
       {groups.map((g) => (
@@ -131,7 +137,7 @@ export default function PluginSettings({
       ))}
       {shown.length > 0 && (
         <button className="btn" style={{ alignSelf: "flex-start" }} onClick={onNewBuild}>
-          <IconPlus size={16} /> Weitere Plugins einbauen
+          <IconPlus size={16} />{" "}{tr("pluginsettingsPage.installMorePlugins")}
         </button>
       )}
     </div>
@@ -144,7 +150,7 @@ function PluginCard({ p, waiting, sites, global, onChange }: { p: PluginState; w
   const missing = hasEnv && Object.values(p.credentialState ?? {}).includes("missing");
   let body: ReactNode;
   if (waiting) {
-    body = <div className="small muted">Einstellungen gibt es, sobald der Build aktiviert ist.</div>;
+    body = <div className="small muted">{tr("pluginsettingsPage.theSettingsAppearAsSoon")}</div>;
   } else {
     body = (
       <>
@@ -154,15 +160,15 @@ function PluginCard({ p, waiting, sites, global, onChange }: { p: PluginState; w
         {p.ui && (
           <div>
             <button className="btn" onClick={() => navigate("/plugin/" + encodeURIComponent(p.ui!.page))}>
-              {p.ui.label} einrichten <IconArrowRight size={15} />
+              {tr("pluginsettingsPage.setUp", { label: p.ui.label })}{" "}<IconArrowRight size={15} />
             </button>
           </div>
         )}
         {!hasEnv && !p.ui && p.category !== "dns" && !extra && (
           <div className="small muted">
             {p.category === "cert" || p.subcat === "cache" || p.subcat === "proxy"
-              ? "Für dieses Plugin gibt es noch keine Oberfläche – Einstellungen bisher über den Caddyfile-Editor."
-              : "Braucht keine Einstellungen."}
+              ? tr("pluginsettingsPage.thisPluginHasNoPage")
+              : tr("pluginsettingsPage.needsNoSettings")}
           </div>
         )}
       </>
@@ -172,8 +178,8 @@ function PluginCard({ p, waiting, sites, global, onChange }: { p: PluginState; w
     <div className="card stack" style={{ gap: 12 }}>
       <div className="row">
         <h2 style={{ margin: 0, fontSize: 15 }}>{p.name}</h2>
-        {waiting ? <Badge kind="warn">wartet auf Aktivierung</Badge> : <Badge kind="ok">eingebaut</Badge>}
-        {missing && !waiting && <Badge kind="warn">Zugangsdaten fehlen</Badge>}
+        {waiting ? <Badge kind="warn">{tr("pluginsettingsPage.waitingForActivation")}</Badge> : <Badge kind="ok">{tr("ui.installed")}</Badge>}
+        {missing && !waiting && <Badge kind="warn">{tr("pluginsettingsPage.credentialsMissing")}</Badge>}
         <span className="spacer" />
         <PluginLink plugin={p} />
       </div>
@@ -191,32 +197,32 @@ function DNSUsage({ p, sites, ready, onChange }: { p: PluginState; sites: Site[]
     run(
       "sw-" + s.id,
       () => api.put(`/api/sites/${encodeURIComponent(s.id)}`, { ...s, tls: "dns", dnsProvider: p.id }),
-      `${s.domains[0]} holt sein Zertifikat jetzt per DNS-Challenge`,
+      tr("pluginsettingsPage.isNowGettingItsCertificate", { domains: s.domains[0] }),
     ).then((r) => r && onChange());
   return (
     <div className="stack" style={{ gap: 8 }}>
       <div className="small">
         {using.length > 0 ? (
           <>
-            Verwendet von:{" "}
+            {tr("pluginsettingsPage.usedBy")}{" "}
             {using.map((s) => (
               <Badge key={s.id}>{s.domains[0]}</Badge>
             ))}
           </>
         ) : (
-          <span className="muted">Noch keine Site nutzt {p.name} für ihr Zertifikat.</span>
+          <span className="muted">{tr("pluginsettingsPage.noSiteUsesForIts", { name: p.name })}</span>
         )}
       </div>
       {auto.length > 0 && (
         <div className="stack" style={{ gap: 6 }}>
           <div className="small muted">
-            Sites mit „Automatisch“ (HTTP-Challenge) – umstellen, wenn die Domain bei {p.name} liegt, z. B. hinter dem Cloudflare-Proxy:
+            {tr("pluginsettingsPage.sitesWithAutomaticHttpChallenge", { name: p.name })}
           </div>
           {auto.map((s) => (
             <div key={s.id} className="row small">
               <span className="mono">{s.domains.join(", ")}</span>
-              <button className="btn sm" disabled={!ready || busy === "sw-" + s.id} title={ready ? "" : "Erst die Zugangsdaten speichern"} onClick={() => switchSite(s)}>
-                {busy === "sw-" + s.id && <Spinner />} Auf DNS-Challenge umstellen
+              <button className="btn sm" disabled={!ready || busy === "sw-" + s.id} title={ready ? "" : tr("pluginsettingsPage.saveTheCredentialsFirst")} onClick={() => switchSite(s)}>
+                {busy === "sw-" + s.id && <Spinner />}{" "}{tr("pluginsettingsPage.switchToDnsChallenge")}
               </button>
             </div>
           ))}

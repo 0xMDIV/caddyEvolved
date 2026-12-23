@@ -14,6 +14,61 @@ import {
   WAF_GROUPS,
 } from "../api";
 import { Switch } from "./ui";
+import { hasKey, useT, tr, lazy } from "../i18n";
+
+interface WafProfilePreset {
+  id: string;
+  name: string;
+  description: string;
+  source: string;
+  wafProfile?: string;
+  site?: { waf?: Partial<SiteWaf> };
+}
+
+/** applyWafProfile merges a profile's WAF patch (RFC 7396: null removes). */
+export function applyWafProfile(v: SiteWaf, patch: Partial<SiteWaf>): SiteWaf {
+  const out: Record<string, unknown> = { ...v };
+  for (const [k, val] of Object.entries(patch)) {
+    if (val === null) delete out[k];
+    else out[k] = val;
+  }
+  return out as unknown as SiteWaf;
+}
+
+/** WafProfilePicker offers the WAF profiles shipped as presets. */
+function WafProfilePicker({ v, onChange }: { v: SiteWaf; onChange: (v: SiteWaf) => void }) {
+  const { t } = useT();
+  const [list, setList] = useState<WafProfilePreset[]>([]);
+  useEffect(() => {
+    api
+      .get<{ presets: WafProfilePreset[] }>("/api/presets")
+      .then((r) => setList((r.presets ?? []).filter((p) => p.wafProfile)))
+      .catch(() => setList([]));
+  }, []);
+  const txt = (p: WafProfilePreset, f: "name" | "description") => (p.source === "builtin" && hasKey(`presetText.${p.id}.${f}`) ? t(`presetText.${p.id}.${f}`) : p[f]);
+  const current = list.find((p) => p.wafProfile === v.profile);
+  if (list.length === 0) return null;
+  return (
+    <label className="field full">
+      {t("wafProfile.label")}
+      <select
+        value={v.profile ?? ""}
+        onChange={(e) => {
+          const p = list.find((x) => x.wafProfile === e.target.value);
+          onChange(p?.site?.waf ? applyWafProfile(v, { ...p.site.waf, enabled: v.enabled }) : { ...v, profile: undefined });
+        }}
+      >
+        <option value="">{t("wafProfile.generic")}</option>
+        {list.map((p) => (
+          <option key={p.id} value={p.wafProfile}>
+            {txt(p, "name")}
+          </option>
+        ))}
+      </select>
+      <span className="hint">{current ? txt(current, "description") : t("wafProfile.hint")}</span>
+    </label>
+  );
+}
 
 /** Plugin ids whose site-level sections the UI offers. */
 export const FEATURE_PLUGINS = { waf: "coraza", defender: "caddy-defender", rateLimit: "caddy-ratelimit" } as const;
@@ -65,11 +120,14 @@ export function ListArea({
   onChange,
   placeholder,
   rows = 2,
+  lines = false,
 }: {
   value?: string[];
   onChange: (v: string[]) => void;
   placeholder?: string;
   rows?: number;
+  /** One entry per line; spaces stay inside an entry. */
+  lines?: boolean;
 }) {
   const [text, setText] = useState((value ?? []).join("\n"));
   return (
@@ -81,7 +139,7 @@ export function ListArea({
       spellCheck={false}
       onChange={(e) => {
         setText(e.target.value);
-        onChange(splitList(e.target.value));
+        onChange(lines ? e.target.value.split("\n").map((l) => l.trim()).filter(Boolean) : splitList(e.target.value));
       }}
     />
   );
@@ -129,18 +187,18 @@ export function WafFields({ value, onChange }: { value?: SiteWaf; onChange: (v: 
   return (
     <div className="feature">
       <div className="feature-head">
-        <Switch checked={v.enabled} onChange={(on) => onChange({ ...v, enabled: on })} label="WAF aktiv" />
+        <Switch checked={v.enabled} onChange={(on) => onChange({ ...v, enabled: on })} label={tr("features.wafOn")} />
         WAF <span className="hint">(Coraza + OWASP Core Rule Set)</span>
       </div>
       {v.enabled && (
         <div className="inline-fields">
           <label className="check">
-            <input type="radio" checked={v.mode === "block"} onChange={() => onChange({ ...v, mode: "block" })} /> Blockieren
+            <input type="radio" checked={v.mode === "block"} onChange={() => onChange({ ...v, mode: "block" })} />{" "}{tr("features.block")}
           </label>
           <label className="check">
-            <input type="radio" checked={v.mode === "detect"} onChange={() => onChange({ ...v, mode: "detect" })} /> Nur erkennen (Log)
+            <input type="radio" checked={v.mode === "detect"} onChange={() => onChange({ ...v, mode: "detect" })} />{" "}{tr("features.detectOnlyLog")}
           </label>
-          <span className="hint">Neue Sites erst mit „Nur erkennen“ testen – Treffer stehen unter Firewall → WAF-Treffer.</span>
+          <span className="hint">{tr("features.tryNewSitesWithDetect")}</span>
         </div>
       )}
       {v.enabled && <WafTuning v={v} onChange={onChange} />}
@@ -150,6 +208,7 @@ export function WafFields({ value, onChange }: { value?: SiteWaf; onChange: (v: 
 
 /** Every Coraza/CRS option the site can set. */
 function WafTuning({ v, onChange }: { v: SiteWaf; onChange: (v: SiteWaf) => void }) {
+  const { t } = useT();
   const set = <K extends keyof SiteWaf>(k: K, val: SiteWaf[K]) => onChange({ ...v, [k]: val });
   const methods = v.methods && v.methods.length > 0 ? v.methods : CRS_METHODS;
   const toggleMethod = (m: string, on: boolean) => {
@@ -160,49 +219,50 @@ function WafTuning({ v, onChange }: { v: SiteWaf; onChange: (v: SiteWaf) => void
   const off = new Set(v.groupsOff ?? []);
   const toggleGroup = (k: string, on: boolean) => set("groupsOff", WAF_GROUPS.map((g) => g.key).filter((g) => (g === k ? !on : off.has(g))));
   const pe = v.pathExcludes ?? [];
+  const te = v.targetExcludes ?? [];
   return (
     <>
-      <Section title="Strenge & Schwellwerte">
+      <WafProfilePicker v={v} onChange={onChange} />
+      <Section title={tr("features.strictnessThresholds")}>
         <label className="field">
-          Paranoia-Level (blockieren)
+          {tr("features.paranoiaLevelBlocking")}
           <select value={v.paranoia || 1} onChange={(e) => set("paranoia", Number(e.target.value))}>
-            <option value={1}>1 – Standard, kaum Fehlalarme</option>
-            <option value={2}>2 – strenger</option>
-            <option value={3}>3 – sehr streng</option>
-            <option value={4}>4 – maximal, viele Fehlalarme</option>
+            <option value={1}>{tr("features.n1StandardHardlyAnyFalse")}</option>
+            <option value={2}>{tr("features.n2Stricter")}</option>
+            <option value={3}>{tr("features.n3VeryStrict")}</option>
+            <option value={4}>{tr("features.n4MaximumManyFalseAlarms")}</option>
           </select>
         </label>
         <label className="field">
-          Paranoia-Level (nur protokollieren)
+          {tr("features.paranoiaLevelLogOnly")}
           <select value={v.detectParanoia || 0} onChange={(e) => set("detectParanoia", Number(e.target.value))}>
-            <option value={0}>wie oben</option>
+            <option value={0}>{tr("features.asAbove")}</option>
             {[2, 3, 4].map((n) => (
               <option key={n} value={n}>
                 {n}
               </option>
             ))}
           </select>
-          <span className="hint">Höhere Stufe testweise mitlaufen lassen: Treffer landen im Log, blockiert wird nach der Stufe oben.</span>
+          <span className="hint">{tr("features.tryOutAHigherLevel")}</span>
         </label>
         <label className="field">
-          Blockieren ab Punktzahl (Anfrage)
+          {tr("features.blockFromScoreRequest")}
           <input type="number" min={1} max={1000} value={v.threshold || 5} onChange={(e) => set("threshold", Number(e.target.value))} />
-          <span className="hint">Standard 5. Höher (z. B. 10) hilft zuerst gegen Fehlalarme.</span>
+          <span className="hint">{tr("features.standardIs5AHigher")}</span>
         </label>
         <label className="field">
-          Blockieren ab Punktzahl (Antwort)
+          {tr("features.blockFromScoreResponse")}
           <input type="number" min={1} max={1000} value={v.outThreshold || 4} onChange={(e) => set("outThreshold", Number(e.target.value))} />
-          <span className="hint">Standard 4. Greift bei Datenlecks in Antworten.</span>
+          <span className="hint">{tr("features.standardIs4AppliesTo")}</span>
         </label>
         <label className="check full">
-          <input type="checkbox" checked={!!v.earlyBlocking} onChange={(e) => set("earlyBlocking", e.target.checked)} /> Früh blockieren – schon nach den Headern,
-          bevor der Body hochgeladen ist
+          <input type="checkbox" checked={!!v.earlyBlocking} onChange={(e) => set("earlyBlocking", e.target.checked)} />{" "}{tr("features.blockEarlyRightAfterThe")}
         </label>
       </Section>
 
-      <Section title="Erlaubte Anfragen (Methoden, Content-Types, Größe)">
+      <Section title={tr("features.allowedRequestsMethodsContentTypes")}>
         <div className="field full">
-          Erlaubte HTTP-Methoden
+          {tr("features.allowedHttpMethods")}
           <div className="inline-fields" style={{ margin: "4px 0" }}>
             {Object.entries(METHOD_PRESETS).map(([name, ms]) => (
               <button key={name} type="button" className="btn sm" onClick={() => set("methods", name === "Standard" ? [] : ms)}>
@@ -217,28 +277,26 @@ function WafTuning({ v, onChange }: { v: SiteWaf; onChange: (v: SiteWaf) => void
               </label>
             ))}
           </div>
-          <span className="hint">CRS erlaubt nur GET, HEAD, POST, OPTIONS. Vaultwarden, Nextcloud und andere APIs brauchen PUT/DELETE – sonst 403.</span>
+          <span className="hint">{tr("features.crsAllowsOnlyGetHead")}</span>
         </div>
         <label className="field">
-          Weitere Content-Types
+          {tr("features.moreContentTypes")}
           <ListArea value={v.contentTypes} onChange={(x) => set("contentTypes", x)} placeholder={"application/octet-stream\napplication/grpc"} />
-          <span className="hint">Zusätzlich zu Formularen, Multipart, JSON und XML.</span>
+          <span className="hint">{tr("features.inAdditionToFormsMultipart")}</span>
         </label>
         <label className="field">
-          Max. Größe des Anfrage-Body (MB)
-          <input type="number" min={1} max={10240} value={v.bodyLimitMb || ""} placeholder="12.5 (Standard)" onChange={(e) => set("bodyLimitMb", Number(e.target.value) || 0)} />
+          {tr("features.maxSizeOfTheRequest")}
+          <input type="number" min={1} max={10240} value={v.bodyLimitMb || ""} placeholder={tr("features.n125Standard")} onChange={(e) => set("bodyLimitMb", Number(e.target.value) || 0)} />
           <label className="check" style={{ fontWeight: 400 }}>
-            <input type="checkbox" checked={!!v.bodyPartial} onChange={(e) => set("bodyPartial", e.target.checked)} /> Größere Bodys nur anprüfen statt
-            ablehnen (Uploads)
+            <input type="checkbox" checked={!!v.bodyPartial} onChange={(e) => set("bodyPartial", e.target.checked)} />{" "}{tr("features.checkOnlyTheBeginningOf")}
           </label>
         </label>
         <label className="check full">
-          <input type="checkbox" checked={!v.noResponse} onChange={(e) => set("noResponse", !e.target.checked)} /> Antworten prüfen (Datenlecks: SQL-Fehler,
-          Stacktraces, Webshells) – kostet etwas Leistung
+          <input type="checkbox" checked={!v.noResponse} onChange={(e) => set("noResponse", !e.target.checked)} />{" "}{tr("features.checkResponsesDataLeaksSql")}
         </label>
       </Section>
 
-      <Section title={`Regelgruppen${off.size ? ` (${off.size} aus)` : ""}`}>
+      <Section title={tr("features.ruleGroups", { value: off.size ? tr("features.off", { count: off.size }) : "" })}>
         <div className="check-grid full" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))" }}>
           {WAF_GROUPS.map((g) => (
             <label key={g.key} className="check small">
@@ -247,22 +305,22 @@ function WafTuning({ v, onChange }: { v: SiteWaf; onChange: (v: SiteWaf) => void
             </label>
           ))}
         </div>
-        <span className="hint full">Ganze Gruppen nur abschalten, wenn die Anwendung sie sicher nicht braucht (z. B. Java-Regeln vor einer PHP-App).</span>
+        <span className="hint full">{tr("features.switchOffWholeGroupsOnly")}</span>
       </Section>
 
-      <Section title="Ausnahmen (Regeln und Pfade)">
+      <Section title={tr("features.exceptionsRulesAndPaths")}>
         <label className="field full">
-          Regeln ausschalten (IDs, überall auf dieser Site)
+          {tr("features.switchOffRulesIdsEverywhere")}
           <IdInput value={v.exclude} onChange={(x) => set("exclude", x)} placeholder="z. B. 942100 920350" />
-          <span className="hint">Die ID steht unter Firewall → WAF-Treffer – dort geht das Ausschalten auch per Klick.</span>
+          <span className="hint">{tr("features.theIdIsShownUnder")}</span>
         </label>
         <label className="field">
-          WAF aus unter diesen Pfaden
+          {tr("features.wafOffBelowThesePaths")}
           <ListArea value={v.skipPaths} onChange={(x) => set("skipPaths", x)} placeholder={"/api/upload\n/webhook"} />
-          <span className="hint">Präfix, z. B. /api trifft auch /api/v1.</span>
+          <span className="hint">{tr("features.prefixEGApiAlso")}</span>
         </label>
         <div className="field">
-          Regeln nur unter einem Pfad ausschalten
+          {tr("features.switchOffRulesBelowOne")}
           {pe.map((p, i) => (
             <div key={i} className="inline-fields">
               <input
@@ -279,14 +337,35 @@ function WafTuning({ v, onChange }: { v: SiteWaf; onChange: (v: SiteWaf) => void
             </div>
           ))}
           <button type="button" className="btn sm" style={{ alignSelf: "flex-start" }} onClick={() => set("pathExcludes", [...pe, { path: "", ids: [] }])}>
-            + Pfad-Ausnahme
+            {tr("features.pathException")}
           </button>
+        </div>
+        <label className="field">
+          {t("wafProfile.noBody")}
+          <ListArea value={v.noBodyPaths} onChange={(x) => set("noBodyPaths", x)} placeholder={"/api/assets\n/remote.php/dav"} />
+          <span className="hint">{t("wafProfile.noBodyHint")}</span>
+        </label>
+        <div className="field">
+          {t("wafProfile.targets")}
+          {te.map((x, i) => (
+            <div key={i} className="inline-fields">
+              <IdInput value={x.ids} onChange={(ids) => set("targetExcludes", te.map((y, j) => (j === i ? { ...y, ids } : y)))} placeholder="932370" />
+              <ListArea value={x.targets} onChange={(targets) => set("targetExcludes", te.map((y, j) => (j === i ? { ...y, targets } : y)))} rows={1} placeholder="REQUEST_HEADERS:x-plex-client-profile-extra" />
+              <button type="button" className="btn sm" onClick={() => set("targetExcludes", te.filter((_, j) => j !== i))}>
+                ✕
+              </button>
+            </div>
+          ))}
+          <button type="button" className="btn sm" style={{ alignSelf: "flex-start" }} onClick={() => set("targetExcludes", [...te, { ids: [], targets: [] }])}>
+            {t("wafProfile.addTarget")}
+          </button>
+          <span className="hint">{t("wafProfile.targetsHint")}</span>
         </div>
       </Section>
 
-      <Section title="Eigene Regeln (SecLang, Experten)">
+      <Section title={tr("features.yourOwnRulesSeclangExperts")}>
         <label className="field full">
-          Zusätzliche Coraza-Direktiven
+          {tr("features.additionalCorazaDirectives")}
           <textarea
             className="editor"
             style={{ minHeight: 90 }}
@@ -295,7 +374,7 @@ function WafTuning({ v, onChange }: { v: SiteWaf; onChange: (v: SiteWaf) => void
             placeholder={'SecRule REQUEST_HEADERS:User-Agent "@contains badbot" "id:10901,phase:1,deny,status:403"'}
             onChange={(e) => set("custom", e.target.value)}
           />
-          <span className="hint">Werden nach dem Core Rule Set geladen. IDs ab 10000 frei wählen (10000–10499 vergibt caddyEvolved für Pfad-Ausnahmen).</span>
+          <span className="hint">{tr("features.loadedAfterTheCoreRule")}</span>
         </label>
       </Section>
     </>
@@ -304,12 +383,12 @@ function WafTuning({ v, onChange }: { v: SiteWaf; onChange: (v: SiteWaf) => void
 
 // ---- Bot-Abwehr -----------------------------------------------------------------
 
-const RANGE_LABEL: Record<string, string> = {
+const RANGE_LABEL: Record<string, string> = lazy(() => ({
   openai: "OpenAI (GPTBot)",
   deepseek: "DeepSeek",
   githubcopilot: "GitHub Copilot",
   mistral: "Mistral",
-  aws: "AWS (alle Regionen)",
+  aws: tr("features.awsAllRegions"),
   "aws-us-east-1": "AWS us-east-1",
   "aws-us-west-1": "AWS us-west-1",
   gcloud: "Google Cloud",
@@ -320,12 +399,12 @@ const RANGE_LABEL: Record<string, string> = {
   digitalocean: "DigitalOcean",
   linode: "Linode / Akamai",
   vultr: "Vultr",
-  cloudflare: "Cloudflare (Vorsicht hinter CF-Proxy!)",
+  cloudflare: tr("features.cloudflareCarefulBehindTheCf"),
   datadog: "Datadog",
-  vpn: "VPN-Anbieter",
-  private: "Private Netze (sperrt das LAN!)",
-  all: "Alle oben",
-};
+  vpn: tr("features.vpnProviders"),
+  private: tr("features.privateNetworksBlocksTheLan"),
+  all: tr("features.allOfTheAbove"),
+}));
 
 export function DefenderFields({ value, onChange }: { value?: SiteDefender; onChange: (v: SiteDefender | undefined) => void }) {
   const v = value ?? { ...defaultDefender(), enabled: false };
@@ -335,49 +414,49 @@ export function DefenderFields({ value, onChange }: { value?: SiteDefender; onCh
   return (
     <div className="feature">
       <div className="feature-head">
-        <Switch checked={v.enabled} onChange={(on) => onChange({ ...v, enabled: on })} label="Bot-Abwehr aktiv" />
-        Bot-Abwehr <span className="hint">(KI-Crawler und Cloud-Netze aussperren)</span>
+        <Switch checked={v.enabled} onChange={(on) => onChange({ ...v, enabled: on })} label={tr("features.botDefenseOn")} />
+        {tr("ui.botDefense")}{" "}<span className="hint">{tr("features.keepOutAiCrawlersAnd")}</span>
       </div>
       {v.enabled && (
         <>
           <label className="field">
-            Reaktion
+            {tr("features.reaction")}
             <select value={v.responder} onChange={(e) => set("responder", e.target.value as SiteDefender["responder"])}>
-              <option value="block">Blockieren (403)</option>
-              <option value="custom">Eigene Antwort (Text und Statuscode)</option>
-              <option value="redirect">Weiterleiten</option>
-              <option value="tarpit">Tarpit (extrem langsam antworten)</option>
-              <option value="garbage">Müll-Daten ausliefern</option>
-              <option value="drop">Verbindung kappen</option>
+              <option value="block">{tr("features.block403")}</option>
+              <option value="custom">{tr("features.yourOwnAnswerTextAnd")}</option>
+              <option value="redirect">{tr("features.redirect")}</option>
+              <option value="tarpit">{tr("features.tarpitAnswerExtremelySlowly")}</option>
+              <option value="garbage">{tr("features.serveGarbageData")}</option>
+              <option value="drop">{tr("features.cutTheConnection")}</option>
             </select>
           </label>
           {v.responder === "custom" && (
             <div className="form-grid">
               <label className="field">
-                Antworttext
-                <input value={v.message ?? ""} placeholder="Kein Zugriff für Bots" onChange={(e) => set("message", e.target.value)} />
+                {tr("features.responseText")}
+                <input value={v.message ?? ""} placeholder={tr("features.noAccessForBots")} onChange={(e) => set("message", e.target.value)} />
               </label>
               <label className="field">
-                Statuscode
+                {tr("features.statusCode")}
                 <input type="number" min={200} max={599} value={v.statusCode || ""} placeholder="200" onChange={(e) => set("statusCode", Number(e.target.value) || 0)} />
               </label>
             </div>
           )}
           {v.responder === "redirect" && (
             <label className="field">
-              Weiterleiten nach
+              {tr("features.redirectTo")}
               <input className="mono" value={v.url ?? ""} placeholder="https://example.com" onChange={(e) => set("url", e.target.value)} />
             </label>
           )}
           {v.responder === "tarpit" && (
             <div className="form-grid">
               <label className="field">
-                Dauer
-                <input className="mono" value={v.tarpitTimeout ?? ""} placeholder="30s (Standard)" onChange={(e) => set("tarpitTimeout", e.target.value)} />
+                {tr("ui.duration")}
+                <input className="mono" value={v.tarpitTimeout ?? ""} placeholder={tr("features.n30sStandard")} onChange={(e) => set("tarpitTimeout", e.target.value)} />
               </label>
               <label className="field">
-                Bytes pro Sekunde
-                <input type="number" min={1} value={v.tarpitBps || ""} placeholder="24 (Standard)" onChange={(e) => set("tarpitBps", Number(e.target.value) || 0)} />
+                {tr("features.bytesPerSecond")}
+                <input type="number" min={1} value={v.tarpitBps || ""} placeholder={tr("features.n24Standard")} onChange={(e) => set("tarpitBps", Number(e.target.value) || 0)} />
               </label>
             </div>
           )}
@@ -388,10 +467,10 @@ export function DefenderFields({ value, onChange }: { value?: SiteDefender; onCh
               </label>
             ))}
           </div>
-          {v.ranges.length === 0 && <span className="hint">Mindestens einen Bereich wählen.</span>}
-          <Section title="Eigene Bereiche, Ausnahmen, robots.txt">
+          {v.ranges.length === 0 && <span className="hint">{tr("features.chooseAtLeastOneRange")}</span>}
+          <Section title={tr("features.yourOwnRangesExceptionsRobots")}>
             <label className="field">
-              Weitere IP-Bereiche sperren
+              {tr("features.blockMoreIpRanges")}
               <ListArea
                 value={custom}
                 onChange={(x) => set("ranges", [...v.ranges.filter((r) => DEFENDER_RANGES.includes(r)), ...x])}
@@ -399,12 +478,11 @@ export function DefenderFields({ value, onChange }: { value?: SiteDefender; onCh
               />
             </label>
             <label className="field">
-              Ausnahmen (IPs, die trotzdem dürfen)
+              {tr("features.exceptionsIpsThatMayPass")}
               <ListArea value={v.whitelist} onChange={(x) => set("whitelist", x)} placeholder="20.1.2.3" />
             </label>
             <label className="check full">
-              <input type="checkbox" checked={!!v.serveIgnore} onChange={(e) => set("serveIgnore", e.target.checked)} /> /robots.txt ausliefern, das allen
-              Crawlern alles verbietet
+              <input type="checkbox" checked={!!v.serveIgnore} onChange={(e) => set("serveIgnore", e.target.checked)} />{" "}{tr("features.serveARobotsTxtThat")}
             </label>
           </Section>
         </>
@@ -437,35 +515,35 @@ export function RateLimitFields({ value, onChange }: { value?: SiteRateLimit; on
   return (
     <div className="feature">
       <div className="feature-head">
-        <Switch checked={v.enabled} onChange={(on) => onChange({ ...v, enabled: on })} label="Rate Limit aktiv" />
-        Rate Limit <span className="hint">(pro Client-IP)</span>
+        <Switch checked={v.enabled} onChange={(on) => onChange({ ...v, enabled: on })} label={tr("features.rateLimitOn")} />
+        Rate Limit <span className="hint">{tr("features.perClientIp")}</span>
       </div>
       {v.enabled && (
         <>
           <div className="inline-fields">
             <input type="number" min={1} style={{ width: 100 }} value={v.events} onChange={(e) => onChange({ ...v, events: Math.max(1, Number(e.target.value) || 1) })} />
-            <span>Anfragen pro</span>
+            <span>{tr("features.requestsPer")}</span>
             <WindowSelect value={v.window} onChange={(w) => onChange({ ...v, window: w })} />
             <select value={v.key ?? "ip"} onChange={(e) => onChange({ ...v, key: e.target.value as SiteRateLimit["key"] })}>
-              <option value="ip">je IP</option>
-              <option value="ip-path">je IP und Pfad</option>
+              <option value="ip">{tr("features.perIp")}</option>
+              <option value="ip-path">{tr("features.perIpAndPath")}</option>
             </select>
-            <span className="hint">Darüber antwortet Caddy mit 429.</span>
+            <span className="hint">{tr("features.aboveThatCaddyAnswersWith")}</span>
           </div>
           <div className="field">
             <span className="small" style={{ fontWeight: 550 }}>
-              Strengere Grenzen für einzelne Pfade <span className="hint">(z. B. Login gegen Passwort-Raten)</span>
+              {tr("features.stricterLimitsForSinglePaths")}{" "}<span className="hint">{tr("features.eGLoginAgainstPassword")}</span>
             </span>
             {rules.map((r, i) => (
               <div key={i} className="inline-fields">
                 <PathInput value={r.paths} onChange={(paths) => setRule(i, { paths })} />
                 <select value={(r.methods ?? []).join(" ") || ""} onChange={(e) => setRule(i, { methods: e.target.value ? e.target.value.split(" ") : [] })}>
-                  <option value="">alle Methoden</option>
-                  <option value="POST">nur POST</option>
-                  <option value="POST PUT PATCH DELETE">schreibende</option>
+                  <option value="">{tr("features.allMethods")}</option>
+                  <option value="POST">{tr("features.onlyPost")}</option>
+                  <option value="POST PUT PATCH DELETE">{tr("features.writingOnes")}</option>
                 </select>
                 <input type="number" min={1} style={{ width: 80 }} value={r.events} onChange={(e) => setRule(i, { events: Math.max(1, Number(e.target.value) || 1) })} />
-                <span>pro</span>
+                <span>{tr("features.per")}</span>
                 <WindowSelect value={r.window} onChange={(w) => setRule(i, { window: w })} />
                 <button type="button" className="btn sm" onClick={() => onChange({ ...v, rules: rules.filter((_, j) => j !== i) })}>
                   ✕
@@ -478,7 +556,7 @@ export function RateLimitFields({ value, onChange }: { value?: SiteRateLimit; on
               style={{ alignSelf: "flex-start" }}
               onClick={() => onChange({ ...v, rules: [...rules, { paths: ["/login*"], methods: ["POST"], events: 5, window: "1m" }] })}
             >
-              + Pfad-Regel
+              {tr("features.pathRule")}
             </button>
           </div>
         </>

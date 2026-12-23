@@ -25,9 +25,12 @@ type Entry struct {
 	Duration  float64   `json:"durationMs"`
 	IP        string    `json:"ip"`
 	Country   string    `json:"country,omitempty"`
-	Agent     string    `json:"agent,omitempty"`
-	Referer   string    `json:"referer,omitempty"`
-	Tags      []string  `json:"tags,omitempty"`
+	// CountrySource is "cdn-header" when the country came from a trusted
+	// CDN header (D17); empty means a MaxMind lookup decides.
+	CountrySource string   `json:"countrySource,omitempty"`
+	Agent         string   `json:"agent,omitempty"`
+	Referer       string   `json:"referer,omitempty"`
+	Tags          []string `json:"tags,omitempty"`
 	// Block names the rule that refused the request (log_append cev_block),
 	// or a guess from the status for the plugins that cannot tag.
 	Block string `json:"block,omitempty"`
@@ -37,14 +40,17 @@ type Entry struct {
 }
 
 type line struct {
-	TS        float64 `json:"ts"`
-	Msg       string  `json:"msg"`
-	Block     string  `json:"cev_block"`
-	Status    int     `json:"status"`
-	Size      int64   `json:"size"`
-	BytesRead int64   `json:"bytes_read"`
-	Dur       float64 `json:"duration"`
-	Request   struct {
+	TS         float64 `json:"ts"`
+	Msg        string  `json:"msg"`
+	Block      string  `json:"cev_block"`
+	CrowdSec   any     `json:"cev_crowdsec"`
+	Country    string  `json:"cev_country"`
+	CountrySrc string  `json:"cev_country_src"`
+	Status     int     `json:"status"`
+	Size       int64   `json:"size"`
+	BytesRead  int64   `json:"bytes_read"`
+	Dur        float64 `json:"duration"`
+	Request    struct {
 		RemoteIP string              `json:"remote_ip"`
 		ClientIP string              `json:"client_ip"`
 		Proto    string              `json:"proto"`
@@ -90,9 +96,16 @@ func Parse(raw []byte) (Entry, bool) {
 		Referer:   cut(RedactURI(first(l.Request.Headers["Referer"]), DefaultRedactParams), 300),
 		Block:     NormalizeID(cut(l.Block, 40)),
 	}
+	if c := strings.ToUpper(strings.TrimSpace(l.Country)); l.CountrySrc == "cdn-header" && len(c) == 2 {
+		e.Country, e.CountrySource = c, "cdn-header"
+	}
 	e.LongLived = l.Status == 101 || l.Request.Method == "CONNECT" ||
 		first(l.Request.Headers["Upgrade"]) != "" ||
 		strings.Contains(first(l.Request.Headers["Accept"]), "text/event-stream")
+	if cs, ok := l.CrowdSec.(string); ok && cs != "" && e.Block == "" && (l.Status == 403 || l.Status == 429) {
+		// The bouncer set its decision's origin (CAPI, cscli, crowdsec …).
+		e.Block = BlockCrowdSec
+	}
 	if e.Block == "" && l.Status == 429 {
 		e.Block = BlockRateLimit
 	}

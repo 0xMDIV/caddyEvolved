@@ -7,3 +7,4 @@ caddyforge
 docs
 *.md
 !go.mod
+!internal/presets/builtin/README.md

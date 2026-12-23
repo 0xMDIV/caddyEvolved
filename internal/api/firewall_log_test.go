@@ -93,3 +93,18 @@ func TestFirewallLogRangeAndLimit(t *testing.T) {
 		t.Errorf("range = %q", rng)
 	}
 }
+
+func TestWAFMatchedField(t *testing.T) {
+	for data, want := range map[string][2]string{
+		`Matched Data: s&sos found within ARGS:id: 1' OR '1'='1`:            {"ARGS:id", "1' OR '1'='1"},
+		`Matched Data: ' found within REQUEST_BODY: {"name":"x'"}`:          {"REQUEST_BODY", `{"name":"x'"}`},
+		`Matched Data: PUT found within REQUEST_METHOD: PUT`:                {"REQUEST_METHOD", "PUT"},
+		`Matched Data: <script> found within REQUEST_HEADERS:Referer: <sc>`: {"REQUEST_HEADERS:Referer", "<sc>"},
+		`Total Score: 5`: {"", ""},
+	} {
+		f, v := matchedField(data)
+		if f != want[0] || v != want[1] {
+			t.Errorf("%q: %q %q, wollen %v", data, f, v, want)
+		}
+	}
+}
