@@ -2,6 +2,7 @@ import { EdgeOnly, GlobalResponse } from "../api";
 import { ListArea } from "./features";
 import { Badge, Switch } from "./ui";
 import { SaveRow, useDraft, useSaver } from "./globalcards";
+import { tr } from "../i18n";
 
 /** EdgeOnlyFields edits the "only via edge" sources (D10). */
 export function EdgeOnlyFields({ v, onChange, data }: { v: EdgeOnly; onChange: (v: EdgeOnly) => void; data: GlobalResponse | null }) {
@@ -9,7 +10,7 @@ export function EdgeOnlyFields({ v, onChange, data }: { v: EdgeOnly; onChange: (
   const missing = (v.providers ?? []).filter((p) => !realIp.includes(p));
   return (
     <div className="stack" style={{ gap: 8 }}>
-      <div className="small">Erlaubte Quellen der direkten Verbindung:</div>
+      <div className="small">{tr("edgeonly.allowedSourcesOfTheDirect")}</div>
       {(data?.proxyProviders ?? []).map((p) => (
         <label key={p.id} className="row small">
           <Switch
@@ -21,21 +22,20 @@ export function EdgeOnlyFields({ v, onChange, data }: { v: EdgeOnly; onChange: (
         </label>
       ))}
       <label className="field">
-        Eigene Edge-Netze (vServer, WireGuard), eins pro Zeile
+        {tr("edgeonly.yourOwnEdgeNetworksVps")}
         <ListArea value={v.networks ?? []} onChange={(x) => onChange({ ...v, networks: x })} placeholder={"203.0.113.7\n10.8.0.0/24"} />
       </label>
       <label className="row small">
-        <Switch checked={!v.noLan} onChange={(on) => onChange({ ...v, noLan: !on })} label="LAN erlauben" />
-        LAN und Tailscale-Netz erlauben (empfohlen – sonst sperrst du dich zu Hause aus)
+        <Switch checked={!v.noLan} onChange={(on) => onChange({ ...v, noLan: !on })} label={tr("edgeonly.allowLan")} />
+        {tr("edgeonly.allowLanAndTailscaleRecommended")}
       </label>
       {missing.length > 0 && (
         <div className="alert warn small">
-          {missing.join(", ")} ist unter „Echte Besucher-IPs“ nicht eingeschaltet: die Sperre greift, aber Logs, Access Lists und Auto-Bann sehen dann die Adresse des CDN statt des Besuchers.
+          {tr("edgeonly.isNotSwitchedOnUnder", { missing: missing.join(", ") })}
         </div>
       )}
       <span className="hint">
-        Geprüft wird die direkte Verbindung, kein Header – an der CDN vorbei kommt niemand durch, auch nicht mit gefälschtem CF-Connecting-IP. Andere Verbindungen werden ohne Antwort getrennt. Zertifikate:
-        Let's Encrypt funktioniert weiter (HTTP-01 über das CDN, TLS-ALPN vor den Regeln); im Zweifel DNS-Challenge nutzen.
+        {tr("edgeonly.theDirectConnectionIsChecked")}
       </span>
     </div>
   );
@@ -50,16 +50,15 @@ export function EdgeOnlyCard({ data, onSaved }: { data: GlobalResponse; onSaved:
   return (
     <div className="card stack" style={{ gap: 12 }}>
       <div className="row">
-        <h2 style={{ margin: 0, fontSize: 15 }}>Nur über Edge erreichbar</h2>
-        {cur.enabled ? <Badge kind="ok">aktiv für alle Sites</Badge> : <Badge>aus</Badge>}
+        <h2 style={{ margin: 0, fontSize: 15 }}>{tr("ui.reachableThroughTheEdgeOnly")}</h2>
+        {cur.enabled ? <Badge kind="ok">{tr("edgeonly.onForAllSites")}</Badge> : <Badge>{tr("ui.off")}</Badge>}
       </div>
       <div className="small muted">
-        Sites nehmen nur Verbindungen vom CDN (z. B. Cloudflare), vom eigenen Edge-Server und aus dem LAN an. Wer die öffentliche IP direkt aufruft, bekommt keine Antwort. Einzelne Sites
-        können das unter Sites → Bearbeiten → Zugriff und Schutz anders einstellen.
+        {tr("edgeonly.sitesAcceptConnectionsOnlyFrom")}
       </div>
       <label className="toggle-row">
-        <Switch checked={d.enabled} onChange={(v) => setD({ ...d, enabled: v })} label="Nur über Edge" />
-        <span className="toggle-label">Für alle Sites einschalten</span>
+        <Switch checked={d.enabled} onChange={(v) => setD({ ...d, enabled: v })} label={tr("edgeonly.edgeOnly")} />
+        <span className="toggle-label">{tr("edgeonly.switchOnForAllSites")}</span>
       </label>
       {d.enabled && <EdgeOnlyFields v={d} onChange={setD} data={data} />}
       <SaveRow dirty={dirty} err={err} onSave={() => save({ edgeOnly: d })} />

@@ -47,7 +47,7 @@ func (p *Plan) stepUIAuth(ctx context.Context, s *Step) error {
 		if err := os.WriteFile(p.opts.PasswordOut, []byte(password+"\n"), 0o600); err != nil {
 			return fmt.Errorf("Passwort-Datei: %w", err)
 		}
-		s.Reason = "Passwort additionally in " + p.opts.PasswordOut
+		s.Reason = "Passwort zusätzlich in " + p.opts.PasswordOut
 	}
 	return nil
 }

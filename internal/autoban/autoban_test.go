@@ -140,6 +140,9 @@ func TestEscalationAndExpiry(t *testing.T) {
 
 func TestIPv6Net(t *testing.T) {
 	s, now := newStore(t, sites.AutoBan{V6Net: true})
+	if s.BanKey("2001:db8:1:2::7") != "2001:db8:1:2::/64" {
+		t.Fatal("IPv6 escalation key")
+	}
 	s.Observe(entry("2001:db8:1:2:aaaa::1", "falle", 404, *now))
 	s.Observe(entry("2001:db8:1:2:bbbb::1", "falle", 404, *now))
 	if got := s.Active(); len(got) != 1 || got[0] != "2001:db8:1:2::/64" {

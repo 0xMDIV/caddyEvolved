@@ -185,6 +185,14 @@ func (s *Store) isExempt(key string) bool {
 	return false
 }
 
+// BanKey returns the canonical key used for escalation.
+func (s *Store) BanKey(ip string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	key, _ := s.keyFor(ip)
+	return key
+}
+
 // keyFor is the address to ban: the IP, or its /64 for IPv6 if wanted.
 func (s *Store) keyFor(ip string) (string, bool) {
 	a, err := netip.ParseAddr(strings.TrimSpace(ip))

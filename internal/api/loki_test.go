@@ -101,6 +101,11 @@ func TestObservabilityTokenMasked(t *testing.T) {
 		t.Error("Token verloren")
 	}
 	rec = httptest.NewRecorder()
+	s.handleObservabilitySave(rec, httptest.NewRequest(http.MethodPut, "/api/observability", strings.NewReader(`{"loki":{"enabled":true,"url":"https://example.org","tokenSet":true}}`)))
+	if rec.Code != 400 || s.loadObservability().Loki.URL == "https://example.org" {
+		t.Fatal("token moved to another target")
+	}
+	rec = httptest.NewRecorder()
 	s.handleObservabilitySave(rec, httptest.NewRequest(http.MethodPut, "/api/observability", strings.NewReader(`{"loki":{"enabled":true,"url":"ftp://x"}}`)))
 	if rec.Code != 400 {
 		t.Errorf("ungültige URL: %d", rec.Code)

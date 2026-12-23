@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { currentLanguage, tr } from "../i18n";
 
 // Small dependency-free SVG charts. Colors come from CSS variables so light
 // and dark themes follow automatically.
@@ -166,7 +167,7 @@ export function Chart({ rows, series, height = 200, stacked = false, kind = "bar
       {h && hover !== null && (
         <div className="chart-tip" style={{ left: `${Math.min(80, Math.max(2, ((x(hover) + slot / 2) / W) * 100))}%` }}>
           <div className="small muted">{fmtTime(h.t)}</div>
-          {h.noData ? <div className="small muted">keine Daten (vor Beginn der Tages-Statistik)</div> : series.map((s) => (
+          {h.noData ? <div className="small muted">{tr("charts.noDataBeforeTheDaily")}</div> : series.map((s) => (
             <div key={s.key} className="chart-tip-row">
               <span className="chart-swatch" style={{ background: s.color }} />
               {s.label}
@@ -209,14 +210,14 @@ export function TopList({ title, entries, mono }: { title: string; entries: { ke
     <div className="card">
       <h2>{title}</h2>
       {entries.length === 0 ? (
-        <div className="small muted">keine Daten</div>
+        <div className="small muted">{tr("charts.noData")}</div>
       ) : (
         <div className="toplist">
           {entries.map((e) => (
             <div key={e.key} className="toplist-row" title={e.key}>
               <div className="toplist-bar" style={{ width: `${(e.count / max) * 100}%` }} />
               <span className={`toplist-key ${mono ? "mono" : ""}`}>{e.key || "–"}</span>
-              <span className="toplist-count">{e.count.toLocaleString("de-DE")}</span>
+              <span className="toplist-count">{e.count.toLocaleString(currentLanguage())}</span>
             </div>
           ))}
         </div>

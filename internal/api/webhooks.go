@@ -45,6 +45,7 @@ func (s *Server) webhookFile() string { return filepath.Join(s.Paths.Etc, "webho
 func (s *Server) startHub() {
 	host, _ := os.Hostname()
 	s.hub = hooks.New(host, s.webhooks)
+	s.hub.Text = s.outgoing
 	s.hub.Failed = func(h hooks.Hook, e hooks.Event, err error) {
 		s.Events.Record(events.Event{Kind: events.KindBackground, Step: "webhook", OK: false, Summary: "Webhook " + h.ID + ": Ereignis " + e.Type + " nicht zugestellt", Error: errText(err)})
 	}

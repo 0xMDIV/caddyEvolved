@@ -2,6 +2,7 @@ import { FormEvent, useEffect, useState } from "react";
 import { api } from "../api";
 import { Badge, Spinner, useAction, useLoad } from "./ui";
 import { IconLock } from "@tabler/icons-react";
+import { tr, Rich } from "../i18n";
 
 interface ProtectResponse {
   rules: string[];
@@ -26,7 +27,7 @@ export function ProtectCard() {
       .split("\n")
       .map((l) => l.trim())
       .filter(Boolean);
-    if (await run("save", () => api.put("/api/protect", { extra }), "Gespeichert – alle Sites neu geladen")) data.reload();
+    if (await run("save", () => api.put("/api/protect", { extra }), tr("protect.savedAllSitesReloaded"))) data.reload();
   };
   const check = async (e: FormEvent) => {
     e.preventDefault();
@@ -38,13 +39,11 @@ export function ProtectCard() {
     <div className="card stack" style={{ marginBottom: 16 }}>
       <div className="row">
         <IconLock size={18} />
-        <h2 style={{ margin: 0 }}>Sensible Dateien – immer gesperrt</h2>
-        <Badge kind="ok">alle Sites</Badge>
+        <h2 style={{ margin: 0 }}>{tr("protect.sensitiveFilesAlwaysBlocked")}</h2>
+        <Badge kind="ok">{tr("protect.allSites")}</Badge>
       </div>
       <p className="small muted" style={{ margin: 0 }}>
-        Diese Pfade beantwortet Caddy bei jeder Site mit 404, bevor die Anfrage den Dienst dahinter erreicht – auch wenn der Dienst die Datei selbst
-        ausliefern würde. Das lässt sich nicht abschalten. Groß-/Kleinschreibung, Umwege wie <span className="mono">//.env</span> oder{" "}
-        <span className="mono">%2eenv</span> spielen keine Rolle.
+        <Rich k="protect.caddyAnswersThesePathsWith" tags={[(c) => <span className="mono">{c}</span>, (c) => <span className="mono">{c}</span>]} />
       </p>
       <ul className="small" style={{ margin: 0, paddingLeft: 18 }}>
         {(data.data?.rules ?? []).map((r) => (
@@ -54,7 +53,7 @@ export function ProtectCard() {
 
       <div className="grid grid-2" style={{ alignItems: "start" }}>
         <label className="field">
-          Zusätzlich sperren
+          {tr("protect.blockInAddition")}
           <textarea
             className="mono"
             rows={5}
@@ -63,27 +62,27 @@ export function ProtectCard() {
             placeholder={"/backup/*\n*.xlsx\n/admin/export"}
             onChange={(e) => setText(e.target.value)}
           />
-          <span className="hint">Ein Muster pro Zeile, mit * als Platzhalter: /ordner/* sperrt alles darunter, *.xlsx jede Excel-Datei.</span>
+          <span className="hint">{tr("protect.onePatternPerLineWith")}</span>
           <button className="btn primary" style={{ alignSelf: "flex-start" }} disabled={busy === "save" || text.trim() === saved.trim()} onClick={save}>
-            {busy === "save" && <Spinner />} Speichern
+            {busy === "save" && <Spinner />}{" "}{tr("ui.save")}
           </button>
         </label>
 
         <form className="stack" style={{ gap: 5, fontWeight: 550, fontSize: 13 }} onSubmit={check}>
-          Pfad prüfen
+          {tr("protect.checkAPath")}
           <div className="row" style={{ flexWrap: "nowrap" }}>
-            <input className="mono" value={probe} onChange={(e) => (setProbe(e.target.value), setResult(null))} placeholder="/app/.env oder https://…/pfad" spellCheck={false} />
+            <input className="mono" value={probe} onChange={(e) => (setProbe(e.target.value), setResult(null))} placeholder={tr("protect.appEnvOrHttpsPath")} spellCheck={false} />
             <button className="btn" type="submit" disabled={!probe.trim()}>
-              Prüfen
+              {tr("ui.check")}
             </button>
           </div>
           {result && (
             <span className="row small" style={{ gap: 6 }}>
               <span className="mono wrap-any">{result.path}</span>
-              {result.blocked ? <Badge kind="ok">gesperrt (404)</Badge> : <Badge kind="warn">erreichbar</Badge>}
+              {result.blocked ? <Badge kind="ok">{tr("protect.blocked404")}</Badge> : <Badge kind="warn">{tr("ui.reachable")}</Badge>}
             </span>
           )}
-          <span className="hint" style={{ fontWeight: 400 }}>Gespeicherte eigene Muster zählen mit.</span>
+          <span className="hint" style={{ fontWeight: 400 }}>{tr("protect.yourSavedPatternsAreIncluded")}</span>
         </form>
       </div>
     </div>

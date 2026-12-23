@@ -20,15 +20,16 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+          check-latest: true
       - name: Test
         run: go vet ./... && go test ./...
       - name: Known vulnerabilities
         # Fails when caddyEvolved calls vulnerable code of a module or of Go.
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
       - name: Translations
-        # Missing keys, wrong placeholders, lost glossary terms fail; hard-coded
-        # UI texts are reported (strict once E4 is done: -strict-lint).
-        run: go run ./cmd/i18n-sync -check
+        # Missing keys, wrong placeholders, lost glossary terms and hard-coded
+        # UI texts fail.
+        run: go run ./cmd/i18n-sync -check -strict-lint
       - name: Build
         run: bash scripts/release.sh "$GITHUB_REF_NAME"
       - name: Publish
