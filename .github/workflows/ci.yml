@@ -1,0 +1,69 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - run: npm ci && npm run build
+        working-directory: ui
+      - run: go run ./cmd/i18n-sync -check -strict-lint
+      - run: go vet ./...
+      - run: go test ./...
+      - run: go test -race ./internal/api ./internal/autoban ./internal/selfupdate
+      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+
+  runtime:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Build previous version and native package
+        run: |
+          mkdir "$RUNNER_TEMP/previous"
+          git archive v0.23.1 | tar -x -C "$RUNNER_TEMP/previous"
+          (cd "$RUNNER_TEMP/previous" && CGO_ENABLED=0 go build -o "$RUNNER_TEMP/old" ./cmd/caddyevolved)
+          ARCHES=$(go env GOARCH) bash scripts/release.sh 0.24.0-ci
+          (cd dist/release && sha256sum -c SHA256SUMS && tar xzf ./*.tar.gz)
+      - run: bash scripts/ci-runtime.sh native
+      - run: docker build --build-arg VERSION=0.24.0-ci -t caddyevolved:ci .
+      - run: bash scripts/ci-runtime.sh docker
+      - name: Test with the Caddy binary from the image
+        run: |
+          id=$(docker create caddyevolved:ci)
+          docker cp "$id:/usr/local/share/caddyevolved/caddy" "$RUNNER_TEMP/caddy"
+          docker rm -v "$id"
+          CEV_CADDY_BINS="$RUNNER_TEMP/caddy" go test -tags integration ./internal/api ./internal/sites -run '^TestIntegration(SiteLogin|SecurityHeaders|EdgeOnly|Guests)$' -count=1 -v
