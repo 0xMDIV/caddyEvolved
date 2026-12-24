@@ -9,6 +9,7 @@
 
 # ---- caddyEvolved bauen ----------------------------------------------------
 FROM --platform=$BUILDPLATFORM golang:1.27-bookworm AS build
+ENV GOTOOLCHAIN=auto
 ARG TARGETARCH
 ARG VERSION=dev
 ARG COMMIT=unknown
