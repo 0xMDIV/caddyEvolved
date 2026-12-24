@@ -38,6 +38,7 @@ type diagnosticIssue struct {
 	Count  int       `json:"count"`
 }
 type diagnosticReport struct {
+	History  []diagnosticRun   `json:"history,omitempty"`
 	Options  diagnosticOptions `json:"options"`
 	Issues   []diagnosticIssue `json:"issues"`
 	Last     time.Time         `json:"last,omitzero"`
@@ -248,6 +249,7 @@ func (s *Server) checkDiagnostics(ctx context.Context, d *diagnosticReport, scop
 	d.Issues = mergeDiagnostics(d.Issues, fresh, scope, now)
 	d.Scope = scope
 	d.Last = now
+	d.recordRun(fresh)
 	if scope == "" {
 		d.LastFull = now
 	}

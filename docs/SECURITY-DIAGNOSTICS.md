@@ -14,6 +14,12 @@ Scheduled and change-triggered checks have separate AI permissions and share the
 
 After an interrupted repair, startup compares the stored site with the pending snapshot. An exact match with the repaired version restores the undo entry. An unchanged original needs no undo entry. If neither matches, review the pending snapshot in the state directory under `presets/` and the configuration event log. Startup never reapplies a repair.
 
+## Read-only MCP diagnostics
+
+Use a read token with the status area for `get_diagnostics` (optional `site` ID) and `get_diagnostic_history`. The latter returns up to 50 completed runs in reverse chronological order with the scope, timestamp, routes checked and finding counts before muting. Recording starts with the first check after upgrading. Existing findings are preserved.
+
+For `preview_diagnostic_repair`, allow both status and sites and supply `site` and `code` from an existing finding. The preview shows the proposed field values. Use the WebUI to validate the full diff and approve any repair. These three tools never initiate a probe, contact an AI provider or change a site. Refresh the MCP tool list after updating the server.
+
 ## Access and logs
 
 In **Settings → WebUI**, check the direct peer before entering CIDRs. A reverse proxy or Docker bridge can make multiple clients appear under one address. Forwarded headers are ignored. Include the current connection and any necessary IPv4, IPv6, loopback and MCP clients. Empty means unrestricted network access subject to normal authentication. Test for 90 seconds and confirm from the same peer. An unconfirmed policy expires on timeout or restart.

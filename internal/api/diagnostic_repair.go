@@ -70,13 +70,7 @@ func (s *Server) handleDiagnosticRepair(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	state, _ := config.LoadState(s.Paths.StateFile)
-	ready := false
-	for _, p := range s.pluginStates(r.Context(), state) {
-		if p.ID == "cloudflare" && p.Detected && p.Complete && credentialsSet(p) {
-			ready = true
-		}
-	}
-	patch := diagnosticPatch(site, in.Code, ready)
+	patch := s.availableDiagnosticPatch(r.Context(), site, in.Code, state)
 	if patch == "" {
 		writeErr(w, 409, "no_repair", "Check DNS provider credentials, Cloudflare proxy and site settings")
 		return
@@ -158,6 +152,19 @@ func (s *Server) handleDiagnosticRepair(w http.ResponseWriter, r *http.Request) 
 		}
 	}
 	writeJSON(w, 200, map[string]any{"applied": rec.ID})
+}
+
+func (s *Server) availableDiagnosticPatch(ctx context.Context, site sites.Site, code string, state config.State) string {
+	patch := diagnosticPatch(site, code, true)
+	if patch == "" || code == "unverified" {
+		return patch
+	}
+	for _, p := range s.pluginStates(ctx, state) {
+		if p.ID == "cloudflare" && p.Detected && p.Complete && credentialsSet(p) {
+			return patch
+		}
+	}
+	return ""
 }
 
 func repairHealthy(ctx context.Context, st sites.Site, host string, env probe.Env) bool {

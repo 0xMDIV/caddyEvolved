@@ -144,7 +144,7 @@ func (s *Server) handleMCP(w http.ResponseWriter, r *http.Request) {
 			if sess.Scope == "read" && !t.ReadOnly {
 				continue // a read token sees only what it may call
 			}
-			if !areaAllowed(sess.Areas, toolArea(t)) {
+			if !areaAllowed(sess.Areas, toolArea(t)) || (t.Name == "preview_diagnostic_repair" && !canReadDiagnosticStatus(sess)) {
 				continue
 			}
 			list = append(list, t.describe())
@@ -674,6 +674,18 @@ var mcpTools = []mcpTool{
 	{Name: "refresh_blocklists", Risk: RiskSafeWrite, Description: "Download the active block lists and IP databases again now and apply them.",
 		Request: func(map[string]any) (string, string, any, error) {
 			return http.MethodPost, "/api/firewall/refresh", nil, nil
+		}},
+	{Name: "get_diagnostics", ReadOnly: true, Description: "Read saved local findings, optionally filtered by site ID. Includes muted findings. Does not probe sites or invoke AI.",
+		Schema: obj(map[string]any{"site": str("Optional site ID")}),
+		Request: func(args map[string]any) (string, string, any, error) {
+			return http.MethodGet, withQuery("/api/diagnostics/findings", args, "site"), nil, nil
+		}},
+	{Name: "get_diagnostic_history", ReadOnly: true, Description: "Read the last 50 completed local checks, newest first. Each run includes its scope, route count and finding counts before muting.",
+		Request: get("/api/diagnostics/history")},
+	{Name: "preview_diagnostic_repair", ReadOnly: true, Description: "Show proposed site field changes for a saved finding. No configuration is applied. Use the WebUI for full validation and approval.",
+		Schema: obj(map[string]any{"site": str("Site ID"), "code": enum("Finding code", "missingDNS", "certificate", "handshake", "unverified")}, "site", "code"),
+		Request: func(args map[string]any) (string, string, any, error) {
+			return http.MethodGet, withQuery("/api/diagnostics/preview", args, "site", "code"), nil, nil
 		}},
 	{Name: "run_health_checks", ReadOnly: true, Description: "The doctor's checks for every enabled site from this host (DNS, certificate, local answer, status codes) plus the backend state; only problems and warnings are listed.",
 		Request: get("/api/health-checks")},
