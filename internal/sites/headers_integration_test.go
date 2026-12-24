@@ -101,6 +101,7 @@ func TestIntegrationSecurityHeaders(t *testing.T) {
 		"X-Frame-Options":              "DENY",
 		"Cross-Origin-Opener-Policy":   "same-origin",
 		"Cross-Origin-Resource-Policy": "same-origin",
+		"Permissions-Policy":           "geolocation=(), microphone=(), camera=(), payment=()",
 	} {
 		if got := strict.Get(k); got != want {
 			t.Errorf("strict %s = %q, wollen %q", k, got, want)
