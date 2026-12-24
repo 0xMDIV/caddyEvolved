@@ -20,6 +20,17 @@ import (
 	"caddyevolved/internal/releases"
 )
 
+func TestReleaseTag(t *testing.T) {
+	for _, tag := range []string{"v0.9.0", "v0.23.1", "0.24.0", "0.25.0", "1.0.0"} {
+		version := strings.TrimPrefix(tag, "v")
+		for _, input := range []string{version, "v" + version} {
+			if got := releaseTag(input); got != tag {
+				t.Errorf("releaseTag(%q) = %q, want %q", input, got, tag)
+			}
+		}
+	}
+}
+
 func TestNewer(t *testing.T) {
 	cases := []struct {
 		latest, current string

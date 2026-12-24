@@ -114,11 +114,13 @@ Jeder Dateipfad läuft über `config.Paths`, das sich mit `--root <prefix>` in e
 Staging-Baum umbiegen lässt – die Install-Engine ist so ohne root in einem Temp-Verzeichnis
 testbar (`caddyevolved install --prefix /tmp/x --dry-run`).
 
-**Release:** `git tag v0.x.y && git push origin v0.x.y`. Der Workflow
-`.github/workflows/release.yml` testet, baut über `scripts/release.sh` die Archive für
-amd64/arm64 samt `SHA256SUMS`, veröffentlicht sie und schiebt das Image
-`ghcr.io/0xmdiv/caddyevolved` (Tags `x.y.z`, `x.y`, `latest`). Lokal:
-`scripts/release.sh v0.x.y` → `dist/release/`.
+Starting with 0.24.0, use numeric release tags such as `0.24.0`.
+Pushing a tag in `X.Y.Z` format triggers `.github/workflows/release.yml`.
+It runs tests, publishes amd64 and arm64 archives with `SHA256SUMS`, and pushes
+`ghcr.io/0xmdiv/caddyevolved` with tags `x.y.z`, `x.y` and `latest`.
+Run `scripts/release.sh 0.24.0` for local archives in `dist/release/`.
+When upgrading from older clients, use the default latest release lookup
+because those clients add a v prefix to explicit version requests.
 
 ### Struktur
 

@@ -7,7 +7,7 @@
 # Installations-Assistenten. Ist caddyevolved schon eingerichtet, wird nur das
 # Binary ersetzt und der Dienst neu gestartet (Update).
 #
-# Variablen:  CADDYEVOLVED_VERSION=v0.2.0   bestimmte Version statt der neuesten
+#             CADDYEVOLVED_VERSION=0.24.0   pin a specific release
 #             CADDYEVOLVED_NO_SETUP=1       nur das Binary installieren
 # Argumente nach "-s --" gehen an "caddyevolved install", z. B.
 #   curl -fsSL …/install.sh | sudo sh -s -- --unattended /root/answers.json
@@ -44,6 +44,12 @@ if [ -z "$VERSION" ]; then
   get "https://api.github.com/repos/$REPO/releases/latest" "$TMP/latest.json" || die "Release-Info nicht abrufbar"
   VERSION="$(sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' "$TMP/latest.json" | head -n1)"
   [ -n "$VERSION" ] || die "kein Release gefunden"
+else
+  # Only tags before 0.24.0 have a v prefix.
+  VERSION="${VERSION#v}"
+  case "$VERSION" in
+    0.[0-9].*|0.1[0-9].*|0.2[0-3].*) VERSION="v$VERSION" ;;
+  esac
 fi
 
 NAME="caddyevolved_${VERSION#v}_linux_${ARCH}"

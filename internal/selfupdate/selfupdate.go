@@ -76,6 +76,15 @@ func ArchiveName(version string) (string, error) {
 	return fmt.Sprintf("caddyevolved_%s_linux_%s.tar.gz", version, runtime.GOARCH), nil
 }
 
+// releaseTag accepts either spelling while preserving historical GitHub tags.
+func releaseTag(version string) string {
+	version = strings.TrimPrefix(version, "v")
+	if releases.VersionAtLeast(version, "0.24.0") {
+		return version
+	}
+	return "v" + version
+}
+
 // Apply downloads version ("" = newest), verifies it against SHA256SUMS,
 // checks the new binary starts, and swaps it in for bin. The old binary stays
 // as bin.prev. It returns the installed version.
@@ -88,7 +97,7 @@ func Apply(ctx context.Context, version, bin string, logf func(string)) (string,
 	if version == "" {
 		rel, err = releases.Latest(ctx, Repo)
 	} else {
-		rel, err = releases.ByTag(ctx, Repo, "v"+strings.TrimPrefix(version, "v"))
+		rel, err = releases.ByTag(ctx, Repo, releaseTag(version))
 	}
 	if err != nil {
 		return "", fmt.Errorf("Release abrufen: %w", err)
