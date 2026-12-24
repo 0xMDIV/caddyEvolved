@@ -33,6 +33,8 @@ diagnostics() {
 
 case "$1" in
   native)
+    # Native loopback listeners use HTTP. Container listeners use TLS.
+    url=http://127.0.0.1:18484
     root=$work/root
     mkdir -p "$root/etc/caddyevolved" "$root/var/lib/caddyevolved"
     printf '%s' "$password" > "$work/password"
@@ -43,7 +45,7 @@ case "$1" in
       echo "Native phase: $phase"
       bin=$new
       if [[ $phase == previous || $phase == rollback ]]; then bin=$old; fi
-      "$bin" serve --root "$root" --bind 127.0.0.1 --port 18484 >"$work/server.log" 2>&1 &
+      "$bin" serve --root "$root" --bind 127.0.0.1 --port 18484 --insecure-dev >"$work/server.log" 2>&1 &
       pid=$!
       login
       kill -0 "$pid"
