@@ -3,7 +3,7 @@ import { api, Site } from "../api";
 import { currentLanguage, useT } from "../i18n";
 import { Badge, ErrorBox, Spinner, useAction, useLoad } from "./ui";
 
-type Schedule = { hours: number; changes: boolean; ai: boolean; language: string; muted?:string[] };
+type Schedule = { hours: number; changes: boolean; ai: boolean; aiChanges?: boolean; language: string; muted?:string[] };
 type Issue = { site: string; host: string; code: string; status?: number; first: string; last: string; count: number };
 type Report = { options: Schedule; issues: Issue[] | null; last?: string; scope: string; checked: number; advice: string; aiFailed: boolean };
 
@@ -83,7 +83,16 @@ export default function Diagnostics() {
       }}>{t("repair24.undo")} · {undo.site}</button>}
       {!!d.checked && !d.issues?.length && <Badge kind="ok">{t("security24.none")}</Badge>}
       {visible.map(i => <article className="stack" key={issueKey(i)}>
-        <div className="row"><strong>{i.host}</strong><Badge kind={i.status && i.status >= 500 ? "err":"warn"}>{i.status ? "HTTP "+i.status : i.code}</Badge></div>
+        <div className="row" style={{flexWrap:"wrap"}}>
+          <strong>{i.host}</strong>
+          <span>{i.site}</span>
+          {["connection","certificate","handshake","upstream","upstreamTLS"].includes(i.code) || (i.status ?? 0) >= 500
+            ? <Badge kind="err">{t("security24.error")}</Badge>
+            : <Badge kind="warn">{t("security24.warning")}</Badge>}
+          {i.status && <span>HTTP {i.status}</span>}
+          <span>{t(muted.includes(issueKey(i)) ? "security24.muted" : "security24.active")}</span>
+          <button className="btn sm" disabled={!!busy} onClick={()=>check(false,i.site)}>{t("security24.recheck")}</button>
+        </div>
         <span>{t("security24."+i.code)}</span>
         <div><button className="btn sm" onClick={()=>setDraft({...opts,muted:muted.includes(issueKey(i)) ? muted.filter(x=>x!==issueKey(i)) : [...muted,issueKey(i)]})}>
           {t(muted.includes(issueKey(i)) ? "mute24.restore" : "mute24.mute")}
@@ -105,7 +114,8 @@ export default function Diagnostics() {
       {draft && <div className="alert warn">{t("mute24.pending")}</div>}
       <label>{t("security24.hours")} <input type="number" min={0} max={168} value={opts.hours} onChange={e => setDraft({...opts,hours:Number(e.target.value)})} /></label>
       <label><input type="checkbox" checked={opts.changes} onChange={e => setDraft({...opts,changes:e.target.checked})} /> {t("security24.changes")}</label>
-      <label><input type="checkbox" checked={opts.ai} onChange={e => setDraft({...opts,ai:e.target.checked})} /> {t("security24.aiAuto")}</label>
+      <label><input type="checkbox" checked={opts.ai} onChange={e => setDraft({...opts,aiChanges:opts.aiChanges ?? opts.ai,ai:e.target.checked})} /> {t("security24.aiAuto")}</label>
+      <label><input type="checkbox" checked={opts.aiChanges ?? opts.ai} onChange={e => setDraft({...opts,aiChanges:e.target.checked})} /> {t("security24.aiChanges")}</label>
       <div><button className="btn" disabled={!!busy || !draft} onClick={save}>{t("security24.save")}</button></div>
     </section>
   </div>;

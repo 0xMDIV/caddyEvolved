@@ -210,6 +210,7 @@ func shortID(id string) string {
 // with request logging when needed, and follows the log. It returns when
 // ctx ends.
 func (s *Server) StartBackground(ctx context.Context) {
+	s.recoverRepairs()
 	go s.diagnosticLoop(ctx)
 	if s.Analytics == nil {
 		return

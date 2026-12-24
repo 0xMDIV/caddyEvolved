@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -160,11 +161,8 @@ func (s *Server) handleDiagnosticRepair(w http.ResponseWriter, r *http.Request) 
 }
 
 func repairHealthy(ctx context.Context, st sites.Site, host string, env probe.Env) bool {
-	path := st.HealthURI
-	if path == "" {
-		path = "/"
-	}
-	if strings.HasPrefix(strings.ToLower(path), "/webhook") {
+	path, ok := diagnosticPath(st.HealthURI)
+	if !ok {
 		return false
 	}
 	a, err := probe.LocalPath(ctx, st, host, env, path)
@@ -197,6 +195,9 @@ func (s *Server) commitDiagnosticRepair(ctx context.Context, before, after sites
 		return rec, err
 	}
 	snapshot := filepath.Join(filepath.Dir(s.appliedFile()), "pending-"+rec.ID+".json")
+	after.UpdatedAt = time.Now().UTC()
+	after.Normalize()
+	rec.SitesAfter = []sites.Site{after}
 	data, err := json.Marshal(rec)
 	if err != nil {
 		return rec, err
@@ -205,7 +206,7 @@ func (s *Server) commitDiagnosticRepair(ctx context.Context, before, after sites
 		return rec, err
 	}
 	var reloaded bool
-	after.UpdatedAt = time.Now().UTC()
+	rec.SitesAfter = nil
 	updated, err := s.Sites.Transform(ctx, func(list []sites.Site) ([]sites.Site, error) {
 		for i, st := range list {
 			if st.ID == before.ID && sameJSONValue(st, before) {
@@ -227,10 +228,67 @@ func (s *Server) commitDiagnosticRepair(ctx context.Context, before, after sites
 	if len(rec.SitesAfter) != 1 {
 		return rec, fmt.Errorf("missing repair result")
 	}
-	if err := s.saveApplied(append(s.loadApplied(), rec)); err != nil {
+	if err := s.recordRepair(rec); err != nil {
 		return rec, err
 	}
 	_ = os.Remove(snapshot)
 	s.Events.Record(events.Event{Kind: events.KindConfig, Step: "diagnostics", OK: true, Summary: name + " " + before.ID})
 	return rec, nil
+}
+
+// Caller holds appliedMu. Never replace unreadable history with a single entry.
+func (s *Server) recordRepair(rec appliedPreset) error {
+	var history []appliedPreset
+	data, err := os.ReadFile(s.appliedFile())
+	if err == nil {
+		if err := json.Unmarshal(data, &history); err != nil {
+			return err
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if slices.ContainsFunc(history, func(p appliedPreset) bool { return p.ID == rec.ID }) {
+		return nil
+	}
+	return s.saveApplied(append(history, rec))
+}
+
+// Reconcile history only. Startup must never replay a change or overwrite a later edit.
+func (s *Server) recoverRepairs() {
+	appliedMu.Lock()
+	defer appliedMu.Unlock()
+	dir := filepath.Dir(s.appliedFile())
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return
+	}
+	unresolved := err != nil
+	for _, entry := range entries {
+		name := entry.Name()
+		if !strings.HasPrefix(name, "pending-") || !strings.HasSuffix(name, ".json") {
+			continue
+		}
+		path := filepath.Join(dir, name)
+		var rec appliedPreset
+		data, err := os.ReadFile(path)
+		if err != nil || json.Unmarshal(data, &rec) != nil || rec.ID == "" || name != "pending-"+rec.ID+".json" ||
+			len(rec.Sites) != 1 || len(rec.SitesBefore) != 1 || len(rec.SitesAfter) != 1 ||
+			rec.SitesBefore[0].ID != rec.Sites[0] || rec.SitesAfter[0].ID != rec.Sites[0] ||
+			rec.GlobalBefore != nil || rec.GlobalAfter != nil {
+			unresolved = true
+			continue
+		}
+		current, err := s.Sites.Get(rec.Sites[0])
+		if err != nil || (!sameJSONValue(current, rec.SitesBefore[0]) &&
+			(!sameJSONValue(current, rec.SitesAfter[0]) || s.recordRepair(rec) != nil)) {
+			unresolved = true
+			continue
+		}
+		if os.Remove(path) != nil {
+			unresolved = true
+		}
+	}
+	if unresolved {
+		s.Events.Record(events.Event{Kind: events.KindConfig, Step: "diagnostics", Summary: "Pending repair history requires manual review"})
+	}
 }

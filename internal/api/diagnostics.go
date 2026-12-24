@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -20,11 +21,12 @@ import (
 )
 
 type diagnosticOptions struct {
-	Hours    int      `json:"hours"`
-	Changes  bool     `json:"changes"`
-	AI       bool     `json:"ai"`
-	Language string   `json:"language"`
-	Muted    []string `json:"muted,omitempty"`
+	Hours     int      `json:"hours"`
+	Changes   bool     `json:"changes"`
+	AI        bool     `json:"ai"`
+	AIChanges *bool    `json:"aiChanges,omitempty"`
+	Language  string   `json:"language"`
+	Muted     []string `json:"muted,omitempty"`
 }
 type diagnosticIssue struct {
 	Site   string    `json:"site"`
@@ -39,6 +41,7 @@ type diagnosticReport struct {
 	Options  diagnosticOptions `json:"options"`
 	Issues   []diagnosticIssue `json:"issues"`
 	Last     time.Time         `json:"last,omitzero"`
+	LastFull time.Time         `json:"lastFull,omitzero"`
 	LastAI   time.Time         `json:"lastAI,omitzero"`
 	Scope    string            `json:"scope"`
 	Advice   string            `json:"advice"`
@@ -172,6 +175,19 @@ func (s *Server) diagnosticAdvice(ctx context.Context, issues []diagnosticIssue,
 	return string([]rune(msg.Text)[:min(4000, len([]rune(msg.Text)))]), nil
 }
 
+// Reject ambiguous encodings and webhook routes under application prefixes.
+func diagnosticPath(path string) (string, bool) {
+	if path == "" {
+		return "/", true
+	}
+	decoded, err := url.PathUnescape(path)
+	if err != nil || !strings.HasPrefix(path, "/") || strings.HasPrefix(decoded, "//") ||
+		strings.ContainsAny(decoded, "%?#\\\r\n\x00") || strings.Contains(strings.ToLower(decoded), "/webhook") {
+		return "", false
+	}
+	return path, true
+}
+
 func (s *Server) checkDiagnostics(ctx context.Context, d *diagnosticReport, scope string, useAI bool) error {
 	list, err := s.Sites.List()
 	if err != nil {
@@ -199,11 +215,8 @@ func (s *Server) checkDiagnostics(ctx context.Context, d *diagnosticReport, scop
 			if err := ctx.Err(); err != nil {
 				return err
 			}
-			path := st.HealthURI
-			if path == "" {
-				path = "/"
-			}
-			if strings.HasPrefix(strings.ToLower(path), "/webhook") {
+			path, ok := diagnosticPath(st.HealthURI)
+			if !ok {
 				continue
 			}
 			a, e := probe.LocalPath(ctx, st, host, env, path)
@@ -235,6 +248,9 @@ func (s *Server) checkDiagnostics(ctx context.Context, d *diagnosticReport, scop
 	d.Issues = mergeDiagnostics(d.Issues, fresh, scope, now)
 	d.Scope = scope
 	d.Last = now
+	if scope == "" {
+		d.LastFull = now
+	}
 	d.Advice = ""
 	d.AIFailed = false
 	included := slices.DeleteFunc(fresh, func(i diagnosticIssue) bool { return slices.Contains(d.Options.Muted, i.Site+"|"+i.Host+"|"+i.Code) })
@@ -262,7 +278,7 @@ func (s *Server) handleDiagnostics(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case "PUT":
 		var opts diagnosticOptions
-		if decode(r, &opts) != nil || opts.Hours < 0 || opts.Hours > 168 || len(opts.Muted) > 256 || opts.AI && !s.loadAIConfig().Configured() {
+		if decode(r, &opts) != nil || opts.Hours < 0 || opts.Hours > 168 || len(opts.Muted) > 256 || (opts.AI || opts.AIChanges != nil && *opts.AIChanges) && !s.loadAIConfig().Configured() {
 			writeErr(w, 400, "bad_settings", "Check interval or AI configuration")
 			return
 		}
@@ -288,6 +304,23 @@ func (s *Server) handleDiagnostics(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, d)
 }
 
+func (d diagnosticReport) scheduled(now time.Time) bool {
+	last := d.LastFull
+	if last.IsZero() && d.Scope == "" {
+		last = d.Last
+	}
+	return d.Options.Hours > 0 && now.Sub(last) >= time.Duration(d.Options.Hours)*time.Hour
+}
+
+func (d diagnosticReport) automaticAI(now time.Time, scheduled, changed bool) bool {
+	// Older configurations used a single switch for both triggers.
+	onChange := d.Options.AI
+	if d.Options.AIChanges != nil {
+		onChange = *d.Options.AIChanges
+	}
+	return now.Sub(d.LastAI) >= time.Hour && (scheduled && d.Options.AI || changed && onChange)
+}
+
 // A stable configuration over two polls coalesces multi-site edits and reloads.
 func (s *Server) diagnosticLoop(ctx context.Context) {
 	ticker := time.NewTicker(30 * time.Second)
@@ -303,7 +336,7 @@ func (s *Server) diagnosticLoop(ctx context.Context) {
 			if err != nil {
 				continue
 			}
-			due := d.Options.Hours > 0 && now.Sub(d.Last) >= time.Duration(d.Options.Hours)*time.Hour
+			scheduled, changed := d.scheduled(now), false
 			if d.Options.Changes {
 				list, err := s.Sites.List()
 				if err != nil {
@@ -318,23 +351,23 @@ func (s *Server) diagnosticLoop(ctx context.Context) {
 					previous = hash
 				}
 				if hash != previous && hash == candidate {
-					due = true
+					changed = true
 				}
 				candidate = hash
 			} else {
 				previous = ""
 				candidate = ""
 			}
-			if !due || now.Sub(lastAttempt) < time.Minute || !s.diagnosticRunning.CompareAndSwap(false, true) {
+			if (!scheduled && !changed) || now.Sub(lastAttempt) < time.Minute || !s.diagnosticRunning.CompareAndSwap(false, true) {
 				continue
 			}
 			lastAttempt = now
 			current, err := s.readDiagnostics()
 			if err == nil && sameJSONValue(current.Options, d.Options) && current.Last.Equal(d.Last) {
 				c, cancel := context.WithTimeout(ctx, 2*time.Minute)
-				err = s.checkDiagnostics(c, &current, "", current.Options.AI && now.Sub(current.LastAI) >= time.Hour)
+				err = s.checkDiagnostics(c, &current, "", current.automaticAI(now, scheduled, changed))
 				cancel()
-				if err == nil {
+				if err == nil && changed {
 					previous = candidate
 				}
 			}

@@ -13,6 +13,39 @@ import (
 	"caddyevolved/internal/sites"
 )
 
+func TestDiagnosticPath(t *testing.T) {
+	for _, path := range []string{"/webhook", "/app/WebHook-test/id", "/a%2fwebhook/id", "/%2577ebhook", "/health?token=x", "/%zz", "//host", "/a/%5Cwebhook"} {
+		if _, ok := diagnosticPath(path); ok {
+			t.Errorf("accepted %q", path)
+		}
+	}
+	for _, path := range []string{"", "/", "/status/ready", "/health%20check"} {
+		if got, ok := diagnosticPath(path); !ok || got == "" {
+			t.Errorf("rejected %q", path)
+		}
+	}
+}
+
+func TestDiagnosticScheduleIsolation(t *testing.T) {
+	now := time.Now()
+	d := diagnosticReport{Last: now, Scope: "single", LastFull: now.Add(-time.Hour), Options: diagnosticOptions{Hours: 1, AI: true}}
+	if !d.scheduled(now) || !d.automaticAI(now, false, true) {
+		t.Fatal("single check postponed full scan or legacy opt-in lost")
+	}
+	for _, scheduledAI := range []bool{false, true} {
+		for _, changeAI := range []bool{false, true} {
+			d.Options.AI, d.Options.AIChanges = scheduledAI, &changeAI
+			if d.automaticAI(now, true, false) != scheduledAI || d.automaticAI(now, false, true) != changeAI || d.automaticAI(now, true, true) != (changeAI || scheduledAI) {
+				t.Fatal("AI trigger crossed consent boundary")
+			}
+		}
+	}
+	d.LastAI = now.Add(-59 * time.Minute)
+	if d.automaticAI(now, true, true) {
+		t.Fatal("quota exceeded")
+	}
+}
+
 func TestRepairRegression(t *testing.T) {
 	n := 0
 	if repairRegressed(t.Context(), func() bool { n++; return n == 3 }, 0) {

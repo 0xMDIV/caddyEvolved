@@ -10,6 +10,10 @@ Automatic checks are off by default. Choose an hourly interval or trigger checks
 
 A repair preview is available for automatic TLS behind a configured Cloudflare proxy with a ready DNS plugin and for disabled upstream certificate verification. Review the diff before applying. The server checks the preview fingerprint, saves the previous site and records the result in preset history. Optional recovery tests previously healthy local routes and reverts a repair after three consecutive failures. A concurrent site edit prevents overwriting the newer configuration. Recovery will never automatically switch HTTPS to HTTP. Use the existing preset history for manual undo. Check certificates again after issuance.
 
+Scheduled and change-triggered checks have separate AI permissions and share the hourly limit. Existing schedules retain their previous AI setting for both triggers. Checking a single site leaves the next full scan due at its original time. Both diagnostics and repair checks skip webhook routes under application prefixes, including encoded variants.
+
+After an interrupted repair, startup compares the stored site with the pending snapshot. An exact match with the repaired version restores the undo entry. An unchanged original needs no undo entry. If neither matches, review the pending snapshot in the state directory under `presets/` and the configuration event log. Startup never reapplies a repair.
+
 ## Access and logs
 
 In **Settings → WebUI**, check the direct peer before entering CIDRs. A reverse proxy or Docker bridge can make multiple clients appear under one address. Forwarded headers are ignored. Include the current connection and any necessary IPv4, IPv6, loopback and MCP clients. Empty means unrestricted network access subject to normal authentication. Test for 90 seconds and confirm from the same peer. An unconfirmed policy expires on timeout or restart.
