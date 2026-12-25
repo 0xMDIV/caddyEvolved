@@ -194,14 +194,16 @@ export default function Analytics() {
                   <TrafficTable rows={rep.traffic ?? []} />
                 </div>
               </div>
-              <div className="grid grid-3">
-                <TopList title={tr("analyticsPage.paths")} entries={top.paths ?? []} mono />
-                <TopList title="IPs" entries={top.ips ?? []} mono />
-                <TopList title={tr("analyticsPage.statusCodes")} entries={top.status ?? []} />
-                <TopList title="User-Agents" entries={top.agents ?? []} />
-                <TopList title="Referer" entries={top.referers ?? []} />
-                <TopList title="Hosts" entries={rep.hosts ?? []} />
-                <TopList title={tr("analyticsPage.tags")} entries={top.tags ?? []} />
+              <Rankings cards={[
+                { title: tr("analyticsPage.paths"), entries: top.paths, mono: true },
+                { title: "IPs", entries: top.ips, mono: true, ips: true },
+                { title: tr("analyticsPage.statusCodes"), entries: top.status },
+                { title: tr("menu.agents"), entries: top.agents },
+                { title: tr("menu.referrers"), entries: top.referers },
+                { title: "Hosts", entries: rep.hosts },
+                { title: tr("analyticsPage.tags"), entries: top.tags },
+              ]} />
+              <div className="grid grid-2">
                 {top.countries && <TopList title={tr("ui.countries")} entries={top.countries ?? []} />}
                 {top.blockedNets && <TopList title={tr("analyticsPage.blockedNetworks")} entries={top.blockedNets ?? []} mono />}
               </div>
@@ -247,7 +249,7 @@ export default function Analytics() {
                           <b>{r.method}</b> {r.uri}
                         </td>
                         <td className="small">
-                          <IPCell ip={r.ip} geo={recent.data?.ipGeo?.[r.ip]} cdnCountry={r.countrySource === "cdn-header" ? r.country : undefined} />
+                          <IPCell whois ip={r.ip} geo={recent.data?.ipGeo?.[r.ip]} cdnCountry={r.countrySource === "cdn-header" ? r.country : undefined} />
                         </td>
                         <td className="small" style={{ whiteSpace: "nowrap" }}>
                           {fmtMs(r.durationMs)}
@@ -303,4 +305,56 @@ function TrafficTable({ rows }: { rows: { host: string; requests: number; bytesO
       ))}
     </ul>
   );
+}
+
+const defaultOrder = [0, 1, 2, 3, 4, 5, 6];
+const layoutKey = "cf-analytics-order";
+function Rankings({ cards }: { cards: { title: string; entries?: { key: string; count: number }[] | null; mono?: boolean; ips?: boolean }[] }) {
+  const [order, setOrder] = useState<number[]>(() => {
+    try {
+      const ids = JSON.parse(localStorage.getItem(layoutKey) || "[]");
+      if (Array.isArray(ids) && ids.length === defaultOrder.length && defaultOrder.every(i => ids.includes(i))) return ids;
+    } catch { /* use default */ }
+    return defaultOrder;
+  });
+  const [moving, setMoving] = useState<number>();
+  const [drag, setDrag] = useState<number>();
+  function save(next: number[]) {
+    setMoving(undefined);
+    setOrder(next);
+    try { localStorage.setItem(layoutKey, JSON.stringify(next)); } catch { /* optional */ }
+  }
+  function move(from: number, to: number) {
+    if (to < 0 || to >= order.length || from === to) return;
+    const next = [...order];
+    next.splice(to, 0, ...next.splice(from, 1));
+    save(next);
+    requestAnimationFrame(() => document.getElementById("rank-" + order[from])?.focus());
+  }
+  return <div className="rankings">
+    <button className="btn sm" onClick={() => save(defaultOrder)}>{tr("menu.reset")}</button>
+    <div className="grid ranking-grid">
+      {order.map((id, i) => <div key={id} onDragOver={e => e.preventDefault()}
+        onDrop={e => { e.preventDefault(); if (drag !== undefined) move(drag, i); }}>
+        <button className="btn ghost rank-handle" id={"rank-" + id} draggable
+          aria-pressed={moving === i}
+          onClick={() => {
+            if (moving === undefined) setMoving(i);
+            else if (moving === i) setMoving(undefined);
+            else move(moving, i);
+          }}
+          onDragStart={e => { e.dataTransfer.setData("text/plain", cards[id].title); setDrag(i); }}
+          onDragEnd={() => setDrag(undefined)}
+          title={tr("menu.move")} aria-label={cards[id].title + " " + (i + 1) + "/7 · " + tr("menu.move")}
+          onKeyDown={e => {
+            if (e.key === "Escape") setMoving(undefined);
+            if (e.key.startsWith("Arrow")) {
+              e.preventDefault();
+              move(i, i + (["ArrowLeft", "ArrowUp"].includes(e.key) ? -1 : 1));
+            }
+          }}>⠿</button>
+        <TopList {...cards[id]} entries={cards[id].entries ?? []} />
+      </div>)}
+    </div>
+  </div>;
 }

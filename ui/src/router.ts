@@ -5,20 +5,30 @@ import { useEffect, useState } from "react";
 const listeners = new Set<() => void>();
 
 export function navigate(path: string) {
-  if (path === window.location.pathname) return;
+  if (path === window.location.pathname + window.location.search + window.location.hash) return;
   window.history.pushState(null, "", path);
   listeners.forEach((fn) => fn());
 }
 
-export function usePath(): string {
-  const [path, setPath] = useState(window.location.pathname);
+export function usePath() {
+  return useLocation().split("#")[0];
+}
+
+export function useHash() {
+  return useLocation().split("#")[1] ?? "";
+}
+
+function useLocation() {
+  const [path, setPath] = useState(window.location.pathname + window.location.hash);
   useEffect(() => {
-    const update = () => setPath(window.location.pathname);
+    const update = () => setPath(window.location.pathname + window.location.hash);
     listeners.add(update);
     window.addEventListener("popstate", update);
+    window.addEventListener("hashchange", update);
     return () => {
       listeners.delete(update);
       window.removeEventListener("popstate", update);
+      window.removeEventListener("hashchange", update);
     };
   }, []);
   return path;

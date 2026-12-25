@@ -1,3 +1,4 @@
+import { IPCell } from "./ip";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { currentLanguage, tr } from "../i18n";
 
@@ -204,7 +205,7 @@ export function Sparkline({ values, color, height = 36, fill = true }: { values:
 }
 
 /** Bar-in-row top list. */
-export function TopList({ title, entries, mono }: { title: string; entries: { key: string; count: number }[]; mono?: boolean }) {
+export function TopList({ title, entries, mono, ips }: { ips?: boolean; title: string; entries: { key: string; count: number }[]; mono?: boolean }) {
   const max = Math.max(1, ...entries.map((e) => e.count));
   return (
     <div className="card">
@@ -214,9 +215,9 @@ export function TopList({ title, entries, mono }: { title: string; entries: { ke
       ) : (
         <div className="toplist">
           {entries.map((e) => (
-            <div key={e.key} className="toplist-row" title={e.key}>
+            <div key={e.key} className={ips ? "toplist-row ip-summary" : "toplist-row"} title={e.key}>
               <div className="toplist-bar" style={{ width: `${(e.count / max) * 100}%` }} />
-              <span className={`toplist-key ${mono ? "mono" : ""}`}>{e.key || "–"}</span>
+              <span className={`toplist-key ${mono ? "mono" : ""}`}>{ips ? <IPCell ip={e.key} whois /> : e.key || "–"}</span>
               <span className="toplist-count">{e.count.toLocaleString(currentLanguage())}</span>
             </div>
           ))}

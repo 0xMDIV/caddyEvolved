@@ -1,3 +1,4 @@
+import { IPCell } from "../components/ip";
 import { useEffect } from "react";
 import { AnalyticsResponse, api, BuildsResponse, CertificatesResponse, CfEvent, expiryKind, fmtExpiry, fmtNum, fmtTime, PluginsResponse, StatusResponse } from "../api";
 import { Sparkline } from "../components/charts";
@@ -54,7 +55,7 @@ export default function Dashboard() {
               ))}
             </div>
           )}
-          <div className="grid grid-3">
+          <div className="grid dashboard-stats">
             <div className="card stat">
               <div className="label">{tr("dashboardPage.caddyService")}</div>
               <div className="value">
@@ -218,6 +219,9 @@ function TrafficCard() {
           <div style={{ marginTop: 8 }}>
             <Sparkline values={series.map((p) => p.requests)} color="var(--c-2xx)" />
             <Sparkline values={series.map((p) => p.blocked)} color="var(--c-blocked)" height={22} />
+            {rep.top?.ips?.slice(0, 3).map(entry => (
+              <div className="row ip-summary" key={entry.key}><IPCell ip={entry.key} whois /><span>{fmtNum(entry.count)}</span></div>
+            ))}
           </div>
         </>
       )}

@@ -259,7 +259,7 @@ interface WebUIState {
 }
 
 /** WebUI access: listen address, certificate, LAN-only host name in caddy. */
-function NetworkPolicy() {
+export function NetworkPolicy() {
   type State = { rules:string; peer:string; token?:string; until?:string };
   const { t } = useT();
   const url = "/api/webui/networks";
@@ -311,7 +311,7 @@ export function WebUICard() {
   return (
     <div className="card stack" style={{ marginTop: 16 }} id="webui">
       <h2 style={{ margin: 0 }}>{t("webui.title")}</h2>
-      <NetworkPolicy />
+
       <ErrorBox error={d.error} />
       {w && (
         <>

@@ -1,3 +1,5 @@
+import { Whois } from "./Whois";
+import { createPortal } from "react-dom";
 import { useEffect, useState } from "react";
 import { IconCheck, IconCopy, IconWorldSearch } from "@tabler/icons-react";
 import { api } from "../api";
@@ -65,14 +67,17 @@ async function copy(text: string) {
     ta.value = text;
     document.body.appendChild(ta);
     ta.select();
-    document.execCommand("copy");
-    ta.remove();
+    try {
+      if (!document.execCommand("copy")) throw Error();
+    } finally { ta.remove(); }
   }
 }
 
 /** IPCell shows an IP with its country, a copy button and the lookup link. */
-export function IPCell({ ip, geo, onFilter, cdnCountry }: { ip: string; geo?: IPGeo; onFilter?: () => void; cdnCountry?: string }) {
+export function IPCell({ ip, whois, geo, onFilter, cdnCountry }: { ip: string; whois?: boolean; geo?: IPGeo; onFilter?: () => void; cdnCountry?: string }) {
   const url = useLookupUrl();
+  const [show, setShow] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [copied, setCopied] = useState(false);
   if (!ip) return <span className="muted">–</span>;
   const net = geo?.asnOrg ? `AS${geo.asn} ${geo.asnOrg}` : "";
@@ -104,14 +109,22 @@ export function IPCell({ ip, geo, onFilter, cdnCountry }: { ip: string; geo?: IP
         title={tr("ip.copyIp")}
         aria-label={tr("ip.copyIp")}
         onClick={() => {
+          setFailed(false);
           copy(ip).then(() => {
             setCopied(true);
             setTimeout(() => setCopied(false), 1500);
-          });
+          }).catch(() => setFailed(true));
         }}
       >
         {copied ? <IconCheck size={14} /> : <IconCopy size={14} />}
       </button>
+      {failed && <span role="alert">{tr("menu.denied")}</span>}
+      {whois && <button className="btn sm" onClick={() => setShow(true)}>WHOIS</button>}
+      {show && createPortal(<dialog className="menu-panel" ref={el => { if (el && !el.open) el.showModal(); }}
+        aria-label="WHOIS" onClose={() => setShow(false)}>
+        <form method="dialog"><button className="btn sm">{tr("menu.close")}</button></form>
+        <Whois ip={ip} />
+      </dialog>, document.body)}
       <a className="icon-btn" title={tr("ip.checkIp")} aria-label={tr("ip.checkIp")} href={url.replace("{ip}", encodeURIComponent(ip))} target="_blank" rel="noopener noreferrer">
         <IconWorldSearch size={14} />
       </a>
