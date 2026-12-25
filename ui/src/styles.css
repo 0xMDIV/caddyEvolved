@@ -622,7 +622,12 @@ pre.diff {
 
 .rankings { container-type: inline-size; }
 .ranking-grid { margin-top: 10px; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-.ranking-grid > div { position: relative; min-width: 0; }
+.ranking-grid > div { position: relative; min-width: 0; cursor: grab; }
+/* Keep one drop target per card when crossing headings and list entries. */
+.ranking-grid.dragging > div > * { pointer-events: none; }
+.ranking-grid .rank-source { opacity: .55; cursor: grabbing; }
+.ranking-grid .rank-target > .card { outline: 2px solid var(--accent-strong); background: var(--accent-soft); }
+.ranking-grid .rank-handle { touch-action: none; user-select: none; }
 .ranking-grid h2 { padding-right: 28px; }
 .ranking-grid .card { height: 100%; padding: 14px; }
 .rank-handle.btn { position: absolute; top: 6px; right: 6px; cursor: grab; padding: 6px 9px; font-size: 18px; }

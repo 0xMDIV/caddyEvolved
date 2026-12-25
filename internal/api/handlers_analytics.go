@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"net/netip"
 	"os"
 	"os/user"
 	"path/filepath"
@@ -28,7 +29,7 @@ var longRanges = map[string]int{"90d": 90, "180d": 180, "360d": 360}
 
 // dayReport builds an analytics report over the last n days (today
 // included) from the day statistics.
-func (s *Server) dayReport(n int, hosts []string) analytics.Report {
+func (s *Server) dayReport(n int, hosts []string, hidden ...netip.Addr) analytics.Report {
 	loc := s.Stats.Location()
 	now := time.Now().In(loc)
 	from := now.AddDate(0, 0, -(n - 1))
@@ -60,11 +61,11 @@ func (s *Server) dayReport(n int, hosts []string) analytics.Report {
 	rep.Hosts = analytics.TopN(hostCount, 50)
 	top := tot.Top
 	rep.Top["paths"] = analytics.TopN(top["paths"], 15)
-	rep.Top["ips"] = analytics.TopN(top["ips"], 15)
+	rep.Top["ips"] = analytics.TopIPs(top["ips"], 15, hidden)
 	rep.Top["agents"] = analytics.TopN(top["agents"], 10)
 	rep.Top["referers"] = analytics.TopN(top["referers"], 10)
 	rep.Top["countries"] = analytics.TopN(top["countries"], 15)
-	rep.Top["blockedIps"] = analytics.TopN(top["blockedIps"], 15)
+	rep.Top["blockedIps"] = analytics.TopIPs(top["blockedIps"], 15, hidden)
 	rep.Top["blockedCountries"] = analytics.TopN(top["blockedCountries"], 15)
 	rep.Top["blockedNets"] = analytics.TopN(top["blockedNets"], 15)
 	rep.Top["status"] = analytics.TopN(tot.Status, 20)
@@ -108,8 +109,9 @@ func (s *Server) handleAnalytics(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusServiceUnavailable, "no_stats", "Tages-Statistik nicht aktiv")
 			return
 		}
-		rep := s.dayReport(days, s.hostsFor(q.Get("site")))
-		writeJSON(w, http.StatusOK, map[string]any{"range": rngKey, "report": rep, "accessLog": s.Paths.AccessLog, "timezone": s.Stats.Location().String()})
+		hidden := s.hiddenIPs(r)
+		rep := s.dayReport(days, s.hostsFor(q.Get("site")), hidden...)
+		writeJSON(w, http.StatusOK, map[string]any{"range": rngKey, "report": rep, "accessLog": s.Paths.AccessLog, "timezone": s.Stats.Location().String(), "hiddenIPs": hidden})
 		return
 	}
 	rng, ok := analyticsRanges[rngKey]
@@ -117,8 +119,9 @@ func (s *Server) handleAnalytics(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "bad_range", "range: 15m, 1h, 6h, 24h, 7d, 30d, 90d, 180d oder 360d")
 		return
 	}
-	rep := s.Analytics.Query(rng, s.hostsFor(q.Get("site")))
-	writeJSON(w, http.StatusOK, map[string]any{"range": rngKey, "report": rep, "accessLog": s.Paths.AccessLog})
+	hidden := s.hiddenIPs(r)
+	rep := s.Analytics.Query(rng, s.hostsFor(q.Get("site")), hidden...)
+	writeJSON(w, http.StatusOK, map[string]any{"range": rngKey, "report": rep, "accessLog": s.Paths.AccessLog, "hiddenIPs": hidden})
 }
 
 func (s *Server) handleAnalyticsRecent(w http.ResponseWriter, r *http.Request) {
@@ -128,7 +131,7 @@ func (s *Server) handleAnalyticsRecent(w http.ResponseWriter, r *http.Request) {
 	}
 	q := r.URL.Query()
 	limit := parseIntDefault(q.Get("limit"), 100, 1, 300)
-	reqs := s.Analytics.Recent(limit, s.hostsFor(q.Get("site")))
+	reqs := s.Analytics.Recent(limit, s.hostsFor(q.Get("site")), s.hiddenIPs(r)...)
 	ips := make([]string, len(reqs))
 	for i, r := range reqs {
 		ips[i] = r.IP

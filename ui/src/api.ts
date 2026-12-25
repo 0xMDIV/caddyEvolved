@@ -799,6 +799,7 @@ export interface AnalyticsReport {
 }
 
 export interface AnalyticsResponse {
+  hiddenIPs?: string[] | null;
   range: AnalyticsRange;
   accessLog: string;
   report: AnalyticsReport;

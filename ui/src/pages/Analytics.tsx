@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AnalyticsRange,
   AnalyticsResponse,
@@ -9,6 +9,7 @@ import {
   RecentRequest,
   SitesResponse,
 } from "../api";
+import { ServerIPSwitch, useServerIPFilter } from "../components/ServerIPSwitch";
 import { Chart, Series, TopList } from "../components/charts";
 import { ErrorBox, PageHead, Spinner, useLoad } from "../components/ui";
 import { IPCell, IPGeoMap } from "../components/ip";
@@ -45,11 +46,12 @@ export default function Analytics() {
   const [range, setRange] = useState<AnalyticsRange>("24h");
   const [site, setSite] = useState("");
   const sites = useLoad(() => api.get<SitesResponse>("/api/sites"));
-  const q = `range=${range}${site ? `&site=${encodeURIComponent(site)}` : ""}`;
+  const filter = useServerIPFilter();
+  const q = `range=${range}${filter.query}${site ? `&site=${encodeURIComponent(site)}` : ""}`;
   const data = useLoad(() => api.get<AnalyticsResponse>(`/api/analytics?${q}`), [q]);
   const recent = useLoad(
-    () => api.get<{ requests: RecentRequest[] | null; ipGeo?: IPGeoMap }>(`/api/analytics/recent?limit=50${site ? `&site=${encodeURIComponent(site)}` : ""}`),
-    [site],
+    () => api.get<{ requests: RecentRequest[] | null; ipGeo?: IPGeoMap }>(`/api/analytics/recent?limit=50${filter.query}${site ? `&site=${encodeURIComponent(site)}` : ""}`),
+    [site, filter.query],
   );
 
   useEffect(() => {
@@ -128,6 +130,7 @@ export default function Analytics() {
           {data.loading ? <Spinner /> : <IconRefresh size={16} />}
         </button>
       </PageHead>
+      <ServerIPSwitch filter={filter} report={data} />
       <ErrorBox error={data.error} />
       {!rep && data.loading && (
         <div className="empty">
@@ -319,6 +322,18 @@ function Rankings({ cards }: { cards: { title: string; entries?: { key: string; 
   });
   const [moving, setMoving] = useState<number>();
   const [drag, setDrag] = useState<number>();
+  const [target, setTarget] = useState<number>();
+  const touch = useRef<{ x: number; y: number; dragging: boolean }>();
+  const suppressClick = useRef(false);
+  function endDrag() {
+    setDrag(undefined);
+    setTarget(undefined);
+    touch.current = undefined;
+  }
+  function touchTarget(x: number, y: number) {
+    const card = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-rank-index]");
+    return card ? Number(card.dataset.rankIndex) : undefined;
+  }
   function save(next: number[]) {
     setMoving(undefined);
     setOrder(next);
@@ -333,18 +348,68 @@ function Rankings({ cards }: { cards: { title: string; entries?: { key: string; 
   }
   return <div className="rankings">
     <button className="btn sm" onClick={() => save(defaultOrder)}>{tr("menu.reset")}</button>
-    <div className="grid ranking-grid">
-      {order.map((id, i) => <div key={id} onDragOver={e => e.preventDefault()}
-        onDrop={e => { e.preventDefault(); if (drag !== undefined) move(drag, i); }}>
-        <button className="btn ghost rank-handle" id={"rank-" + id} draggable
+    <div className={"grid ranking-grid" + (drag !== undefined ? " dragging" : "")}>
+      {order.map((id, i) => <div key={id} data-rank-index={i} draggable
+        className={drag === i ? "rank-source" : target === i ? "rank-target" : undefined}
+        onDragStart={e => {
+          if (touch.current || e.target !== e.currentTarget) {
+            e.preventDefault();
+            return;
+          }
+          e.dataTransfer.effectAllowed = "move";
+          e.dataTransfer.setData("text/plain", cards[id].title);
+          setMoving(undefined);
+          setDrag(i);
+        }}
+        onDragOver={e => {
+          if (drag === undefined) return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = "move";
+          setTarget(i);
+        }}
+        onDragLeave={e => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setTarget(t => t === i ? undefined : t);
+        }}
+        onDragEnd={endDrag}
+        onDrop={e => {
+          if (drag === undefined) return;
+          e.preventDefault();
+          move(drag, i);
+          endDrag();
+        }}>
+        <button className="btn ghost rank-handle" id={"rank-" + id}
           aria-pressed={moving === i}
-          onClick={() => {
+          onPointerDown={e => {
+            suppressClick.current = false;
+            if (e.pointerType === "mouse" || !e.isPrimary) return;
+            e.currentTarget.setPointerCapture(e.pointerId);
+            touch.current = { x: e.clientX, y: e.clientY, dragging: false };
+          }}
+          onPointerMove={e => {
+            const start = touch.current;
+            if (!start || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
+            if (!start.dragging && Math.hypot(e.clientX - start.x, e.clientY - start.y) < 6) return;
+            start.dragging = true;
+            setMoving(undefined);
+            setDrag(i);
+            setTarget(touchTarget(e.clientX, e.clientY));
+          }}
+          onPointerUp={e => {
+            if (!touch.current) return;
+            if (touch.current.dragging) {
+              suppressClick.current = true;
+              const to = touchTarget(e.clientX, e.clientY);
+              if (to !== undefined) move(i, to);
+            }
+            endDrag();
+          }}
+          onPointerCancel={endDrag}
+          onClick={e => {
+            if (suppressClick.current && e.detail > 0) return;
             if (moving === undefined) setMoving(i);
             else if (moving === i) setMoving(undefined);
             else move(moving, i);
           }}
-          onDragStart={e => { e.dataTransfer.setData("text/plain", cards[id].title); setDrag(i); }}
-          onDragEnd={() => setDrag(undefined)}
           title={tr("menu.move")} aria-label={cards[id].title + " " + (i + 1) + "/7 · " + tr("menu.move")}
           onKeyDown={e => {
             if (e.key === "Escape") setMoving(undefined);

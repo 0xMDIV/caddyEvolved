@@ -64,7 +64,8 @@ type Server struct {
 	Builder *builder.Manager
 	Sites   *sites.Manager
 	// Analytics is nil when request statistics are off (tests).
-	Analytics *analytics.Store
+	Analytics    *analytics.Store
+	analyticsIPs analyticsIPs
 	// Bans is the auto-ban; nil (tests) disables it.
 	Bans *autoban.Store
 	// Stats keeps per-day statistics beyond the log rotation (90d–360d).

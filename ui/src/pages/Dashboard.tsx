@@ -1,3 +1,4 @@
+import { ServerIPSwitch, useServerIPFilter } from "../components/ServerIPSwitch";
 import { IPCell } from "../components/ip";
 import { useEffect } from "react";
 import { AnalyticsResponse, api, BuildsResponse, CertificatesResponse, CfEvent, expiryKind, fmtExpiry, fmtNum, fmtTime, PluginsResponse, StatusResponse } from "../api";
@@ -186,7 +187,8 @@ export default function Dashboard() {
 }
 
 function TrafficCard() {
-  const data = useLoad(() => api.get<AnalyticsResponse>("/api/analytics?range=24h"));
+  const filter = useServerIPFilter();
+  const data = useLoad(() => api.get<AnalyticsResponse>(`/api/analytics?range=24h${filter.query}`), [filter.query]);
   const rep = data.data?.report;
   const series = rep?.series ?? [];
   const tot = rep?.totals;
@@ -199,6 +201,7 @@ function TrafficCard() {
           Analytics
         </button>
       </div>
+      <ServerIPSwitch filter={filter} report={data} />
       <ErrorBox error={data.error} />
       {rep && (
         <>

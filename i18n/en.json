@@ -1,5 +1,9 @@
 {
   "menu": {
+    "hideServer": "Hide public server IPs",
+    "serverHint": "Uses ipify to detect public IPv4 and IPv6. Only IP rankings and recent requests are filtered. Totals stay unchanged.",
+    "serverMissing": "No public address detected. All IPs remain visible.",
+    "hiddenIPs": "Hidden: {ips}",
     "monitor": "Monitoring",
     "config": "Configuration",
     "security": "Security",

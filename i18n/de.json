@@ -1,5 +1,9 @@
 {
   "menu": {
+    "hideServer": "Öffentliche Server-IPs ausblenden",
+    "serverHint": "Erkennt öffentliche IPv4 und IPv6 über ipify. Filtert nur IP-Ranglisten und letzte Anfragen. Summen bleiben unverändert.",
+    "serverMissing": "Keine öffentliche Adresse erkannt. Alle IPs bleiben sichtbar.",
+    "hiddenIPs": "Ausgeblendet: {ips}",
     "monitor": "Beobachtung",
     "config": "Konfiguration",
     "security": "Sicherheit",
