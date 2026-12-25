@@ -84,6 +84,7 @@ func (s Site) Validate() error {
 		problems = append(problems, "Body-Limit: 0 (keins) bis 102400 MB")
 	}
 	problems = append(problems, validGuardOpen(s.GuardOpenPaths)...)
+	problems = append(problems, s.Scanner.validate()...)
 	problems = append(problems, s.EdgeOnly.validate()...)
 	problems = append(problems, s.ClientAuth.validate(s.TLS)...)
 	problems = append(problems, s.CFAccess.validate()...)
@@ -233,7 +234,11 @@ type Options struct {
 
 // LogRoll configures caddy's file rotation. Field names follow the zero
 // value = default rule, hence "Disabled" and "Uncompressed".
+const privateURI = "(?i)([?].*|/(?:webhook(?:-test)?|api/sends|icons|dns-query)/.*|/[a-z0-9._~-]{32,}.*)$"
+const privateMessage = "(?is)(\\[data\\s|bearer\\s|authorization:|cookie:|[?]|/(?:webhook(?:-test)?|api/sends|icons|dns-query)/|eyJ[a-z0-9_-]+\\.).*"
+
 type LogRoll struct {
+	Private      bool `json:"privateLog,omitempty"`
 	Disabled     bool `json:"disabled"`
 	SizeMB       int  `json:"sizeMb"`
 	Keep         int  `json:"keep"`
@@ -285,6 +290,12 @@ func renderLog(path string, r LogRoll) string {
 	// before they reach the file.
 	pattern := accesslog.RedactPattern(append(append([]string{}, accesslog.DefaultRedactParams...), r.RedactParams...))
 	b.WriteString("\t\tformat filter {\n\t\t\twrap json\n")
+	if r.Private {
+		b.WriteString("\t\t\trequest>headers delete\n\t\t\tresp_headers delete\n")
+		fmt.Fprintf(&b, "\t\t\trequest>uri regexp `%s` ?REDACTED\n", privateURI)
+		b.WriteString("\t\t}\n\t}\n")
+		return b.String()
+	}
 	fmt.Fprintf(&b, "\t\t\trequest>uri regexp `%s` ${1}${2}******\n", pattern)
 	fmt.Fprintf(&b, "\t\t\trequest>headers>Referer regexp `%s` ${1}${2}******\n", pattern)
 	for _, h := range accesslog.DefaultRedactHeaders {
@@ -348,6 +359,7 @@ func RenderWith(s Site, acl *AccessList, opt Options) string {
 	}
 
 	b.WriteString(renderEdgeOnly(s, opt))
+	b.WriteString(renderScanner(s.Scanner))
 	b.WriteString(renderStaging(s, opt))
 	b.WriteString(renderGuardOpen(opt.GuardExtra, s.GuardOpenPaths))
 	b.WriteString(renderGuestLink(s, opt))

@@ -2,7 +2,7 @@
 # Baut die Release-Archive für Linux: ein statisches Binary pro Architektur,
 # verpackt als caddyevolved_<version>_linux_<arch>.tar.gz, plus SHA256SUMS.
 #
-#   scripts/release.sh v0.2.0          # Ausgabe nach dist/release/
+#   scripts/release.sh 0.24.0          # Output in dist/release/
 #
 # Das Frontend ist in internal/webui/dist eingecheckt; wer ui/ geändert hat,
 # baut es vorher mit "cd ui && npm ci && npm run build".

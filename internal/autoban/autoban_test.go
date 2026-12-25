@@ -11,6 +11,31 @@ import (
 	"caddyevolved/internal/sites"
 )
 
+func TestLoginFailureIsolation(t *testing.T) {
+	rule := sites.LoginFailureRule{Host: "photos.example", Path: "/api/auth/login", Status: 401, Threshold: 2, Minutes: 5}
+	s, now := newStore(t, sites.AutoBan{LoginFailures: []sites.LoginFailureRule{rule}, Hours: 1}, "192.168.10.0/24")
+	e := accesslog.Entry{TS: *now, IP: "203.0.113.5", Host: rule.Host, URI: rule.Path + "/?token=private", Method: "POST", Status: 401}
+	for _, edit := range []func(*accesslog.Entry){
+		func(x *accesslog.Entry) { x.Method = "OPTIONS" }, func(x *accesslog.Entry) { x.Host = "other.example" },
+		func(x *accesslog.Entry) { x.Status = 200 }, func(x *accesslog.Entry) { x.Status = 403 }, func(x *accesslog.Entry) { x.URI = "/webhook" },
+		func(x *accesslog.Entry) { x.TS = x.TS.Add(-6 * time.Minute) }, func(x *accesslog.Entry) { x.IP = "192.168.10.2" },
+	} {
+		x := e
+		edit(&x)
+		s.Observe(x)
+		s.Observe(x)
+	}
+	s.Observe(e)
+	if len(s.Active()) != 0 {
+		t.Fatal("unrelated response counted")
+	}
+	e.TS = e.TS.Add(time.Second)
+	s.Observe(e)
+	if len(s.Active()) != 1 {
+		t.Fatal("failed logins not counted")
+	}
+}
+
 func newStore(t *testing.T, a sites.AutoBan, exempt ...string) (*Store, *time.Time) {
 	t.Helper()
 	s := Open(filepath.Join(t.TempDir(), "autoban.json"))

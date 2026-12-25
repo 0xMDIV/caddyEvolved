@@ -20,6 +20,7 @@ interface DomainCheck {
   others: string[];
   zone?: string;
   orphans: DNSRecord[];
+  disabled?: DNSRecord[];
   exposed: DNSRecord[];
 }
 interface DomainChecks {
@@ -92,6 +93,7 @@ export function DomainCheckCard() {
             {d.dnssec === "off" && <div className="small muted">{t("domains.dnssecOff")}</div>}
             {d.dnssec === "broken" && <div className="small">{t("domains.dnssecBroken")}</div>}
             <Records title={t("domains.orphans")} list={d.orphans} />
+            <Records title={t("repair24.disabled")} list={d.disabled ?? []} />
             <Records title={t("domains.exposed")} list={d.exposed} />
           </div>
         );

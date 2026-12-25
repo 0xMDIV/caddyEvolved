@@ -32,6 +32,9 @@ func TestSecurityHeaderLevels(t *testing.T) {
 	strict := base
 	strict.SecurityHeaders = HeadersStrict
 	out = Render(strict)
+	if strings.Count(out, "\theader ?") != 4 {
+		t.Errorf("expected independent default headers:\n%s", out)
+	}
 	for _, want := range []string{"includeSubDomains; preload", "Referrer-Policy no-referrer", "?X-Frame-Options SAMEORIGIN", "?Cross-Origin-Opener-Policy same-origin", "?Cross-Origin-Resource-Policy same-origin"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("strict ohne %q:\n%s", want, out)

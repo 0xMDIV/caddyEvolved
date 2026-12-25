@@ -1,3 +1,5 @@
+import { useEffect, useRef } from "react";
+import { useHash } from "../router";
 import { ErrorPagesCard } from "../components/maintenance";
 import { EdgeOnlyCard } from "../components/edgeonly";
 import { ReactNode } from "react";
@@ -145,6 +147,11 @@ export default function PluginSettings({
 }
 
 function PluginCard({ p, waiting, sites, global, onChange }: { p: PluginState; waiting: boolean; sites: Site[]; global: GlobalResponse | null; onChange: () => void }) {
+  const hash = useHash();
+  const card = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (hash === "crowdsec" && p.id === hash) card.current?.scrollIntoView();
+  }, [hash, p.id]);
   const extra = global ? GlobalPluginSettings({ id: p.id, data: global, onSaved: onChange }) : null;
   const hasEnv = (p.env?.length ?? 0) > 0;
   const missing = hasEnv && Object.values(p.credentialState ?? {}).includes("missing");
@@ -175,7 +182,8 @@ function PluginCard({ p, waiting, sites, global, onChange }: { p: PluginState; w
     );
   }
   return (
-    <div className="card stack" style={{ gap: 12 }}>
+    <div className="card stack" style={{ gap: 12 }}
+      ref={card}>
       <div className="row">
         <h2 style={{ margin: 0, fontSize: 15 }}>{p.name}</h2>
         {waiting ? <Badge kind="warn">{tr("pluginsettingsPage.waitingForActivation")}</Badge> : <Badge kind="ok">{tr("ui.installed")}</Badge>}

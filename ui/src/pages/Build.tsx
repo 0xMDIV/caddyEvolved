@@ -1,3 +1,4 @@
+import { useHash, navigate } from "../router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   api,
@@ -37,14 +38,9 @@ const RUNNING: BuildT["status"][] = ["queued", "preparing", "building", "verifyi
 
 export default function Build() {
   type Tab = "plugins" | "build" | "history";
-  const [tab, setTabState] = useState<Tab>(() => {
-    const h = window.location.hash.slice(1);
-    return h === "build" || h === "history" ? h : "plugins";
-  });
-  const setTab = (t: Tab) => {
-    setTabState(t);
-    history.replaceState(null, "", t === "plugins" ? window.location.pathname : "#" + t);
-  };
+  const hash = useHash();
+  const tab: Tab = hash === "build" || hash === "history" ? hash : "plugins";
+  const setTab = (t: Tab) => navigate(t === "plugins" ? "/build" : "/build#" + t);
   const plugins = useLoad(() => api.get<PluginsResponse>("/api/plugins"));
   const builds = useLoad(() => api.get<BuildsResponse>("/api/builds"));
   const toolchain = useLoad(() => api.get<Toolchain>("/api/build/toolchain"));

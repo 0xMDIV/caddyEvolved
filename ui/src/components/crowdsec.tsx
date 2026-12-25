@@ -4,6 +4,7 @@ import { Badge, Spinner } from "./ui";
 import { currentLanguage, tr } from "../i18n";
 
 interface CrowdSecStatus {
+  acquisition?: string;
   plugin: boolean;
   enabled: boolean;
   apiUrl: string;
@@ -38,12 +39,12 @@ export function CrowdSecPanel({ onChanged }: { onChanged: () => void }) {
   useEffect(() => {
     load();
   }, []);
-  const setup = async () => {
-    if (!confirm(tr("crowdsec.installCrowdsecFromTheOfficial"))) return;
+  const setup = async (observe: boolean) => {
+    if (!confirm(observe ? tr("security24.observeConfirm") : tr("crowdsec.installCrowdsecFromTheOfficial"))) return;
     setBusy(true);
     setErr("");
     try {
-      const r = await api.post<{ steps: SetupStep[]; ok: boolean; error?: string; status: CrowdSecStatus }>("/api/crowdsec/setup");
+      const r = await api.post<{ steps: SetupStep[]; ok: boolean; error?: string; status: CrowdSecStatus }>("/api/crowdsec/setup", { observe });
       setSteps(r.steps);
       setSt(r.status);
       if (!r.ok) setErr(r.error ?? tr("crowdsec.setupFailed"));
@@ -65,9 +66,11 @@ export function CrowdSecPanel({ onChanged }: { onChanged: () => void }) {
         {st.decisions >= 0 && <Badge>{tr("crowdsec.activeDecisions", { value: st.decisions.toLocaleString(currentLanguage()) })}</Badge>}
       </div>
       {st.engineError && <span className="err-text small">{st.engineError}</span>}
+      {st.acquisition && <span className="hint">{tr("acq24."+st.acquisition)}</span>}
       {st.canSetup ? (
         <div className="row" style={{ gap: 8 }}>
-          <button type="button" className="btn" disabled={busy} onClick={setup}>
+          {!st.enabled && <button type="button" className="btn" disabled={busy} onClick={() => setup(true)}>{tr("security24.observe")}</button>}
+          <button type="button" className="btn" disabled={busy} onClick={() => setup(false)}>
             {busy ? <Spinner /> : null}{" "}{tr("crowdsec.setUpCrowdsec")}
           </button>
           <span className="hint">{tr("crowdsec.installsTheCrowdsecEngineThird")}</span>

@@ -1,5 +1,6 @@
+import { Navigation, NAV, usePluginNav } from "./Navigation";
 import { useCallback, useEffect, useState } from "react";
-import { api, BINARY_CHANGED, NavItem, onUnauthenticated, setInstance, VersionInfo } from "./api";
+import { api, onUnauthenticated, setInstance, VersionInfo } from "./api";
 import { navigate, usePath } from "./router";
 import { Spinner } from "./components/ui";
 import { LANGUAGE_NAMES, LANGUAGES, useT } from "./i18n";
@@ -30,34 +31,9 @@ import Agent from "./pages/Agent";
 import { openChat, AIFab } from "./components/aichat";
 import { useCaddyUpdateCheck, useUpdateCheck } from "./components/update";
 import {
-  Icon,
   IconArrowUpCircle,
   IconArrowsExchange,
-  IconBrandDocker,
-  IconCertificate,
-  IconCpu,
-  IconDatabaseExport,
-  IconChartLine,
-  IconFileImport,
-  IconFileText,
-  IconGauge,
-  IconGlobe,
-  IconHistory,
-  IconKey,
-  IconLayoutDashboard,
-  IconList,
-  IconMessageChatbot,
-  IconPlug,
-  IconPuzzle,
-  IconRobot,
-  IconSettings,
-  IconShieldCheck,
-  IconShieldLock,
-  IconSparkles,
-  IconTool,
-  IconWand,
   IconWorld,
-  IconServer2,
   IconMenu2,
   IconLayoutSidebarLeftCollapse,
   IconLayoutSidebarLeftExpand,
@@ -67,75 +43,6 @@ import {
   IconChevronDown,
   IconX,
 } from "@tabler/icons-react";
-
-/** label is a catalog key. */
-const NAV: { path: string; label: string; icon: Icon }[] = [
-  { path: "/", label: "nav.dashboard", icon: IconLayoutDashboard },
-  { path: "/analytics", label: "nav.analytics", icon: IconChartLine },
-  { path: "/map", label: "nav.map", icon: IconWorld },
-  { path: "/system", label: "nav.system", icon: IconCpu },
-  { path: "/toolbox", label: "nav.toolbox", icon: IconTool },
-  { path: "/sites", label: "nav.sites", icon: IconArrowsExchange },
-  { path: "/import", label: "nav.import", icon: IconFileImport },
-  { path: "/docker", label: "nav.docker", icon: IconBrandDocker },
-  { path: "/firewall", label: "nav.firewall", icon: IconShieldCheck },
-  { path: "/presets", label: "nav.presets", icon: IconWand },
-  { path: "/access-lists", label: "nav.accessLists", icon: IconShieldLock },
-  { path: "/certificates", label: "nav.certificates", icon: IconCertificate },
-  { path: "/build", label: "nav.build", icon: IconPuzzle },
-  { path: "/caddyfile", label: "nav.caddyfile", icon: IconFileText },
-  { path: "/logs", label: "nav.logs", icon: IconList },
-  { path: "/audit", label: "nav.audit", icon: IconHistory },
-  { path: "/ai", label: "nav.aiChat", icon: IconMessageChatbot },
-  { path: "/agent", label: "nav.agent", icon: IconRobot },
-  { path: "/mcp", label: "nav.mcp", icon: IconSparkles },
-  { path: "/backup", label: "nav.backup", icon: IconDatabaseExport },
-  { path: "/instances", label: "nav.instances", icon: IconServer2 },
-  { path: "/settings", label: "nav.settings", icon: IconSettings },
-];
-
-/** Pages that only work on the instance itself, not with its API token. */
-const LOCAL_ONLY = ["/ai", "/agent", "/mcp", "/backup", "/settings", "/docker"];
-
-/** Maps the catalog's "ui.icon" names to Tabler icons. */
-const PLUGIN_ICONS: Record<string, Icon> = {
-  shield: IconShieldCheck,
-  bot: IconRobot,
-  gauge: IconGauge,
-  key: IconKey,
-  globe: IconGlobe,
-};
-
-/** Sidebar pages of plugins compiled into the running binary. */
-function usePluginNav(enabled: boolean): NavItem[] {
-  const [items, setItems] = useState<NavItem[]>([]);
-  useEffect(() => {
-    if (!enabled) return;
-    let alive = true;
-    const load = async () => {
-      try {
-        const r = await api.get<{ plugins: NavItem[] | null }>("/api/nav");
-        if (alive) setItems(r.plugins ?? []);
-      } catch {
-        /* keep the last known list */
-      }
-    };
-    load();
-    const t = setInterval(load, 60000);
-    // A fresh binary needs a moment until the server sees its modules.
-    const onChange = () => {
-      load();
-      setTimeout(load, 3000);
-    };
-    window.addEventListener(BINARY_CHANGED, onChange);
-    return () => {
-      alive = false;
-      clearInterval(t);
-      window.removeEventListener(BINARY_CHANGED, onChange);
-    };
-  }, [enabled]);
-  return items;
-}
 
 type Theme = "system" | "light" | "dark";
 const themes = [["system", IconDeviceDesktop], ["light", IconSun], ["dark", IconMoon]] as const;
@@ -158,7 +65,7 @@ export default function App() {
   const [version, setVersion] = useState<VersionInfo | null>(null);
   const [theme, setTheme] = useState<Theme>(loadTheme);
   const [remote, setRemote] = useState<{ id: string; name: string } | null>(null);
-  const pluginNav = usePluginNav(authed === true);
+  const { items: pluginNav, crowd } = usePluginNav(authed === true, remote?.id ?? "");
   const openInstance = (i: { id: string; name: string } | null) => {
     setInstance(i?.id ?? "");
     setRemote(i);
@@ -244,8 +151,18 @@ export default function App() {
     return <Login version={version} onLogin={() => setAuthed(true)} />;
   }
 
-  const current = NAV.find((n) => n.path === path) ?? (path === "/" ? NAV[0] : null);
+  const current = NAV.find((n) => n.path === path && !(remote && n.local)) ?? (path === "/" ? NAV[0] : null);
   const pluginPage = path.startsWith("/plugin/") ? decodeURIComponent(path.slice("/plugin/".length)) : null;
+  const appearance = (
+    <div className="theme-picker" role="group" aria-label={t("theme.label")}>
+      {themes.map(([value, Symbol]) => (
+        <button key={value} type="button" aria-pressed={theme === value} title={t(`theme.${value}`)}
+          aria-label={t(`theme.${value}`)} onClick={() => setTheme(value)}>
+          <Symbol size={17} aria-hidden="true" />
+        </button>
+      ))}
+    </div>
+  );
   let page;
   switch (pluginPage !== null ? "/plugin" : current?.path) {
     case "/plugin":
@@ -315,7 +232,7 @@ export default function App() {
       page = <Backup />;
       break;
     case "/settings":
-      page = <Settings onLogout={() => setAuthed(false)} />;
+      page = <Settings appearance={appearance} onLogout={() => setAuthed(false)} />;
       break;
     default:
       page = (
@@ -348,56 +265,9 @@ export default function App() {
         <div id="sidebar-links" className="sidebar-links" onClick={(e) => {
           if ((e.target as Element).closest("a")) setMenu(false);
         }}>
-          {NAV.filter((n) => !remote || !LOCAL_ONLY.includes(n.path)).map((n) => (
-            <a
-              key={n.path}
-              href={n.path}
-              title={collapsed ? t(n.label) : undefined}
-              aria-label={t(n.label)}
-              className={`nav-item ${current?.path === n.path ? "active" : ""}`}
-              onClick={(e) => {
-                e.preventDefault();
-                navigate(n.path);
-              }}
-            >
-              <n.icon size={18} stroke={1.75} aria-hidden="true" />
-              {!collapsed && t(n.label)}
-            </a>
-          ))}
-          {pluginNav.length > 0 && (
-            <>
-              {!collapsed && <div className="nav-section">{t("nav.plugins")}</div>}
-              {pluginNav.map((n) => {
-                const href = "/plugin/" + encodeURIComponent(n.page);
-                const PluginIcon = PLUGIN_ICONS[n.icon ?? ""] ?? IconPlug;
-                return (
-                  <a
-                    key={n.page}
-                    href={href}
-                    title={collapsed ? n.label : n.plugin}
-                    aria-label={n.label}
-                    className={`nav-item ${pluginPage === n.page ? "active" : ""}`}
-                    onClick={(e) => {
-                      e.preventDefault();
-                      navigate(href);
-                    }}
-                  >
-                    <PluginIcon size={18} stroke={1.75} aria-hidden="true" />
-                    {!collapsed && n.label}
-                  </a>
-                );
-              })}
-            </>
-          )}
+          <Navigation {...{ path, collapsed, pluginNav, crowd, menu }} remote={!!remote} close={() => setMenu(false)} />
           {!collapsed && <div className="sidebar-foot">
-            <div className="theme-picker" role="group" aria-label={t("theme.label")}>
-              {themes.map(([value, Symbol]) => (
-                <button key={value} type="button" aria-pressed={theme === value} title={t(`theme.${value}`)}
-                  aria-label={t(`theme.${value}`)} onClick={() => setTheme(value)}>
-                  <Symbol size={17} aria-hidden="true" />
-                </button>
-              ))}
-            </div>
+            {appearance}
             {LANGUAGES.length > 1 && <label className="language-picker">
               <IconWorld size={17} aria-hidden="true" />
               <select aria-label={t("common.language")} value={lang} onChange={(e) => {
@@ -410,25 +280,25 @@ export default function App() {
               <IconChevronDown size={15} aria-hidden="true" />
             </label>}
             <span>{version ? `caddyEvolved ${version.version}` : ""}</span>
-            {update?.update.available && (
+            {!remote && update?.update.available && (
               <a
                 href="/settings#update"
                 className="update-hint"
                 onClick={(e) => {
                   e.preventDefault();
-                  navigate("/settings");
+                  navigate(e.currentTarget.getAttribute("href")!);
                 }}
               >
                 <IconArrowUpCircle size={14} /> {t("nav.updateTo", { version: update.update.latest })}
               </a>
             )}
-            {(caddyUpdate?.available || !!caddyUpdate?.pluginUpdates) && (
+            {!remote && (caddyUpdate?.available || !!caddyUpdate?.pluginUpdates) && (
               <a
                 href="/settings#caddy-update"
                 className="update-hint"
                 onClick={(e) => {
                   e.preventDefault();
-                  navigate("/settings");
+                  navigate(e.currentTarget.getAttribute("href")!);
                 }}
               >
                 <IconArrowUpCircle size={14} />{" "}
@@ -439,7 +309,7 @@ export default function App() {
         </div>
       </nav>
       <main className="main">{page}</main>
-      {path !== "/ai" && <AIFab />}
+      {!remote && path !== "/ai" && <AIFab />}
     </div>
   );
 }

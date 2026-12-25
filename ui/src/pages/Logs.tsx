@@ -430,6 +430,7 @@ interface LogSettingsT {
   compress: boolean;
   localTime: boolean;
   redactParams?: string[] | null;
+  privateLog?: boolean;
   lookupUrl?: string;
 }
 interface LoggingResp {
@@ -521,6 +522,8 @@ function LogSettings() {
               </span>
             </label>
             <h3 style={{ margin: "8px 0 0", fontSize: 14 }}>{tr("logsPage.tokensInTheLog")}</h3>
+            <label><input type="checkbox" checked={!!v.privateLog} onChange={e => upd({privateLog:e.target.checked})} /> {tr("defense24.privacy")}</label>
+            <span className="hint">{tr("defense24.privacyHint")}</span>
             <label className="field">
               {tr("logsPage.shortenMoreParametersOnePer")}
               <textarea

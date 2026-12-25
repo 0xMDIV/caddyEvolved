@@ -52,6 +52,7 @@ type record struct {
 }
 
 type window struct {
+	logins            map[sites.LoginFailureRule][]time.Time
 	strikes, notFound []time.Time
 	last              time.Time
 }
@@ -251,6 +252,23 @@ func (s *Store) Observe(e accesslog.Entry) {
 		s.windows[key] = w
 	}
 	w.last = e.TS
+	if e.Method == "POST" && e.Block == "" && e.Status >= 400 && e.Status < 500 {
+		path, _, _ := strings.Cut(e.URI, "?")
+		for _, rule := range s.rules.LoginFailures {
+			if e.Status != rule.Status || !strings.EqualFold(rule.Host, e.Host) || strings.TrimSuffix(path, "/") != strings.TrimSuffix(rule.Path, "/") || now.Sub(e.TS) > time.Duration(rule.Minutes)*time.Minute {
+				continue
+			}
+			if w.logins == nil {
+				w.logins = make(map[sites.LoginFailureRule][]time.Time)
+			}
+			hits := within(append(w.logins[rule], e.TS), e.TS, rule.Minutes)
+			w.logins[rule] = hits
+			if len(hits) >= rule.Threshold {
+				s.ban(key, "login-failures", fmt.Sprintf("%d failed POST requests on %s", len(hits), rule.Path), e.Host)
+			}
+			return
+		}
+	}
 	strike := e.Block == accesslog.BlockRateLimit || (e.Block == "" && (e.Status == 403 || e.Status == 429))
 	if strike && s.rules.Strikes > 0 {
 		w.strikes = within(append(w.strikes, e.TS), e.TS, s.rules.StrikeMinutes)

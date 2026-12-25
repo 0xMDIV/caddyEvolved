@@ -69,10 +69,26 @@ function PresetCard({ p: raw, sites, onApplied }: { p: Preset; sites: Site[]; on
   const txt = (f: "name" | "description" | "risks") => (raw.source === "builtin" && hasKey(`presetText.${raw.id}.${f}`) ? t(`presetText.${raw.id}.${f}`) : raw[f]);
   const p = { ...raw, name: txt("name") ?? raw.name, description: txt("description") ?? raw.description, risks: txt("risks") };
   const [site, setSite] = useState("");
+  const [picked, setPicked] = useState<string[]>([]);
+  const [scanner,setScanner] = useState(false);
+  const [logins,setLogins] = useState(false);
+  const app = (p.site as { app?: string } | undefined)?.app;
+  const candidates = sites.filter(s => !p.app || (s.mode === "proxy" && (!s.app || s.app === app)));
+  const targets = site === "@picked" ? picked.filter(id => candidates.some(s => s.id === id))
+    : site === "@all" ? candidates.map(s => s.id)
+    : site === "@matching" ? candidates.filter(s => s.app === app).map(s => s.id)
+    : site ? [site] : [];
   const [preview, setPreview] = useState<Preview | null>(null);
   const { busy, run } = useAction();
-  const body = () => (site ? { sites: [site] } : {});
-  const doPreview = () => run("preview", () => api.post<Preview>(`/api/presets/${p.id}/preview`, body())).then((r) => r && setPreview(r));
+  const [previewKey, setPreviewKey] = useState("");
+  const body = () => (site ? { sites: targets, scanner, logins } : {});
+  const key = JSON.stringify([site, targets, sites, scanner, logins]);
+  const doPreview = () => run("preview", () => api.post<Preview>(`/api/presets/${p.id}/preview`, body())).then((r) => {
+    if (r) {
+      setPreviewKey(key);
+      setPreview(r);
+    }
+  });
   const apply = () =>
     run("apply", () => api.post<{ changed: boolean }>(`/api/presets/${p.id}/apply`, body()), t("presets.appliedToast", { name: p.name })).then((r) => {
       if (r) {
@@ -126,6 +142,10 @@ function PresetCard({ p: raw, sites, onApplied }: { p: Preset; sites: Site[]; on
           )}
         </div>
       )}
+      {!!p.app && app && ["immich","plex","vaultwarden","n8n"].includes(app) && <div className="stack">
+        <label><input type="checkbox" checked={scanner} onChange={e=>{setScanner(e.target.checked);setPreview(null);}} /> {t("opt24.scanner")}</label>
+        {app!=="plex" && <label><input type="checkbox" checked={logins} onChange={e=>{setLogins(e.target.checked);setPreview(null);}} /> {t("opt24.login")}</label>}
+      </div>}
       {!p.available ? (
         <div className="alert warn">{t("presets.unavailable", { problem: p.problem ?? "" })}</div>
       ) : (
@@ -133,17 +153,28 @@ function PresetCard({ p: raw, sites, onApplied }: { p: Preset; sites: Site[]; on
           {p.site !== undefined && (
             <select value={site} onChange={(e) => (setSite(e.target.value), setPreview(null))} style={{ width: "auto" }}>
               <option value="">{t(p.app ? "presets.chooseSite" : "presets.allSites")}</option>
-              {sites.map((s) => (
+              {!!p.app && <option value="@all">{t("presets.allSites")}</option>}
+              {app && <option value="@matching">{t("security24.matching")}</option>}
+              <option value="@picked">{t("security24.selected")}</option>
+              {candidates.map((s) => (
                 <option key={s.id} value={s.id}>
                   {t("presets.onlySite", { site: s.domains[0] ?? s.id })}
                 </option>
               ))}
             </select>
           )}
-          <button className="btn" onClick={doPreview} disabled={!!busy || (!!p.app && !site)}>
+          {site === "@picked" && candidates.map(s => <label key={s.id}>
+            <input type="checkbox" checked={picked.includes(s.id)} onChange={e => {
+              setPicked(e.target.checked ? [...picked, s.id] : picked.filter(id => id !== s.id));
+              setPreview(null);
+            }} /> {s.domains[0] ?? s.id}
+          </label>)}
+          {site.startsWith("@") && <span className="hint">{targets.length} / {sites.length} · {targets.join(", ")}</span>}
+          {!!p.app && candidates.length < sites.length && <span className="hint">{t("security24.skipped")} {sites.filter(s => !candidates.includes(s)).map(s => s.id).join(", ")}</span>}
+          <button className="btn" onClick={doPreview} disabled={!!busy || (!!p.app && !site) || (!!site && !targets.length)}>
             {busy === "preview" && <Spinner />} {t("presets.preview")}
           </button>
-          {preview && !nothing && !preview.problems?.length && (
+          {preview && previewKey === key && !nothing && !preview.problems?.length && (
             <button className="btn primary" onClick={apply} disabled={!!busy}>
               {busy === "apply" && <Spinner />} {t("presets.apply")}
             </button>

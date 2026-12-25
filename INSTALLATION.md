@@ -75,7 +75,7 @@ dieses eine Mal angezeigt – notieren.
 
 | Zweck | Befehl |
 |---|---|
-| bestimmte Version | `curl -fsSL …/install.sh \| sudo CADDYEVOLVED_VERSION=v0.3.0 sh` |
+| bestimmte Version | `curl -fsSL …/install.sh \| sudo CADDYEVOLVED_VERSION=0.24.0 sh` |
 | nur das Programm, später einrichten | `curl -fsSL …/install.sh \| sudo CADDYEVOLVED_NO_SETUP=1 sh`, danach `sudo caddyevolved install` |
 | ohne Rückfragen (Skripte, cloud-init) | `curl -fsSL …/install.sh \| sudo sh -s -- --unattended /root/answers.json` |
 | nur ansehen, nichts ändern | `sudo caddyevolved install --dry-run` |

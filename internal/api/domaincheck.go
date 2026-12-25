@@ -39,9 +39,10 @@ type domainCheck struct {
 	// watch; a CAA record would stop their renewal.
 	Others []string `json:"others"`
 	// Zone is set when the records can be read and changed at Cloudflare.
-	Zone    string      `json:"zone,omitempty"`
-	Orphans []dnsRecord `json:"orphans"`
-	Exposed []dnsRecord `json:"exposed"`
+	Zone     string      `json:"zone,omitempty"`
+	Orphans  []dnsRecord `json:"orphans"`
+	Disabled []dnsRecord `json:"disabled"`
+	Exposed  []dnsRecord `json:"exposed"`
 }
 
 type dnsRecord struct {
@@ -231,7 +232,10 @@ func (s *Server) checkDomains(ctx context.Context) (out []domainCheck, zoneErr s
 			continue
 		}
 		out[i].Zone = z.Name
+		active := slices.DeleteFunc(slices.Clone(list), func(st sites.Site) bool { return !st.Enabled })
 		o, e := strayRecords(records, here, target, list)
+		inactive, _ := strayRecords(records, here, target, active)
+		out[i].Disabled = slices.DeleteFunc(inactive, func(rec dnsRecord) bool { return slices.Contains(o, rec) })
 		out[i].Orphans, out[i].Exposed = append(out[i].Orphans, o...), append(out[i].Exposed, e...)
 	}
 	return out, zoneErr

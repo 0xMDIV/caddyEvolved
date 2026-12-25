@@ -1,3 +1,6 @@
+import { Whois } from "../components/Whois";
+import { useHash, navigate } from "../router";
+import Diagnostics from "../components/Diagnostics";
 import { FormEvent, ReactNode, useEffect, useState } from "react";
 import { api, errMsg } from "../api";
 import { Badge, ErrorBox, PageHead, Spinner, useLoad } from "../components/ui";
@@ -71,8 +74,10 @@ interface ToolResp<T> {
   seconds: number;
 }
 
-type Tab = "cidr" | "ping" | "trace" | "ports" | "hosts" | "mdns" | "dns";
+type Tab = "whois" | "diagnostics" | "cidr" | "ping" | "trace" | "ports" | "hosts" | "mdns" | "dns";
 const TABS: { id: Tab; label: string }[] = lazy(() => ([
+  { id: "whois", label: "WHOIS" },
+  { id: "diagnostics", label: tr("security24.title") },
   { id: "cidr", label: tr("toolboxPage.networkCalculator") },
   { id: "ping", label: "Ping" },
   { id: "trace", label: "Traceroute" },
@@ -85,18 +90,15 @@ const TABS: { id: Tab; label: string }[] = lazy(() => ([
 const ms = (v: number) => (v < 0 ? "–" : v < 10 ? `${v.toFixed(2)} ms` : `${v.toFixed(1)} ms`);
 
 export default function Toolbox() {
-  const [tab, setTab] = useState<Tab>(() => {
-    const h = window.location.hash.slice(1) as Tab;
-    return TABS.some((t) => t.id === h) ? h : "cidr";
-  });
+  const hash = useHash();
+  const tab = TABS.find(t => t.id === hash)?.id ?? "cidr";
   // Host handed from one tool to another ("Ports prüfen" in the IP-Scan).
   const [handoff, setHandoff] = useState("");
   const info = useLoad(() => api.get<{ networks: string[] | null; commonPorts: number[] }>("/api/tools"));
 
   const go = (t: Tab, host = "") => {
     setHandoff(host);
-    setTab(t);
-    history.replaceState(null, "", "#" + t);
+    navigate("/toolbox#" + t);
   };
 
   return (
@@ -110,6 +112,8 @@ export default function Toolbox() {
         ))}
       </div>
       <ErrorBox error={info.error} />
+      {tab === "whois" && <Whois />}
+      {tab === "diagnostics" && <Diagnostics />}
       {tab === "cidr" && <CIDRTool networks={info.data?.networks ?? []} />}
       {tab === "ping" && <PingTool initial={handoff} />}
       {tab === "trace" && <TraceTool initial={handoff} />}

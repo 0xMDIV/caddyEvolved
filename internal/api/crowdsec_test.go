@@ -24,6 +24,43 @@ func crowdsecTestHost(t *testing.T, run *cmdx.FakeRunner) crowdsecHost {
 	}
 }
 
+func TestCrowdSecAcquisition(t *testing.T) {
+	dir := t.TempDir()
+	h := crowdsecHost{etc: dir}
+	log := filepath.Join(dir, "access.log")
+	if h.acquisitionStatus(log) != "unknown" {
+		t.Fatal("unexpected configuration")
+	}
+	configDir := filepath.Join(dir, "crowdsec", "acquis.d")
+	if err := os.MkdirAll(configDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(configDir, "caddyevolved.yaml"), []byte("filenames:\n  - "+log+"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if h.acquisitionStatus(log) != "missing" || h.acquisitionStatus(log+".2") != "mismatch" {
+		t.Fatal("missing or changed log not detected")
+	}
+	if err := os.WriteFile(log, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if h.acquisitionStatus(log) != "configured" {
+		t.Fatal("missing log configuration")
+	}
+}
+
+func TestCrowdSecSetupObservation(t *testing.T) {
+	s, _ := presetServer(t)
+	run := cmdx.NewFake().Outputs("cscli bouncers add caddyevolved -o raw", testKey+"\n")
+	s.Runner = run
+	if _, err := s.configureCrowdSec(t.Context(), crowdsecTestHost(t, run), true); err != nil {
+		t.Fatal(err)
+	}
+	if s.loadGlobal().CrowdSec.Enabled || !run.Called("systemctl restart crowdsec") {
+		t.Fatal("expected a running engine without enforcement")
+	}
+}
+
 func TestCrowdSecSetupFresh(t *testing.T) {
 	s, _ := presetServer(t)
 	run := cmdx.NewFake().

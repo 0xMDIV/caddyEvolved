@@ -1,3 +1,5 @@
+import { ServerIPSwitch, useServerIPFilter } from "../components/ServerIPSwitch";
+import { IPCell } from "../components/ip";
 import { useEffect } from "react";
 import { AnalyticsResponse, api, BuildsResponse, CertificatesResponse, CfEvent, expiryKind, fmtExpiry, fmtNum, fmtTime, PluginsResponse, StatusResponse } from "../api";
 import { Sparkline } from "../components/charts";
@@ -54,7 +56,7 @@ export default function Dashboard() {
               ))}
             </div>
           )}
-          <div className="grid grid-3">
+          <div className="grid dashboard-stats">
             <div className="card stat">
               <div className="label">{tr("dashboardPage.caddyService")}</div>
               <div className="value">
@@ -185,7 +187,8 @@ export default function Dashboard() {
 }
 
 function TrafficCard() {
-  const data = useLoad(() => api.get<AnalyticsResponse>("/api/analytics?range=24h"));
+  const filter = useServerIPFilter();
+  const data = useLoad(() => api.get<AnalyticsResponse>(`/api/analytics?range=24h${filter.query}`), [filter.query]);
   const rep = data.data?.report;
   const series = rep?.series ?? [];
   const tot = rep?.totals;
@@ -198,6 +201,7 @@ function TrafficCard() {
           Analytics
         </button>
       </div>
+      <ServerIPSwitch filter={filter} report={data} />
       <ErrorBox error={data.error} />
       {rep && (
         <>
@@ -218,6 +222,9 @@ function TrafficCard() {
           <div style={{ marginTop: 8 }}>
             <Sparkline values={series.map((p) => p.requests)} color="var(--c-2xx)" />
             <Sparkline values={series.map((p) => p.blocked)} color="var(--c-blocked)" height={22} />
+            {rep.top?.ips?.slice(0, 3).map(entry => (
+              <div className="row ip-summary" key={entry.key}><IPCell ip={entry.key} whois /><span>{fmtNum(entry.count)}</span></div>
+            ))}
           </div>
         </>
       )}

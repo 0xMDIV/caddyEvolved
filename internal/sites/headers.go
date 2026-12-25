@@ -49,8 +49,18 @@ func renderSecurityHeaders(s Site) string {
 	var b strings.Builder
 	b.WriteString("\theader {\n")
 	for _, l := range lines {
+		if strings.HasPrefix(l, "?") {
+			continue
+		}
 		b.WriteString("\t\t" + l + "\n")
 	}
 	b.WriteString("\t}\n")
+	// Each default needs its own response matcher. Grouping them lets a
+	// single existing upstream header suppress unrelated defaults.
+	for _, l := range lines {
+		if strings.HasPrefix(l, "?") {
+			b.WriteString("\theader " + l + "\n")
+		}
+	}
 	return b.String()
 }

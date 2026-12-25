@@ -80,6 +80,7 @@ export function AutoBanPanel({ data, onSaved }: { data: FirewallResponse; onSave
   };
 
   const bans = data.bans ?? [];
+  const failures = a.loginFailures ?? [];
   const shown = filter ? bans.filter((b) => b.ip.includes(filter) || (b.detail ?? "").toLowerCase().includes(filter.toLowerCase())) : bans;
   const today = bans.filter((b) => Date.now() - new Date(b.since).getTime() < 864e5).length;
 
@@ -98,6 +99,18 @@ export function AutoBanPanel({ data, onSaved }: { data: FirewallResponse; onSave
 
       <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: 16 }}>
         <div className="card stack" style={{ gap: 8 }}>
+          <h2 style={{ margin: 0, fontSize: 15 }}>{tr("defense24.login")}</h2>
+          <span className="hint">{tr("defense24.loginHint")}</span>
+          {failures.map((rule,i) => <div key={i} className="stack">
+            {(["host","path","status","threshold","minutes"] as const).map(field => <label key={field}>{tr("defense24."+field)}
+              <input type={typeof rule[field] === "number" ? "number" : "text"} value={rule[field]} onChange={e => set("loginFailures", failures.map((v,j) => i === j ? {...v,[field]:typeof rule[field] === "number" ? Number(e.target.value) : e.target.value} : v))} />
+            </label>)}
+            <button type="button" className="btn sm" onClick={() => set("loginFailures", failures.filter((_,j) => j !== i))}>{tr("defense24.remove")}</button>
+          </div>)}
+          <div className="row" style={{flexWrap:"wrap"}}>
+            {Object.entries({Immich:"/api/auth/login",n8n:"/rest/login",Vaultwarden:"/identity/connect/token"}).map(([name,path]) =>
+              <button type="button" key={name} className="btn sm" onClick={() => set("loginFailures",[...failures,{host:"",path,status:0,threshold:8,minutes:5}])}>+ {name}</button>)}
+          </div>
           <h2 style={{ margin: 0, fontSize: 15 }}>{tr("autoban.trapsBanAtOnce")}</h2>
           <span className="hint">
             <Rich k="autoban.pathsNoRealVisitorOpens" tags={[<code>*</code>]} />

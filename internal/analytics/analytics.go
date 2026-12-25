@@ -13,8 +13,10 @@ import (
 	"encoding/json"
 	"io"
 	"math"
+	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -359,7 +361,7 @@ type Report struct {
 
 // Query aggregates the range ending now. hosts filters (empty = all).
 // Ranges up to 6h use minute buckets, longer ones hourly buckets.
-func (s *Store) Query(rng time.Duration, hosts []string) Report {
+func (s *Store) Query(rng time.Duration, hosts []string, hidden ...netip.Addr) Report {
 	now := time.Now().UTC()
 	from := now.Add(-rng)
 	filter := map[string]bool{}
@@ -425,13 +427,13 @@ func (s *Store) Query(rng time.Duration, hosts []string) Report {
 		}
 	}
 	rep.Top["paths"] = topN(merged.Paths, 15)
-	rep.Top["ips"] = topN(merged.IPs, 15)
+	rep.Top["ips"] = TopIPs(merged.IPs, 15, hidden)
 	rep.Top["agents"] = topN(merged.Agents, 10)
 	rep.Top["status"] = topN(merged.Status, 20)
 	rep.Top["referers"] = topN(merged.Referers, 10)
 	rep.Top["tags"] = topN(merged.Tags, 10)
 	rep.Top["blocks"] = topN(merged.Blocks, 15)
-	rep.Top["blockedIps"] = topN(merged.BlockedIPs, 15)
+	rep.Top["blockedIps"] = TopIPs(merged.BlockedIPs, 15, hidden)
 	return rep
 }
 
@@ -456,7 +458,7 @@ func (s *Store) RecentBlocked(limit int) []Request {
 }
 
 // Recent returns the newest requests, newest first.
-func (s *Store) Recent(limit int, hosts []string) []Request {
+func (s *Store) Recent(limit int, hosts []string, hidden ...netip.Addr) []Request {
 	filter := map[string]bool{}
 	for _, h := range hosts {
 		filter[strings.ToLower(h)] = true
@@ -465,11 +467,34 @@ func (s *Store) Recent(limit int, hosts []string) []Request {
 	defer s.mu.Unlock()
 	out := []Request{}
 	for i := len(s.recent) - 1; i >= 0 && len(out) < limit; i-- {
-		if len(filter) == 0 || filter[s.recent[i].Host] {
+		if (len(filter) == 0 || filter[s.recent[i].Host]) && !hiddenIP(s.recent[i].IP, hidden) {
 			out = append(out, s.recent[i])
 		}
 	}
 	return out
+}
+
+func hiddenIP(ip string, hidden []netip.Addr) bool {
+	if len(hidden) == 0 {
+		return false
+	}
+	addr, err := netip.ParseAddr(ip)
+	return err == nil && slices.Contains(hidden, addr.Unmap())
+}
+
+// TopIPs filters exact addresses before limiting the ranking. The original
+// counters are retained so the view can be toggled without losing history.
+func TopIPs(counts map[string]int64, n int, hidden []netip.Addr) []Entry {
+	if len(hidden) == 0 {
+		return TopN(counts, n)
+	}
+	visible := make(Top, len(counts))
+	for ip, count := range counts {
+		if !hiddenIP(ip, hidden) {
+			visible[ip] = count
+		}
+	}
+	return topN(visible, n)
 }
 
 func mergeTop(dst, src Top) {

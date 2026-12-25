@@ -29,6 +29,7 @@ type logSettings struct {
 	LocalTime bool `json:"localTime"`
 	// RedactParams are query parameters shortened in the log on top of the
 	// built-in list (accesslog.DefaultRedactParams).
+	Private      bool     `json:"privateLog"`
 	RedactParams []string `json:"redactParams"`
 	// LookupURL opens an IP in an external lookup service; {ip} is replaced.
 	LookupURL string `json:"lookupUrl"`
@@ -64,7 +65,7 @@ func (s *Server) loadLogSettings() logSettings {
 }
 
 func (ls logSettings) roll() sites.LogRoll {
-	return sites.LogRoll{Disabled: !ls.Rotate, SizeMB: ls.SizeMB, Keep: ls.Keep, KeepDays: ls.KeepDays, Uncompressed: !ls.Compress, LocalTime: ls.LocalTime, RedactParams: ls.RedactParams}
+	return sites.LogRoll{Private: ls.Private, Disabled: !ls.Rotate, SizeMB: ls.SizeMB, Keep: ls.Keep, KeepDays: ls.KeepDays, Uncompressed: !ls.Compress, LocalTime: ls.LocalTime, RedactParams: ls.RedactParams}
 }
 
 func (ls logSettings) validate() error {

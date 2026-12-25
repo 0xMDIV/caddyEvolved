@@ -46,7 +46,7 @@ const crowdsecDockerHint = `services:
       # gleicher Wert wie CROWDSEC_API_KEY in caddyEvolved (Plugins → CrowdSec)
       BOUNCER_KEY_caddyevolved: "<langer Zufallswert>"
     volumes:
-      - ./data/log:/var/log/caddyevolved:ro
+      - ./data/var/log/caddy:/var/log/caddyevolved:ro
       - ./crowdsec/acquis.yaml:/etc/crowdsec/acquis.yaml:ro
       - ./crowdsec/db:/var/lib/crowdsec/data
       - ./crowdsec/config:/etc/crowdsec
@@ -57,11 +57,12 @@ const crowdsecDockerHint = `services:
 #   labels: {type: caddy}`
 
 type crowdsecStatus struct {
-	Plugin    bool   `json:"plugin"`
-	Enabled   bool   `json:"enabled"`
-	APIURL    string `json:"apiUrl"`
-	KeySet    bool   `json:"keySet"`
-	Container bool   `json:"container"`
+	Acquisition string `json:"acquisition,omitempty"`
+	Plugin      bool   `json:"plugin"`
+	Enabled     bool   `json:"enabled"`
+	APIURL      string `json:"apiUrl"`
+	KeySet      bool   `json:"keySet"`
+	Container   bool   `json:"container"`
 	// Engine: "ok", "unreachable" or "" (not checked: switched off).
 	Engine      string `json:"engine,omitempty"`
 	EngineError string `json:"engineError,omitempty"`
@@ -248,6 +249,8 @@ func (s *Server) crowdsecState(ctx context.Context) crowdsecStatus {
 	st.CanSetup = st.SetupHint == ""
 	if h.container {
 		st.Docker = crowdsecDockerHint
+	} else {
+		st.Acquisition = h.acquisitionStatus(s.Paths.AccessLog)
 	}
 	if !g.CrowdSec.Enabled && !st.KeySet {
 		return st
@@ -266,6 +269,23 @@ func (s *Server) crowdsecState(ctx context.Context) crowdsecStatus {
 		st.Decisions = h.activeDecisions(cctx)
 	}
 	return st
+}
+
+// This only checks the local acquisition configuration. Engine metrics are
+// needed to verify that new lines have actually been consumed.
+func (h crowdsecHost) acquisitionStatus(logPath string) string {
+	data, err := os.ReadFile(filepath.Join(h.etc, "crowdsec", "acquis.d", "caddyevolved.yaml"))
+	if err != nil {
+		return "unknown"
+	}
+	if !strings.Contains(string(data), "  - "+logPath+"\n") {
+		return "mismatch"
+	}
+	info, err := os.Stat(logPath)
+	if err != nil || !info.Mode().IsRegular() {
+		return "missing"
+	}
+	return "configured"
 }
 
 func (s *Server) handleCrowdSecStatus(w http.ResponseWriter, r *http.Request) {
@@ -287,7 +307,16 @@ func (s *Server) handleCrowdSecSetup(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Minute)
 	defer cancel()
-	steps, err := s.crowdsecSetup(ctx, h)
+	var req struct {
+		Observe bool `json:"observe"`
+	}
+	if r.ContentLength != 0 {
+		if err := decode(r, &req); err != nil {
+			writeErr(w, 400, "bad_request", errText(err))
+			return
+		}
+	}
+	steps, err := s.configureCrowdSec(ctx, h, req.Observe)
 	ok := err == nil
 	s.Events.Record(events.Event{Kind: events.KindConfig, Step: "crowdsec", OK: ok, Summary: "CrowdSec einrichten", Error: errText(err)})
 	out := map[string]any{"steps": steps, "ok": ok, "status": s.crowdsecState(r.Context())}
@@ -300,6 +329,13 @@ func (s *Server) handleCrowdSecSetup(w http.ResponseWriter, r *http.Request) {
 // crowdsecSetup installs and wires the engine. Every step is idempotent, so
 // running it again repairs a half-finished setup.
 func (s *Server) crowdsecSetup(ctx context.Context, h crowdsecHost) ([]setupStep, error) {
+	return s.configureCrowdSec(ctx, h, false)
+}
+
+func (s *Server) configureCrowdSec(ctx context.Context, h crowdsecHost, observe bool) ([]setupStep, error) {
+	if observe && s.loadGlobal().CrowdSec.Enabled {
+		return nil, errors.New("disable enforcement before setting up observation")
+	}
 	var steps []setupStep
 	step := func(name string, fn func() (string, error)) error {
 		out, err := fn()
@@ -378,6 +414,10 @@ func (s *Server) crowdsecSetup(ctx context.Context, h crowdsecHost) ([]setupStep
 	}
 	if err := step("Bouncer-Key für caddy", func() (string, error) { return s.ensureBouncerKey(ctx, h) }); err != nil {
 		return steps, err
+	}
+	if observe {
+		// Keep the engine collecting events without loading a Caddy bouncer.
+		return steps, nil
 	}
 	err := step("CrowdSec in caddyEvolved einschalten", func() (string, error) {
 		g := s.loadGlobal()
